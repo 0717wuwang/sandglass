@@ -104,6 +104,25 @@ describe('项目头的停手现场', () => {
     expect(useSandglassStore.getState().backStack).toMatchObject([{ view: 'projects', projectId: project.id }]);
   });
 
+  it.each(['task', 'deliverable', 'text'] as const)('停手后任务进入等待，查看 %s 的来源，不误启动专注', kind => {
+    const other = { ...project, id: 'upstream', title: '数据集' };
+    const id = kind === 'deliverable' ? other.deliverables[0].id : 'prepare';
+    const waitingOn = kind === 'text' ? null : { projectId: other.id, kind, id };
+    const openDeliverable = vi.fn(), openTaskDialog = vi.fn(), startFocus = vi.fn();
+    useSandglassStore.setState({ projects: [{ ...project, resumeTaskId: task.id }, other],
+      tasks: [{ ...task, waitingFor: '数据校验', waitingOn }, { ...task, id: 'prepare', projectId: other.id }],
+      openDeliverable, openTaskDialog, startFocus });
+    render(<ProjectsView />);
+    expect(screen.queryByRole('button', { name: /^接着做/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '查看等待项：数据校验' }));
+    const origin = expect.objectContaining({ projectTarget: expect.objectContaining({ sourceId: 'resume-' + project.id + '-resume' }) });
+    if (kind === 'deliverable') expect(openDeliverable).toHaveBeenCalledWith(other.id, id, origin);
+    else expect(openTaskDialog).toHaveBeenCalledWith({ taskId: waitingOn?.id ?? task.id, origin });
+    expect(startFocus).not.toHaveBeenCalled();
+    act(() => useSandglassStore.setState({ tasks: [task] }));
+    expect(screen.getByRole('button', { name: /^接着做/ })).toBeInTheDocument();
+  });
+
   it('关联任务完成后隐藏接着做，项目归档后隐藏整行', () => {
     useSandglassStore.setState({ projects: [{ ...project, resumeTaskId: task.id }] });
     render(<ProjectsView />);

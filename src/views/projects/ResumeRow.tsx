@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { ArrowRight, FileText, Package, Pencil, RotateCcw, SquareCheck } from 'lucide-react';
 import { focusRoundProjectId } from '../../domain/focusRound';
 import { captureResumeLinks, EMPTY_RESUME_LINKS, resumeTaskOf } from '../../domain/resume';
+import { waitTarget } from '../../domain/waiting';
 import type { Project } from '../../domain/types';
 import { useSandglassStore } from '../../store/useSandglassStore';
 import type { NavigationOrigin } from '../../store/types';
@@ -102,6 +103,22 @@ export function ResumeRow({ project, origin }: { project: Project; origin?: Navi
     );
   }
 
+  const action = task?.waitingFor ? '查看等待项' : '接着做';
+  const label = task?.waitingFor || task?.title;
+  function resume() {
+    if (!task || task.done) return;
+    const state = store();
+    if (task.waitingFor) {
+      const on = task.waitingOn;
+      const origin = source('resume');
+      if (!on || !waitTarget(on, state.tasks, state.projects)) return state.openTaskDialog({ taskId: task.id, origin });
+      if (on.kind === 'deliverable') return state.openDeliverable(on.projectId, on.id, origin);
+      return state.openTaskDialog({ taskId: on.id, origin });
+    }
+    void state.startFocus(task.id, 'pomodoro');
+    state.jumpTo('today');
+  }
+
   return (
     <div className={`${row} flex-col gap-y-0`} style={{ background: 'var(--bg-elevated)', border: '1px solid var(--hairline)' }}>
       <div className="flex min-h-6 min-w-0 items-center gap-2">
@@ -116,15 +133,11 @@ export function ResumeRow({ project, origin }: { project: Project; origin?: Navi
           <Pencil size={12} />
         </button>
         {task && !task.done && (
-          <button type="button" title={`接着做：${task.title}`} aria-label={`接着做：${task.title}`}
+          <button type="button" id={sourceId('resume')} title={`${action}：${label}`} aria-label={`${action}：${label}`}
             className="ml-auto flex h-7 shrink-0 items-center gap-1 rounded-[var(--radius-sm)] px-2 text-xs font-semibold text-[var(--accent-ink)] hover:bg-[var(--accent-soft)]"
-            onClick={() => {
-              const { startFocus, jumpTo } = useSandglassStore.getState();
-              void startFocus(task.id, 'pomodoro');
-              jumpTo('today');
-            }}
+            onClick={resume}
           >
-            接着做<span className="hidden max-w-[16rem] truncate lg:inline">：{task.title}</span>
+            {action}<span className="hidden max-w-[16rem] truncate lg:inline">：{label}</span>
             <ArrowRight size={12} />
           </button>
         )}
