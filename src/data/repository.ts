@@ -89,7 +89,7 @@ class SandglassRepository {
     return db.select<T[]>(sql, params);
   }
 
-  private parseSnapshotRow(raw: string, savedAt?: number): Promise<SandglassSnapshot> {
+  private parseSnapshotRow(raw: string, savedAt?: number, onMigrated?: () => void): Promise<SandglassSnapshot> {
     return this.parseOrBackup(raw, key =>
       invoke('execute_transaction', {
         statements: [{ sql: UPSERT_SQL, params: [key, raw, Date.now()] }],
@@ -97,6 +97,7 @@ class SandglassRepository {
       savedAt === undefined ? undefined : async () => {
         const { backupService } = await import('../platform/backupService');
         await backupService.beforeMaterials(raw, savedAt);
+        onMigrated?.();
       },
     );
   }
@@ -105,13 +106,13 @@ class SandglassRepository {
    * 读取快照。只有在「确认不存在任何快照」时才写入演示数据；
    * 读取或解析失败一律抛错交给界面处理，不回退、不覆盖。
    */
-  async load(): Promise<SandglassSnapshot> {
+  async load(onMigrated?: () => void): Promise<SandglassSnapshot> {
     if (isTauriRuntime()) {
       const rows = await this.select<{ value: string; updated_at: number }>(
         'SELECT value, updated_at FROM sandglass_kv WHERE key = ?',
         ['snapshot'],
       );
-      if (rows.length > 0 && rows[0].value) return this.parseSnapshotRow(rows[0].value, rows[0].updated_at);
+      if (rows.length > 0 && rows[0].value) return this.parseSnapshotRow(rows[0].value, rows[0].updated_at, onMigrated);
       const seed = createSeedSnapshot();
       await this.save(seed);
       return seed;
@@ -141,6 +142,7 @@ class SandglassRepository {
       }, async () => {
         const key = `${BROWSER_STORAGE_KEY}.before-materials`;
         if (window.localStorage.getItem(key) === null) window.localStorage.setItem(key, value);
+        onMigrated?.();
       });
     }
     const seed = createSeedSnapshot();

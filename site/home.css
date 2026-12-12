@@ -1,6 +1,6 @@
 /* 展示站首页（index.html）专用样式；共用基础在 style.css，guide.html 不加载本文件 */
 
-/* 三套主题扩展色板（对齐 App 的 tokens.css） */
+/* 四套主题扩展色板（对齐 App 的 tokens.css） */
 [data-motif='sandglass'] {
   --dot: rgba(42, 34, 25, .09);
   --dot-off: rgba(42, 34, 25, .11);
@@ -18,6 +18,15 @@
   --chamber-ink: #eaf7f6;
   --shadow-stage: 0 38px 80px -36px rgba(14, 42, 46, .30), 0 8px 24px -12px rgba(14, 42, 46, .12);
   --btn-radius: 999px;
+}
+[data-motif='forest'] {
+  --dot: rgba(43, 63, 46, .055);
+  --dot-off: rgba(43, 63, 46, .11);
+  --accent-soft: #dcebd2;
+  --chamber: #152b21;
+  --chamber-ink: #e2ebd9;
+  --shadow-stage: 0 38px 80px -36px rgba(23, 62, 38, .26), 0 8px 24px -12px rgba(23, 62, 38, .14);
+  --btn-radius: 7px;
 }
 [data-motif='meridian'] {
   --dot: rgba(231, 233, 246, .08);
@@ -266,8 +275,9 @@
 }
 
 /* ================================================================
- * 序幕转化：意境态 → 推进态（morph.mp4 真实形变舞台）
+ * 项目视图预览
  * ================================================================ */
+.home section[id] { scroll-margin-top: 60px; }
 .prelude {
   padding: 20px 0 76px;
 }
@@ -290,36 +300,12 @@
   font-size: 15px;
 }
 
-.prelude-controls {
-  display: flex;
-  align-items: center;
-  gap: 10px;
+#view-shot { width: 100%; height: auto; }
+.prelude-head .cam-tabs { margin: 0; }
+.hero-stage-foot .switch button { padding: 5px 11px; white-space: nowrap; }
+@media (max-width: 1120px) {
+  .hero-stage-hint { display: none; }
 }
-.prelude-pill {
-  font-family: var(--mono);
-  font-size: 12px;
-  padding: 5px 12px;
-  border-radius: 999px;
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-weight: 600;
-}
-.prelude-replay {
-  all: unset;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  color: var(--muted);
-  padding: 5px 12px;
-  border-radius: 999px;
-  border: 1px solid var(--line);
-  background: var(--surface);
-  transition: color .18s ease, transform .15s ease;
-}
-.prelude-replay:hover { color: var(--ink); }
-.prelude-replay:active { transform: scale(.96); }
 
 /* macOS 窗口外框 */
 .mac-frame {
@@ -357,13 +343,6 @@
   color: var(--accent);
   font-weight: 600;
 }
-.mac-frame video {
-  width: 100%;
-  height: auto;
-  display: block;
-  background: var(--surface);
-}
-
 /* ================================================================
  * 第二幕：镜头聚焦放大舞台（Sticky Camera Spotlight）
  * ================================================================ */
@@ -779,8 +758,18 @@
 
 .req ul li { margin-bottom: 6px; }
 
+@media (max-width: 960px) {
+  .home nav a[href^="#"]:not([href="#install"]) { display: none; }
+}
+@media (max-width: 440px) {
+  .home header nav { display: none; }
+  .home header .switch { margin-left: auto; }
+  .home header .switch button { padding-inline: 7px; }
+  .home .cam-tab { padding-inline: 9px; }
+  .home .hero-stage-foot .switch button { padding-inline: 7px; }
+}
 @media (max-width: 640px) {
-  .h-hero { padding: 36px 0 32px; }
+  .h-hero { padding: 36px 0 32px; grid-template-columns: minmax(0, 1fr); }
   .hero-stage { padding: 18px 16px; }
   .mbar-sys { display: none; }
 }

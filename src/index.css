@@ -125,6 +125,10 @@ textarea::placeholder {
   opacity: 1;
 }
 
+input.sg-field-hint::placeholder {
+  color: var(--ink-muted);
+}
+
 button {
   cursor: pointer;
 }
@@ -504,21 +508,10 @@ button {
 [data-motif='meridian'] .sg-l1 {
   background: color-mix(in srgb, var(--bg-surface) 70%, transparent);
 }
-[data-motif='ink'] .sg-empty-center .sg-empty-icon {
-  width: 48px;
-  height: 48px;
-  padding: 9px;
-  stroke-width: 1;
-  background:
-    linear-gradient(currentColor 0 0) left top / 7px 1px,
-    linear-gradient(currentColor 0 0) left top / 1px 7px,
-    linear-gradient(currentColor 0 0) right top / 7px 1px,
-    linear-gradient(currentColor 0 0) right top / 1px 7px,
-    linear-gradient(currentColor 0 0) left bottom / 7px 1px,
-    linear-gradient(currentColor 0 0) left bottom / 1px 7px,
-    linear-gradient(currentColor 0 0) right bottom / 7px 1px,
-    linear-gradient(currentColor 0 0) right bottom / 1px 7px;
-  background-repeat: no-repeat;
+[data-motif='forest'] .sg-empty-center .sg-empty-icon {
+  border-radius: 50% 15%;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
 }
 
 .sg-l2 {

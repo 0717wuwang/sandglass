@@ -3,6 +3,7 @@ import type { AppSettings, FocusSession, Milestone, NoteItem, NoteRef, Project, 
 import { isDeliverableLookaheadDays } from '../domain/types';
 import { formatIsoDate, parseIsoDate, shiftIso, todayIso } from '../utils/date';
 import { DEFAULT_SETTINGS } from './seed';
+import { MOTIF_LIST } from '../domain/motifs';
 import { normalizeProjectColor } from '../domain/projectColors';
 import { DEFAULT_PROJECT_TAGS, PROJECT_CATALOG_VERSION, normalizeTags, normalizeTemplates } from '../domain/projectTemplates';
 import { sortPhases } from '../domain/phase';
@@ -138,6 +139,7 @@ function staleTodoIds(tasks: Task[], now = Date.now()) {
 
 export function normalizeSnapshot(snapshot: RawSnapshot): SandglassSnapshot {
   const rawSettings: Partial<AppSettings> = snapshot.settings ?? {};
+  const motif: string | undefined = rawSettings.motif;
   const migrateCatalog = (rawSettings.projectCatalogVersion ?? 0) < PROJECT_CATALOG_VERSION;
   const preferredSound =
     rawSettings.preferredSound ??
@@ -179,6 +181,9 @@ export function normalizeSnapshot(snapshot: RawSnapshot): SandglassSnapshot {
     settings: {
       ...DEFAULT_SETTINGS,
       ...rawSettings,
+      // 3.0 试用版的墨稿由松林替代。未知主题回到默认，避免旧快照导致启动失败。
+      motif: motif === 'ink' ? 'forest' :
+        MOTIF_LIST.find(m => m.key === motif)?.key ?? DEFAULT_SETTINGS.motif,
       deliverableLookaheadDays: isDeliverableLookaheadDays(rawSettings.deliverableLookaheadDays)
         ? rawSettings.deliverableLookaheadDays
         : DEFAULT_SETTINGS.deliverableLookaheadDays,

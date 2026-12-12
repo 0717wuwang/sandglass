@@ -27,7 +27,8 @@ export function createTaskActions(set: SetStore, get: GetStore, commitOp: Persis
         personalTodoLane: project ? undefined : 'today',
       }, uid('task'), now);
       const ref = { kind: 'task' as const, id: task.id };
-      const converted = '- [ ] ' + noteLink(ref, title, true);
+      // 链接标签保留原始 Markdown，任务改名、删除或清理临时待办时仍能还原。
+      const converted = '- [ ] ' + noteLink(ref, row.text, true);
       const content = note.content.slice(0, offset) + converted + note.content.slice(offset + row.line.length);
       set({
         tasks: project ? [...tasks, task] : [task, ...tasks],

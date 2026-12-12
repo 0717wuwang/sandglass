@@ -111,7 +111,7 @@ export function arrange(phases: PhaseBranch[], open: ReadonlySet<string>, mode: 
       }
       if (top > 22) line(`M${x - 12} ${top - 2} V${middle(p)} H${x}`, phase);
       top += height + 8;
-      if (phase !== phases.at(-1)) line(`M${x} ${middle(p)} h-12 V${top - 2}`);
+      if (phase !== phases[phases.length - 1]) line(`M${x} ${middle(p)} h-12 V${top - 2}`);
     }
   } else if (mode === 'across') {
     let last: Box | undefined;

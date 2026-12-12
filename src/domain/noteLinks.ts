@@ -32,7 +32,7 @@ export function unlinkNote(content: string, target?: NoteRef, expired?: Set<stri
     if (expired && (ref.kind !== 'task' || !expired.has(ref.id))) return;
     const start = link.position!.start.offset!;
     const end = link.position!.end.offset!;
-    const label = content.slice(start + 1, content.lastIndexOf('](', end));
+    const label = link.title === 'sg:todo' ? toString(link) : content.slice(start + 1, content.lastIndexOf('](', end));
     const before = content.slice(cursor, start);
     result += (expired && link.title === 'sg:todo' ? before.replace(/(-\s+\[) (\]\s+)$/, '$1x$2') : before) + label;
     cursor = end;

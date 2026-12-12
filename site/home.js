@@ -1,6 +1,6 @@
 // 展示站首页（index.html）交互引擎：
 // 1. 首屏点阵时间流逝特写（复用应用真实 engines.ts + 5×7 LED 点阵计时）
-// 2. 序幕形变转化（morph.mp4 状态联动与重播）
+// 2. 项目视图预览
 // 3. 多章节镜头聚焦放大舞台（支持任意数量的 [data-spotlight] 独立舞台，1600×1000 坐标系）
 // 4. 轻入场显现
 (() => {
@@ -45,6 +45,7 @@
         { color: '#c2703f', weight: 0.55, activity: 0.45 },
       ],
     },
+    forest: { kicker: '风过松梢，日光随着专注升起', appearance: 'light', round: 0.22, sats: [] },
     meridian: {
       kicker: '每条轨道各自运转，互不打扰',
       appearance: 'dark',
@@ -107,6 +108,7 @@
       sandglass: createEngine('sandglass'),
       tide: createEngine('tide'),
       meridian: createEngine('meridian'),
+      forest: createEngine('forest'),
     };
 
     let motif = currentMotif();
@@ -151,7 +153,7 @@
     const flipMacro = () => {
       macro = !macro;
       stageEl?.classList.toggle('is-macro', macro);
-      if (toggleBtn) toggleBtn.textContent = macro ? '拉远看全景' : '微距看落沙';
+      if (toggleBtn) toggleBtn.textContent = macro ? '拉远看全景' : '放大看细节';
       engines[motif]?.burst();
     };
 
@@ -197,28 +199,23 @@
   }
 
   /* ================================================================
-   * 2. 序幕转化（morph.mp4）：进度联动 + 一键重播
+   * 2. 三种项目视图的实际界面
    * ================================================================ */
   function initPrelude() {
-    const video = document.getElementById('prelude-video');
-    const replay = document.getElementById('prelude-replay');
-    const stateLabel = document.getElementById('prelude-state');
-    if (!video) return;
-
-    const updateBadge = () => {
-      if (!stateLabel || !video.duration) return;
-      const p = video.currentTime / video.duration;
-      if (p < 0.24) stateLabel.textContent = '意境态 · 单一入口';
-      else if (p < 0.38 || p > 0.72) stateLabel.textContent = '共享元素形变中…';
-      else stateLabel.textContent = '推进态 · 全盘项目轨道';
-    };
-
-    video.addEventListener('timeupdate', updateBadge);
-    replay?.addEventListener('click', () => {
-      if (!video.src && video.dataset.src) video.src = video.dataset.src;
-      video.currentTime = 0;
-      video.play().catch(() => {});
-    });
+    const buttons = document.querySelectorAll('[data-preview]');
+    const image = document.getElementById('view-shot');
+    const intro = document.getElementById('view-intro');
+    const title = document.getElementById('view-title');
+    const first = intro.textContent;
+    function show(button) {
+      buttons.forEach(b => b.setAttribute('aria-pressed', String(b === button)));
+      image.src = `img/shots/${button.dataset.preview}-${currentMotif()}.webp`;
+      image.alt = title.textContent = '项目工作台 · ' + button.textContent;
+      intro.textContent = button.dataset.intro || first;
+    }
+    buttons.forEach(b => b.addEventListener('click', () => show(b)));
+    window.addEventListener('sandglass:motif', () => show(document.querySelector('[data-preview][aria-pressed="true"]')));
+    show(buttons[0]);
   }
 
   /* ================================================================
@@ -226,14 +223,15 @@
    * ================================================================ */
   const SCREEN_NAMES = {
     today: '首页 · 推进态',
-    triage: '首页 · 整理逾期弹窗',
+    due: '到期事项 · 未来两周',
+    panorama: '项目工作台 · 阶段全景',
     projects: '项目工作台 · 任务板',
     phases: '项目工作台 · 阶段与交付',
     gantt: '甘特时间轴 · 计划与投入',
     telemetry: '复盘与档案 · 实时遥测',
     weekly: '复盘与档案 · 自然周周报',
     notes: '笔记 · 分屏 Markdown 与关联',
-    popover: 'macOS · 菜单栏快捷面板',
+    tasks: '任务 · 跨项目筛选与排序',
     cmdk: '效率 · ⌘K 全局命令面板',
     settings: '设置 · 主题、白噪音与模板',
   };
@@ -261,10 +259,15 @@
     function swapShot(shot) {
       const motif = currentMotif();
       const targetSrc = `img/shots/${shot}-${motif}.webp`;
-      if (img.getAttribute('src') === targetSrc) return;
+      if (img.getAttribute('src') === targetSrc) {
+        img.classList.remove('is-swapping');
+        return;
+      }
       img.classList.add('is-swapping');
       const loader = new Image();
+      loader.onerror = () => img.classList.remove('is-swapping');
       loader.onload = () => {
+        if (activeShot !== shot || currentMotif() !== motif) return;
         img.src = targetSrc;
         img.classList.remove('is-swapping');
       };

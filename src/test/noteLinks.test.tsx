@@ -57,6 +57,17 @@ describe('从笔记生成任务', () => {
     expect(restored.tasks[0].notes).toBe(text);
   });
 
+  it('过期清理或主动删除后，原待办中的网址、代码与格式仍可恢复', async () => {
+    const source = '- [ ] 查阅 [原文](https://example.org/a_(b)?a=1&b=2) 和 **数据** `a_b`';
+    setNote(source, { projectId: null, refs: [] });
+    const { task } = store.getState().convertNoteTodo(current(), 0)!;
+    const archived = { ...task, done: true, boardStatus: 'done' as const, completedAt: Date.now() - 15 * 86400000 };
+    const restored = normalizeSnapshot({ ...seed, tasks: [archived], notes: [current()] });
+    expect(restored.notes[0].content).toBe(source.replace('[ ]', '[x]'));
+    await store.getState().deleteTask(task.id);
+    expect(current().content).toBe(source);
+  });
+
   it('临时待办归入项目后，来源笔记仍能打开和勾选，笔记本身不迁移', async () => {
     setNote('- [ ] 核对图表', { projectId: null, refs: [] });
     const { task } = store.getState().convertNoteTodo(current(), 0)!;

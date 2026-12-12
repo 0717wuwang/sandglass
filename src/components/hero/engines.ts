@@ -1,10 +1,11 @@
 /**
- * 高分辨率细点阵主视觉引擎（流沙 / 潮汐 / 星轨 / 墨稿）。
+ * 高分辨率细点阵主视觉引擎（流沙 / 潮汐 / 星轨 / 松林）。
  *
  * 一切都在一张方形点阵上采样绘制：每个格子要么空，要么画一个小方点（保留像素基因）。
  * 引擎状态（沙粒、气泡、卫星相位）只存在引擎实例里，与画布尺寸无关（坐标均为 [-1, 1] 归一化），
  * 因此同一个实例可以在首页意境态的大画布与推进态的小画布之间无缝延续。
  */
+import { ForestEngine, type ForestPalette } from './ForestEngine';
 import type { MotifKey } from '../../domain/types';
 
 export interface SandPalette {
@@ -26,8 +27,7 @@ export interface MeridianPalette {
   star: string;
   trail: string;
 }
-export interface InkPalette { solid: string; draft: string }
-export type HeroPalette = SandPalette | TidePalette | MeridianPalette | InkPalette;
+export type HeroPalette = SandPalette | TidePalette | MeridianPalette | ForestPalette;
 
 export interface Satellite {
   color: string;
@@ -440,60 +440,8 @@ class MeridianEngine implements HeroEngine {
   }
 }
 
-// 墨稿：山形用网点疏密区分远近，从左到右按进度加深墨色。
-class InkEngine implements HeroEngine {
-  private sweep = -1;
-  private last?: { canvas: DotCanvas; size: number; step: number; palette: HeroPalette };
-  get bursting() { return this.sweep >= 0; }
-  burst() { this.sweep = 0; }
-
-  draw(d: DotCanvas, time: number, input: HeroInput) {
-    const { palette, progress, reducedMotion, paused } = input;
-    const ink = palette as InkPalette;
-    const n = d.N;
-    const step = Math.round(Math.max(0, Math.min(1, progress)) * n);
-    if (reducedMotion || paused) this.sweep = -1;
-    if (this.sweep === 0) this.sweep = time + 0.55;
-    const wave = this.sweep > time ? 1 - (this.sweep - time) / 0.55 : -1;
-    if (wave < 0) this.sweep = -1;
-    // 小卡、暂停及进度未跨过下一列时保持原画布。
-    if (this.last?.canvas === d && this.last.size === d.size && this.last.step === step && this.last.palette === palette && wave < 0) return;
-    this.last = wave < 0 ? { canvas: d, size: d.size, step, palette } : undefined;
-    d.begin();
-    const margin = Math.round(n * 0.08);
-    for (let i = margin; i < n - margin; i++) {
-      const x = (i - margin) / (n - 2 * margin - 1);
-      const ridge = 0.61 - Math.abs(Math.sin(x * 5.7 + 0.4)) * 0.26 + Math.sin(24 * x) * 0.034;
-      const middle = 0.53 + 0.13 * Math.sin(x * 5.5 - 0.6) + 0.03 * Math.cos(28 * x);
-      const front = 0.7 - Math.sin(x * 6.2 + 1) * 0.09;
-      const printed = x < step / n;
-      const flash = wave >= 0 && Math.abs(x - wave) < 0.045;
-      for (let j = margin; j < n - margin; j++) {
-        const y = j / n;
-        const sun = ((i / n - 0.65) ** 2 + (y - 0.28) ** 2) < 0.014;
-        const tone = y > front ? 3 : y > middle ? 2 : y > ridge ? 1 : sun ? 4 : 0;
-        if (!tone || y > 0.83) continue;
-        const size = tone === 4 ? 0.94 : 0.24 + tone * 0.2 + hash(i, j) * 0.13;
-        d.dot(i, j, flash ? ink.solid : printed || sun ? ink.solid : ink.draft, flash ? 1 : size);
-      }
-    }
-    // 四角套准标记和页脚进度线。
-    for (const x of [1, n - 2]) for (const y of [1, n - 2]) {
-      for (let k = 0; k < margin; k++) {
-        d.dot(x + (x === 1 ? k : -k), y, ink.solid, 0.72);
-        if (k) d.dot(x, y + (y === 1 ? k : -k), ink.solid, 0.72);
-      }
-    }
-    for (let i = margin; i < n - margin; i++) {
-      const done = i - margin < (n - 2 * margin) * step / n;
-      d.dot(i, Math.round(n * 0.89), done ? ink.solid : ink.draft, done ? 0.95 : 0.4);
-    }
-    d.end();
-  }
-}
-
 export function createEngine(motif: MotifKey): HeroEngine {
-  if (motif === 'ink') return new InkEngine();
+  if (motif === 'forest') return new ForestEngine();
   if (motif === 'tide') return new TideEngine();
   if (motif === 'meridian') return new MeridianEngine();
   return new SandEngine();
@@ -508,9 +456,9 @@ export const HERO_PALETTES: Record<MotifKey, Record<'light' | 'dark', HeroPalett
     light: { water: ['#bfe6df', '#7fcdc3', '#3fa9a2', '#13807d', '#0d5d63'], foam: '#f4fffd', rim: 'rgba(14,60,66,0.22)', mist: 'rgba(14,90,96,0.10)' },
     dark: { water: ['#174a52', '#1f6b70', '#2b9893', '#45cbbf', '#9be9de'], foam: '#e2fffb', rim: 'rgba(150,220,215,0.25)', mist: 'rgba(150,220,215,0.09)' },
   },
-  ink: {
-    light: { solid: '#40585b', draft: '#899893' },
-    dark: { solid: '#bccfc8', draft: '#839592' },
+  forest: {
+    light: { trees: ['#b2c3a4', '#87a58a', '#518065', '#24563e'], sun: '#cd872c', light: '#dfbf72', leaf: '#89a34a' },
+    dark: { trees: ['#345a4c', '#457963', '#77aa84', '#b0d6a3'], sun: '#efbf6f', light: '#ae9459', leaf: '#d0cf74' },
   },
   meridian: {
     light: { planet: ['#c9cbe8', '#9aa0d6', '#6b71c0', '#3b3fb4', '#23266f'], orbit: 'rgba(30,34,90,0.30)', star: 'rgba(30,34,90,0.35)', trail: '#3b3fb4' },

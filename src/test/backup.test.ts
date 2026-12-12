@@ -4,6 +4,11 @@ import { createSeedSnapshot } from '../data/seed';
 import { normalizeSnapshot } from '../data/repository';
 
 describe('自动备份', () => {
+  it('试用版墨稿迁移到松林，保留其他设置', () => {
+    const old = JSON.parse('{"settings":{"motif":"ink","themeMode":"dark"}}');
+    expect(normalizeSnapshot(old).settings).toMatchObject({ motif: 'forest', themeMode: 'dark' });
+    expect(normalizeSnapshot(normalizeSnapshot(old)).settings.motif).toBe('forest');
+  });
   it('文件名翻译成给人看的说明', () => {
     expect(describeBackup('daily-2026-11-27.json')).toEqual({ kind: '每日自动', when: '11-27' });
     expect(describeBackup('before-clear-2026-11-27-143005.json')).toEqual({ kind: '清空数据前', when: '11-27 14:30' });

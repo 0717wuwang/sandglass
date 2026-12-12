@@ -178,6 +178,8 @@ it('多项目支持并排查找，查看任务和交付后都能回到原关系'
     click('查看关系：主项目');
     click('在等');
     click('关联明细：上游');
+    const details = root.getByRole('region', { name: '关联内容：上游' });
+    details.scrollTop = 172;
     fireEvent.click(root.getByRole('button', { name: '同步数据' }));
     expect(store().taskDialog.taskId).toBe(downstream.id);
     act(() => store().openTaskDialog({ taskId: task.id, origin: {
@@ -190,6 +192,7 @@ it('多项目支持并排查找，查看任务和交付后都能回到原关系'
     act(() => store().closeTaskDialog());
     const back = within(await dialog());
     expect(back.getByRole('button', { name: '关联明细：上游' })).toHaveAttribute('aria-expanded', 'true');
+    expect(back.getByRole('region', { name: '关联内容：上游' }).scrollTop).toBe(172);
     fireEvent.click(back.getByRole('button', { name: '数据集' }));
     expect(store().selectedProjectId).toBe('b');
     act(() => store().goBack());

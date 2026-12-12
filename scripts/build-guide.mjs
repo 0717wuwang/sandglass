@@ -7,6 +7,7 @@ import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
 const root = new URL('..', import.meta.url);
+const { version } = JSON.parse(readFileSync(new URL('package.json', root), 'utf8'));
 const md = readFileSync(new URL('docs/guide.md', root), 'utf8');
 
 const sections = md
@@ -34,7 +35,7 @@ const html = `<!doctype html>
   <title>使用指南 · 流沙 Sandglass</title>
   <meta name="description" content="流沙 · Sandglass 使用指南：核心概念、一天怎么用、专注、项目与阶段、复盘与周报、菜单栏与提醒、快捷键、数据与备份、常见问题。">
   <link rel="icon" type="image/png" href="img/favicon.png">
-  <link rel="stylesheet" href="style.css?v=3">
+  <link rel="stylesheet" href="style.css?v=3.0.0">
 </head>
 <body>
   <header>
@@ -59,7 +60,7 @@ ${toc}
     </aside>
     <article class="g-body">
       <h1 class="g-title">使用指南</h1>
-      <p class="sub">应用里也有同一份：侧栏底部「使用指南」，或 ⌘K 搜「指南」。</p>
+      <p class="sub">适用于流沙 v${version}。在应用侧栏底部打开「使用指南」，或按 ⌘K 搜「指南」。</p>
 ${content}
     </article>
   </main>
@@ -70,7 +71,7 @@ ${content}
       <span>MIT License · <a href="https://github.com/Zhong0118/sandglass">GitHub</a></span>
     </div>
   </footer>
-  <script src="theme.js"></script>
+  <script src="theme.js?v=3.0.0"></script>
 </body>
 </html>
 `;

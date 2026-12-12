@@ -39,7 +39,7 @@ export function MapTools({ layout, setLayout, filter, setFilter, query, setQuery
       现在可继续 {ready} 项 <ChevronDown size={12}/></button>}
     <div className="ml-auto flex h-7 min-w-28 flex-1 items-center gap-1 rounded-[var(--radius-sm)] border border-[var(--field-border)] bg-[var(--bg-field)] px-2 focus-within:border-[var(--accent)]" style={{ maxWidth: 222 }}>
       <Search size={13} className="shrink-0 text-[var(--ink-muted)]"/>
-      <input type="search" className="sg-bare min-w-0 flex-1 appearance-none bg-transparent text-xs outline-none [&::-webkit-search-cancel-button]:appearance-none"
+      <input type="search" className="sg-field-hint sg-bare min-w-0 flex-1 appearance-none bg-transparent text-xs outline-none [&::-webkit-search-cancel-button]:appearance-none"
         aria-label="查找全景" placeholder="查找阶段、交付物、任务或材料" value={query} onChange={e => setQuery(e.target.value)}
         onKeyDown={e => {
           if (isImeKey(e.nativeEvent)) return;

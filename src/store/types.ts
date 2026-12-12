@@ -36,6 +36,7 @@ export interface OverviewReturn {
   mode: 'grid' | 'relations';
   filter: 'all' | 'wait' | 'shared';
   peer?: string;
+  detailTop?: number;
   scrollTop?: number;
   query?: string;
 }

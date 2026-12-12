@@ -1,4 +1,4 @@
-import { ArrowRight, ArrowUpRight, ChevronDown, ChevronRight, Crosshair, FolderKanban, Search, Waypoints, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ArrowUpRight, ChevronDown, ChevronRight, Crosshair, FolderKanban, Search, Waypoints, X } from 'lucide-react';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Dialog } from '../../components/Dialog';
@@ -33,12 +33,12 @@ function Summary({ item, open }: { item: ProjectHealthItem; open: () => void }) 
     className="group block w-full min-w-0 space-y-2 text-left">
     <span className="flex items-center gap-2 font-semibold group-hover:text-[var(--accent-ink)]">
       <i className="size-2 shrink-0 rounded-[var(--radius-dot)]" style={{ background: project.color }} />
-      <span className="truncate text-sm">{project.title}</span><ArrowUpRight size={13} className="ml-auto shrink-0" />
+      <span className="line-clamp-2 text-sm [overflow-wrap:anywhere]">{project.title}</span><ArrowUpRight size={13} className="ml-auto shrink-0" />
     </span>
     <span className="flex items-center gap-2">
       <span className="truncate">{current ? '阶段' + progress.phaseIndex + ' · ' + phaseName(current.title)
         : progress.phaseCount ? '阶段已全部完成' : PROJECT_STATUS_LABEL[project.status]}</span>
-      <span className="font-mono-num ml-auto">{progressPercent}%</span>
+      <span className="font-mono-num ml-auto shrink-0" title="阶段推进">{progressPercent}%</span>
     </span>
     <PixelMeter blocks={24} height={6} value={progressPercent} color={project.color} />
     <span className="flex items-center justify-between gap-2 text-[var(--ink-secondary)]">
@@ -47,7 +47,7 @@ function Summary({ item, open }: { item: ProjectHealthItem; open: () => void }) 
         {project.deadline ? project.deadline.slice(5) + ' 截止' : '未设截止日'}
       </span>
     </span>
-    <span className="block truncate text-[var(--ink-muted)]" title={project.blockedReason || next?.title || item.nextTask?.title}>
+    <span className="line-clamp-2 text-[var(--ink-secondary)] [overflow-wrap:anywhere]" title={project.blockedReason || next?.title || item.nextTask?.title}>
       {project.status === 'blocked' ? '受阻 · ' + (project.blockedReason || '等待跟进') : next ?
         (next.status === 'review' ? '待验收 · ' : '待交付 · ') + next.title : item.nextTask ? '下一项 · ' + item.nextTask.title : '暂无待推进事项'}
     </span>
@@ -59,19 +59,32 @@ function Connections({ peer, filter, origin }: {
 }) {
   const store = useSandglassStore.getState;
   const openTask = (taskId: string) => store().openTaskDialog({ taskId, origin: origin() });
-  return <div className="mt-2 space-y-2 border-t border-[var(--hairline)] pt-2">
+  const cell = 'min-w-0 rounded-[var(--radius-sm)] px-1 py-1.5 text-left leading-relaxed [overflow-wrap:anywhere] hover:bg-[var(--accent-soft)] hover:text-[var(--accent-ink)]';
+  return <div className="space-y-3">
+    {filter !== 'shared' && (peer.needs.length > 0 || peer.supplies.length > 0) &&
+      <div className="grid grid-cols-2 gap-8 px-1 text-xs font-medium text-[var(--ink-muted)]">
+        <span>中心项目</span><span>关联项目</span>
+      </div>}
     {filter !== 'shared' && [peer.needs, peer.supplies].map((links, index) => !!links.length &&
       <section key={index}>
-        <h4 className="sg-label mb-1">{index ? '对方在等本项目' : '本项目在等对方'}</h4>
-        {links.map(({ task, target, title }) => <div key={task.id} className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 py-1">
-          <button type="button" className="sg-link truncate text-left" title={task.title} onClick={() => openTask(task.id)}>{task.title}</button>
-          <span className="flex items-center gap-1 text-[var(--ink-muted)]">等待 <ArrowRight size={11} /></span>
-          <button type="button" className="sg-link truncate text-left" title={title} onClick={() => target.kind === 'task' ?
-            openTask(target.id) : store().openDeliverable(target.projectId, target.id, origin())}>{title}</button>
-        </div>)}
+        <h4 className="mb-1 flex items-center gap-1 text-xs font-semibold text-[var(--accent-ink)]">
+          {index ? '对方在等本项目' : '本项目在等对方'} · {links.length}
+        </h4>
+        {links.map(({ task, target, title }) => {
+          const taskButton = <button type="button" className={cell} onClick={() => openTask(task.id)}>{task.title}</button>;
+          const targetButton = <button type="button" className={cell} onClick={() => target.kind === 'task' ?
+            openTask(target.id) : store().openDeliverable(target.projectId, target.id, origin())}>{title}</button>;
+          // 左列始终对应中心项目，箭头从等待方指向依赖对象。
+          const Arrow = index ? ArrowLeft : ArrowRight;
+          return <div key={task.id} className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 border-t border-[var(--hairline)]">
+            {index ? targetButton : taskButton}
+            <Arrow aria-hidden size={15} className="text-[var(--accent-ink)]" />
+            {index ? taskButton : targetButton}
+          </div>;
+        })}
       </section>)}
     {filter !== 'wait' && !!peer.shared.length && <section>
-      <h4 className="sg-label mb-1">共用资料</h4>
+      <h4 className="mb-1 text-xs font-semibold text-[var(--accent-ink)]">共用资料 · {peer.shared.length}</h4>
       {peer.shared.map(({ material: m, deliveryId }) => <div key={m.id} className="flex items-center gap-2">
         <div className="min-w-0 flex-1">
           {m.kind === 'link' ? <button type="button" title={m.value} className="flex w-full items-center gap-1.5 py-1.5 hover:text-[var(--accent-ink)]"
@@ -93,12 +106,17 @@ export default function ProjectOverview({ initial, health, tasks, origin, onProj
   const center = health.find(h => h.project.id === view.center) ?? health[0];
   const grid = mode === 'grid';
   const scroll = useRef<HTMLDivElement>(null);
+  const detail = useRef<HTMLDivElement>(null);
   const close = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
     close.current?.focus({ preventScroll: true });
     if (scroll.current) scroll.current.scrollTop = initial.scrollTop ?? 0;
+    if (detail.current) detail.current.scrollTop = initial.detailTop ?? 0;
   }, [initial]);
-  const source = () => origin({ ...view, scrollTop: scroll.current?.scrollTop });
+  useLayoutEffect(() => {
+    if (view !== initial && view.peer) detail.current?.parentElement?.scrollIntoView({ block: 'nearest' });
+  }, [view, initial]);
+  const source = () => origin({ ...view, scrollTop: scroll.current?.scrollTop, detailTop: detail.current?.scrollTop });
   const change = (patch: Partial<OverviewReturn>) => {
     setView({ ...view, peer: undefined, ...patch });
     if (scroll.current) scroll.current.scrollTop = 0;
@@ -107,13 +125,13 @@ export default function ProjectOverview({ initial, health, tasks, origin, onProj
   const peers = links.filter(p => filter === 'all' || (filter === 'wait' ? p.needs.length + p.supplies.length : p.shared.length));
   const cards = health.filter(h => h.project.title.toLowerCase().includes(query.trim().toLowerCase()));
   const choose = (id: string) => change({ mode: 'relations', center: id, filter: 'all' });
-  return createPortal(<Dialog open onClose={onClose} size="xl" containFocus ariaLabel="多项目总览">
+  return createPortal(<Dialog open onClose={onClose} size={health.length <= 4 ? 'wide' : 'xl'} containFocus ariaLabel="多项目总览">
     <div className="flex items-center gap-4 border-b border-[var(--hairline)] px-5 py-3">
       <h2 className="sg-section-title">多项目</h2>
       <Segmented label="多项目视图" value={mode} onChange={mode => change({ mode })}
         options={[{ key: 'grid', label: '并排看' }, { key: 'relations', label: '项目关系' }]} />
       {grid ? <label className="ml-auto flex items-center gap-1.5 rounded-[var(--radius-md)] bg-[var(--bg-field)] px-2 py-1.5 text-xs text-[var(--ink-muted)] focus-within:ring-1 focus-within:ring-[var(--accent)]">
-        <Search size={13} /><input className="w-40 bg-transparent text-[var(--ink-primary)] outline-none" aria-label="查找项目"
+        <Search size={13} /><input className="sg-field-hint w-40 bg-transparent text-[var(--ink-primary)] outline-none" aria-label="查找项目"
           placeholder={health.length + ' 个项目中查找'} value={query} onChange={e => change({ query: e.target.value })} />
       </label> : <>
         <Select ariaLabel="关系中心项目" className="ml-auto max-w-[216px]" menuWidth={310} value={center.project.id} onChange={choose}
@@ -125,14 +143,14 @@ export default function ProjectOverview({ initial, health, tasks, origin, onProj
     </div>
     <div ref={scroll} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5 text-xs" style={{ background: 'var(--ground), var(--bg-window)' }}>
       {grid ? <div className={health.length === 1 ? '' : 'grid grid-cols-2 gap-3'}>
-        {cards.map(item => <section key={item.project.id} className="sg-l1 min-w-0 p-4">
+        {cards.map(item => <section key={item.project.id} className="sg-l1 flex min-w-0 flex-col justify-between p-4">
           <Summary item={item} open={() => onProject(item.project.id, source())} />
-          <button type="button" className="sg-link mt-3 flex items-center gap-1" onClick={() => choose(item.project.id)}
+          <button type="button" className="sg-link mt-3 flex items-center gap-1 self-start" onClick={() => choose(item.project.id)}
             aria-label={'查看关系：' + item.project.title}><Waypoints size={13}/>查看关系</button>
         </section>)}
         {!cards.length && <EmptyState className="col-span-2 py-8" icon={FolderKanban}>没有找到匹配的项目</EmptyState>}
       </div> : <div className="grid min-h-full grid-cols-[240px_1fr] items-start gap-10">
-        <div className="sg-l1 p-4" style={{ borderTop: '3px solid ' + center.project.color }}>
+        <div className="sg-l1 sticky top-0 p-4" style={{ borderTop: '3px solid ' + center.project.color }}>
           <div className="sg-label mb-3">中心项目 · 直接关联 {peers.length}</div>
           <Summary item={center} open={() => onProject(center.project.id, source())} />
         </div>
@@ -146,14 +164,14 @@ export default function ProjectOverview({ initial, health, tasks, origin, onProj
             const expanded = view.peer === other.id;
             return <div key={other.id} className="relative pb-3 before:absolute before:-left-5 before:inset-y-0 before:border-l before:border-[var(--ink-muted)] before:opacity-40 first:before:top-10 last:before:bottom-[calc(100%-2.5rem)]">
               <div aria-hidden className={'absolute top-10 border-t border-[var(--ink-muted)] opacity-40 ' + (peer === peers[0] ? '-left-10 w-10' : '-left-5 w-5')} />
-              <section className="sg-l1 px-4 py-3">
+              <section className="sg-l1 min-w-0 px-4 py-3" style={expanded ? { borderColor: 'var(--accent)' } : undefined}>
                 <div className="flex items-center gap-3">
                   <button type="button" className="min-w-0 flex-1 text-left" aria-expanded={expanded} aria-label={'关联明细：' + other.title}
                     onClick={() => setView({ ...view, peer: expanded ? undefined : other.id })}>
                     <span className="flex items-center gap-2 text-sm font-semibold">
                       {expanded ? <ChevronDown size={14}/> : <ChevronRight size={14}/>}
                       <i className="size-2 shrink-0 rounded-[var(--radius-dot)]" style={{ background: other.color }}/>
-                      <span className="truncate">{other.title}</span>
+                      <span className="line-clamp-2 [overflow-wrap:anywhere]">{other.title}</span>
                     </span>
                     <span className="mt-2 flex gap-3 pl-5 text-[var(--ink-secondary)]">
                       {filter !== 'shared' && !!peer.needs.length && <span>等对方 {peer.needs.length} 项</span>}
@@ -164,7 +182,10 @@ export default function ProjectOverview({ initial, health, tasks, origin, onProj
                   <button type="button" className="sg-link p-1" onClick={() => choose(other.id)} title="以此项目为中心" aria-label={'以此项目为中心：' + other.title}><Crosshair size={15} /></button>
                   <button type="button" className="sg-link p-1" title="打开项目" aria-label={'查看项目：' + other.title} onClick={() => onProject(other.id, source())}><ArrowUpRight size={15}/></button>
                 </div>
-                {expanded && <Connections peer={peer} filter={filter} origin={source} />}
+                {expanded && <div ref={detail} role="region" aria-label={'关联内容：' + other.title} tabIndex={0}
+                  className="mt-3 max-h-[36vh] overflow-y-auto rounded-[var(--radius-md)] bg-[var(--bg-elevated)] p-3">
+                  <Connections peer={peer} filter={filter} origin={source} />
+                </div>}
               </section>
             </div>;
           })}

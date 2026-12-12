@@ -1,7 +1,7 @@
 {
   "name": "sandglass",
   "private": true,
-  "version": "2.15.0",
+  "version": "3.0.0",
   "type": "module",
   "description": "流沙 Sandglass — Local-first macOS execution, telemetry, and daily review workbench.",
   "author": "Zhong0118",

@@ -54,14 +54,14 @@ const meridian: ThemeMotion = {
   burst: 'meteor',
 };
 
-const ink: ThemeMotion = {
+const forest: ThemeMotion = {
   layout: { duration: 0.24, ease: [0.16, 0.8, 0.24, 1] },
   container: { hidden: {}, show: { transition: { staggerChildren: 0.025 } } },
   item: { hidden: { opacity: 0, y: 3 }, show: { opacity: 1, y: 0, transition: { duration: 0.18 } } },
   burst: 'grains',
 };
 
-export const THEME_MOTION: Record<MotifKey, ThemeMotion> = { sandglass: sand, tide, meridian, ink };
+export const THEME_MOTION: Record<MotifKey, ThemeMotion> = { sandglass: sand, tide, meridian, forest };
 
 /** 点阵数字的点形：流沙方点，潮汐 / 星轨圆点 */
-export const CLOCK_ROUND: Record<MotifKey, number> = { sandglass: 0.08, tide: 0.5, meridian: 0.5, ink: 0 };
+export const CLOCK_ROUND: Record<MotifKey, number> = { sandglass: 0.08, tide: 0.5, meridian: 0.5, forest: 0.22 };

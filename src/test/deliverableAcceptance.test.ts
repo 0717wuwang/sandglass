@@ -116,7 +116,11 @@ describe('交付物验收', () => {
     expect((await sandglassRepository.load()).projects).toEqual(first.projects);
     const p = first.projects[0], card = p.deliverables[0];
     expect(deliverableMaterials(p, card)[0]).toMatchObject({ id: existing.id, name: existing.label });
-    await sandglassRepository.save(first);
+    // 第一次预览只会调用 flushPersist，未编辑任何内容时也必须能读到新的绑定。
+    await st().hydrate();
+    await st().flushPersist(true);
+    const stored = JSON.parse(window.localStorage.getItem(key)!);
+    expect(stored.projects[0].localPaths).toEqual(p.localPaths);
     const again = await sandglassRepository.load();
     const removed = writeDeliverable(again.projects[0], notes, card.id, { materials: [] }).project;
     expect(removed.links).toEqual([existing]);

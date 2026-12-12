@@ -5,9 +5,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>更新日志 · 流沙 Sandglass</title>
-  <meta name="description" content="流沙 · Sandglass 每个版本的新增、改进与修复。最新版本 v2.15.0（2026-12-12）。">
+  <meta name="description" content="流沙 · Sandglass 每个版本的新增、改进与修复。最新版本 v3.0.0（2026-12-13）。">
   <link rel="icon" type="image/png" href="img/favicon.png">
-  <link rel="stylesheet" href="style.css?v=3">
+  <link rel="stylesheet" href="style.css?v=3.0.0">
 </head>
 <body>
   <header>
@@ -27,6 +27,7 @@
     <aside class="g-toc cl-toc">
       <div class="eyebrow">版本</div>
       <ol>
+          <li><a href="#v3-0-0"><span>v3.0.0</span><time>2026-12-13</time></a></li>
           <li><a href="#v2-15-0"><span>v2.15.0</span><time>2026-12-12</time></a></li>
           <li><a href="#v2-14-0"><span>v2.14.0</span><time>2026-12-11</time></a></li>
           <li><a href="#v2-13-0"><span>v2.13.0</span><time>2026-12-11</time></a></li>
@@ -55,8 +56,37 @@
     <article class="g-body">
       <h1 class="g-title">更新日志</h1>
       <p class="sub">每个版本的新增、改进与修复。已安装的流沙可以在「设置 › 关于与更新」里检查更新；安装包在 <a href="https://github.com/Zhong0118/sandglass/releases/latest">GitHub Releases</a> 下载。</p>
+        <section class="g-sec cl-sec" id="v3-0-0">
+          <h2><a href="https://github.com/Zhong0118/sandglass/releases/tag/v3.0.0">v3.0.0</a> <span class="cl-latest">最新</span></h2>
+          <div class="cl-meta"><time>2026-12-13</time></div>
+          <h3>新增</h3>
+<ul>
+<li>工作台顶部可直接打开「项目总览」和「项目关系图」，并排比较各项目进度，查看等待关系与共用资料。展开后按等待方向分组，明细可以独立滚动，打开任务或资料再返回时保留原位。</li>
+<li>任务表可按阶段筛选，按截止日、优先级、创建时间和预计耗时排序。</li>
+<li>到期事项支持按未来两周的日期、待处理或自动续费筛选，逾期事项单独置顶。</li>
+<li>项目外链按类型显示不同颜色和图标，类型可修改。本地资料增加直接预览、浏览和打开入口。</li>
+<li>设置新增「松林」主题，支持浅色和深色。树梢随风摆动，日光随专注进度升起。支持系统的「减少动态效果」。</li>
+<li>在任务板或「阶段与交付」选择阶段，用左右箭头切换查看。列表和全景沿用同一选择，新建任务和交付物也会默认归入所选阶段。</li>
+<li>在笔记预览或项目笔记里，可以把未勾选的待办行转成任务。任务完成后，笔记里也会打勾。没有所属项目的待办会放进今天的临时待办。</li>
+<li>写笔记时输入 @，可以搜索并关联本项目的任务、交付物或阶段。点预览里的链接能打开对应内容，再回到原文。</li>
+<li>在项目头的「资料」、交付卡和「资料与设置」里，点文件夹就地浏览，点文件可预览 PDF、图片、Markdown、文本和视频。关闭后回到原来的位置。</li>
+<li>目录里的「最近改动」按需列出最近修改的 5 个文件。同名文件显示所在目录，可以直接预览。</li>
+<li>在「阶段与交付」切到全景，首次打开时用向下导图，也可切到侧向树、大纲或横排。点数字展开分支，直接查看材料、勾选任务或核对交付。查找能找到收起的内容，清空后回到原处。临时切到列表核对，再回全景时保留展开、筛选、缩放和位置。</li>
+<li>全景里可以查看受阻任务在等谁、哪些任务在等当前工作。完成上游工作后，点「现在可继续」查看本次会话最近一批解除等待的任务，按需排到今天。</li>
+</ul>
+<h3>修复</h3>
+<ul>
+<li>升级后旧交付物里的本地路径会自动绑定，原文件仍在原处就能直接预览。</li>
+<li>修复旧版 macOS WebKit 读取主题偏好时可能无法启动的问题。</li>
+<li>从任务新建笔记时使用刚保存的项目和标题。删除由笔记待办转成的任务后，原待办的格式与链接会保留。</li>
+<li>任务板各列独立滚动，竖排项目侧栏下，上排任务再多也不会把「待验收」和「已完成」推到页面底部。空间很窄时可直接切换四种状态。</li>
+<li>笔记里的普通 @ 提及不会再误完成任务。待办转任务会保留原行里的链接，临时待办归入项目后仍能同步勾选。</li>
+<li>连续打开其他任务和笔记后能逐步返回。任务保存失败会留在编辑界面，重试不会重复创建。</li>
+<li>首页推荐与今天的任务排序保持一致。常规逾期统计排除等待项。「上次停在」关联的任务受阻时，可以直接查看等待来源。</li>
+</ul>
+        </section>
         <section class="g-sec cl-sec" id="v2-15-0">
-          <h2><a href="https://github.com/Zhong0118/sandglass/releases/tag/v2.15.0">v2.15.0</a> <span class="cl-latest">最新</span></h2>
+          <h2><a href="https://github.com/Zhong0118/sandglass/releases/tag/v2.15.0">v2.15.0</a></h2>
           <div class="cl-meta"><time>2026-12-12</time></div>
           <h3>体验优化</h3>
 <ul>
@@ -485,6 +515,6 @@
       <span>MIT License · <a href="https://github.com/Zhong0118/sandglass">GitHub</a></span>
     </div>
   </footer>
-  <script src="theme.js?v=2"></script>
+  <script src="theme.js?v=3.0.0"></script>
 </body>
 </html>

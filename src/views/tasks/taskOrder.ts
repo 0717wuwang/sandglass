@@ -8,7 +8,7 @@ const names = {
   shortest: '耗时最短', longest: '耗时最长',
 };
 export type TaskOrder = keyof typeof names;
-export const isTaskOrder = (v: unknown): v is TaskOrder => typeof v === 'string' && Object.hasOwn(names, v);
+export const isTaskOrder = (v: unknown): v is TaskOrder => typeof v === 'string' && Object.prototype.hasOwnProperty.call(names, v);
 export const orderOptions = (Object.keys(names) as TaskOrder[]).map(value => ({ value, label: names[value] }));
 
 export const rank = { high: 0, medium: 1, low: 2 };

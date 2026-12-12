@@ -4,20 +4,20 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>流沙 · Sandglass — 长期项目，一粒一粒推到交付</title>
-  <meta name="description" content="本地优先的 macOS 多项目推进工作台：把专注计时、阶段甘特、交付验收、逾期整理、双向笔记、自然周周报与本机 MCP 放在一张桌上。免费开源，零账号。">
+  <meta name="description" content="流沙 3.0 是本地优先的 macOS 多项目工作台。按阶段查看任务与交付物，追踪跨项目等待关系，在原处预览文件。支持专注计时、甘特时间轴、笔记和复盘。免费开源。">
   <meta property="og:title" content="流沙 · Sandglass — 长期项目，一粒一粒推到交付">
   <meta property="og:description" content="专注计时、阶段推进、交付验收与每日复盘，都在你的 Mac 本地。免费开源。">
   <meta property="og:image" content="https://sandglass.moclab.top/assets/readme/themes.webp">
   <link rel="icon" type="image/png" href="img/favicon.png">
-  <link rel="stylesheet" href="style.css?v=3">
-  <link rel="stylesheet" href="home.css?v=2">
+  <link rel="stylesheet" href="style.css?v=3.0.0">
+  <link rel="stylesheet" href="home.css?v=3.0.0">
 </head>
 <body class="home">
   <header>
     <div class="wrap">
       <a class="brand" href="#top"><img src="img/app-icon.png" alt="">流沙 · Sandglass</a>
       <nav>
-        <a href="#prelude">序幕</a>
+        <a href="#prelude">3.0 全景</a>
         <a href="#spotlight-work">推进与项目</a>
         <a href="#spotlight-insight">甘特与复盘</a>
         <a href="#install">下载</a>
@@ -29,6 +29,7 @@
         <button type="button" data-set="sandglass" aria-pressed="true" title="流沙">沙</button>
         <button type="button" data-set="tide" aria-pressed="false" title="潮汐">潮</button>
         <button type="button" data-set="meridian" aria-pressed="false" title="星轨">星</button>
+        <button type="button" data-set="forest" aria-pressed="false" title="松林">林</button>
       </div>
     </div>
   </header>
@@ -37,12 +38,12 @@
     <!-- ==================== 第一幕：时间流逝特写（Hero） ==================== -->
     <div class="wrap h-hero">
       <div>
-        <div class="h-eyebrow"><span class="h-eyebrow-dot" aria-hidden="true"></span>macOS 本地项目推进工作台</div>
+        <div class="h-eyebrow"><span class="h-eyebrow-dot" aria-hidden="true"></span>Sandglass 3.0 · macOS 本地项目工作台</div>
         <h1 class="h-title">长期项目，<br>一粒一粒推到交付</h1>
-        <p class="h-lead">面向同时推进多个长期项目的人。每轮专注记到具体阶段与任务上，计划条与真实投入叠在同一张时间轴里，复盘与周报自然长出来。</p>
+        <p class="h-lead">从阶段全景找到今天要交的成果，点开任务和本地资料。几个项目同时推进时，沿着关系图看清谁在等谁。</p>
         <div class="h-cta">
           <a class="btn btn-primary" href="https://github.com/Zhong0118/sandglass/releases/latest">下载 macOS 版</a>
-          <a class="btn btn-ghost" href="#prelude">看界面转化</a>
+          <a class="btn btn-ghost" href="#prelude">看项目全景</a>
           <a class="btn btn-ghost" href="guide.html">使用指南</a>
         </div>
         <p class="h-meta">
@@ -74,34 +75,34 @@
             <button type="button" data-set="sandglass" aria-pressed="true">流沙</button>
             <button type="button" data-set="tide" aria-pressed="false">潮汐</button>
             <button type="button" data-set="meridian" aria-pressed="false">星轨</button>
+            <button type="button" data-set="forest" aria-pressed="false">松林</button>
           </div>
           <span class="hero-stage-hint">点击画布切换微距特写</span>
         </div>
       </div>
     </div>
 
-    <!-- ==================== 序幕转化：意境态 ↔ 推进态 ==================== -->
     <section class="prelude" id="prelude" style="border-top:0">
       <div class="wrap" data-reveal>
         <div class="prelude-head">
           <div>
-            <div class="kicker">01 · 序幕</div>
-            <h2>安静开始，往下滚展开整张工作台</h2>
-            <p>意境态只留主视觉、当前任务和点阵计时；向下滚动，同一套画面平滑展开成所有项目轨道、今天要做与临近交付。</p>
+            <div class="kicker">01 · 3.0 新增</div>
+            <h2>从一份交付物，看到几个项目的联系</h2>
+            <p id="view-intro">沿着阶段展开交付物，点进对应的任务、验收依据和本地资料。收起其他分支，只看手头的工作。</p>
           </div>
-          <div class="prelude-controls">
-            <span class="prelude-pill" id="prelude-state">意境态 · 单一入口</span>
-            <button type="button" class="prelude-replay" id="prelude-replay">重播转化</button>
+          <div class="cam-tabs" role="group" aria-label="切换项目视图">
+            <button type="button" class="cam-tab" aria-pressed="true" data-preview="panorama">阶段全景</button>
+            <button type="button" class="cam-tab" aria-pressed="false" data-preview="grid" data-intro="把项目并排放在一起，比较当前阶段、已交付数量和截止日期。点项目名就能回到工作台。">项目总览</button>
+            <button type="button" class="cam-tab" aria-pressed="false" data-preview="relations" data-intro="选择一个中心项目，展开右侧项目看双向等待和共用资料。点开任务核对，再回到原来展开的位置。">项目关系图</button>
           </div>
         </div>
-
         <div class="mac-frame">
           <div class="mac-bar" aria-hidden="true">
             <span class="mac-dot"></span><span class="mac-dot"></span><span class="mac-dot"></span>
-            <span class="mac-bar-title">Sandglass v2.7 · 意境态 ↔ 推进态</span>
-            <span class="mac-bar-right">应用实录</span>
+            <span class="mac-bar-title" id="view-title">项目工作台 · 阶段全景</span>
+            <span class="mac-bar-right">Sandglass 3.0</span>
           </div>
-          <video id="prelude-video" data-autoplay data-src="clips/morph.mp4" poster="clips/morph.webp" muted loop playsinline width="1440" height="900" aria-label="首页意境态与推进态之间的共享元素形变过渡"></video>
+          <img id="view-shot" src="img/shots/panorama-sandglass.webp" width="1600" height="1000" alt="项目工作台 · 阶段全景">
         </div>
       </div>
     </section>
@@ -114,11 +115,11 @@
           <div>
             <div class="kicker">02 · 推进与项目</div>
             <h2>日常推进与项目落地</h2>
-            <p class="sub">从每天打开的焦点计时、整理逾期，到多项目任务板、交付验收与模板复用。往下滚或点左边的条目，右边的截图会推近到对应的位置。</p>
+            <p class="sub">从首页的专注计时、到期事项，到项目任务板、交付验收和阶段全景。往下滚或点左边的条目，右边的截图会推近到对应的位置。</p>
           </div>
           <div class="cam-tabs" role="group" aria-label="按模块跳转">
             <button type="button" class="cam-tab" data-chapter="today" aria-pressed="true">首页推进</button>
-            <button type="button" class="cam-tab" data-chapter="triage" aria-pressed="false">整理逾期</button>
+            <button type="button" class="cam-tab" data-chapter="triage" aria-pressed="false">到期事项</button>
             <button type="button" class="cam-tab" data-chapter="projects" aria-pressed="false">任务看板</button>
             <button type="button" class="cam-tab" data-chapter="phases" aria-pressed="false">阶段与交付</button>
           </div>
@@ -128,82 +129,82 @@
           <div class="beat-list">
             <button type="button" class="beat is-active"
               data-chapter="today" data-shot="today"
-              data-x="252" data-y="62" data-w="1010" data-h="196" data-scale="1.54" data-dim="0.44"
-              data-callout-title="焦点计时、白噪音与停手现场"
-              data-callout-desc="收起窗口、合盖再打开都不丢秒；停手备注和本地目录带你回到上次的现场">
-              <span class="beat-kicker"><span>01 / 首页 · 焦点带</span></span>
-              <h3>坐下来就接上上次的现场</h3>
-              <p>点阵主视觉、25:00 计时、番茄 / 正计时切换与「停手现场」放在顶部焦点带，点一下本地目录直达代码仓或论文文件夹，合盖休眠也不丢计时。</p>
+              data-x="248" data-y="62" data-w="1327" data-h="202" data-scale="1.16" data-dim="0.44"
+              data-callout-title="从上次停下的地方接着做"
+              data-callout-desc="顺着上次的备注打开资料，选好任务再开始计时">
+              <span class="beat-kicker"><span>01 / 首页 · 专注</span></span>
+              <h3>从上次停下的地方接着做</h3>
+              <p>专注区保留了上次停手时写下的备注和项目资料。用番茄钟或正计时开始工作，投入会记到对应的任务上。</p>
             </button>
 
             <button type="button" class="beat"
               data-chapter="today" data-shot="today"
-              data-x="250" data-y="280" data-w="790" data-h="262" data-scale="1.72" data-dim="0.44"
-              data-callout-title="主推项目轨道与阶段进度"
-              data-callout-desc="最多置顶 3 个主推项目展开细节，其余自动折叠，进度按阶段折算">
-              <span class="beat-kicker"><span>02 / 首页 · 项目轨道</span></span>
-              <h3>主推展开，项目再多也不挤满首页</h3>
-              <p>主推项目完整展示当前阶段、交付计数与下一步行动，其余自动收成「其余 N 个项目」；进度按阶段折算且排除重复任务。</p>
+              data-x="250" data-y="280" data-w="765" data-h="440" data-scale="1.5" data-dim="0.44"
+              data-callout-title="先看哪些项目需要你"
+              data-callout-desc="逾期、交付和跟进提醒集中在这里">
+              <span class="beat-kicker"><span>02 / 首页 · 需要注意</span></span>
+              <h3>先看哪些项目需要你</h3>
+              <p>早上打开流沙，先看哪些交付已经临近，哪些任务还在等人。点提醒就能去处理对应的工作。</p>
             </button>
 
             <button type="button" class="beat"
               data-chapter="today" data-shot="today"
-              data-x="1058" data-y="280" data-w="516" data-h="668" data-scale="1.42" data-dim="0.44"
-              data-callout-title="今天要做、临时待办与临近交付"
-              data-callout-desc="自动汇总逾期与今日排期，随手回车记临时待办，下方紧贴交付物验收下拉">
-              <span class="beat-kicker"><span>03 / 首页 · 今日与交付</span></span>
-              <h3>「今天要做」自动从所有项目里汇总</h3>
-              <p>不用手工抄两份清单。设了排期或截止的任务自动浮到右栏，零碎念头先回车记成临时待办再一键归入项目；下方同步列出临近交付的验收状态。</p>
+              data-x="1060" data-y="280" data-w="510" data-h="633" data-scale="1.37" data-dim="0.44"
+              data-callout-title="给今天选一个主推任务"
+              data-callout-desc="主推任务排在最前，临时待办也可以随手记下">
+              <span class="beat-kicker"><span>03 / 首页 · 今天要做</span></span>
+              <h3>给今天选一个主推任务</h3>
+              <p>今天到期、排在今天和已经逾期的任务会聚到一起。临时插进来的事可以先记下，之后再归入项目。</p>
             </button>
 
             <button type="button" class="beat"
-              data-chapter="triage" data-shot="triage"
-              data-x="446" data-y="312" data-w="708" data-h="376" data-scale="1.72" data-dim="0.42"
-              data-callout-title="整理逾期任务 & 顺延 3 次拆小提醒"
-              data-callout-desc="批量或单项改到今天、明天、下周一或去掉截止日，不让旧债堆成红海">
-              <span class="beat-kicker"><span>04 / 逾期整理 · 止损</span></span>
-              <h3>逾期攒多了，一屏全部理清</h3>
-              <p>点「整理逾期」集中处理每一项：改到今天 / 明天 / 下周一、去掉截止日或直接勾掉；同一件事顺延三次以上，自动提示拆成 10 分钟能动手的子步骤。</p>
-            </button>
-
-            <button type="button" class="beat"
-              data-chapter="projects" data-shot="projects"
-              data-x="250" data-y="56" data-w="1322" data-h="224" data-scale="1.22" data-dim="0.42"
-              data-callout-title="项目工作台：多项目标签、状态流与现场资料"
-              data-callout-desc="标签可拖拽排序，右侧「全部 N」管理归档；本地目录与外部链接一键打开">
-              <span class="beat-kicker"><span>05 / 工作台 · 项目现场</span></span>
-              <h3>项目带着它的本地目录与链接</h3>
-              <p>顶部标签栏横向拖拽排序，右侧「全部 N」按状态筛选与翻找已归档项目；项目头直接绑定代码目录、论文文件夹、arXiv 与 WandB，点击即开。</p>
+              data-chapter="triage" data-shot="due"
+              data-x="248" data-y="60" data-w="1327" data-h="402" data-scale="1.17" data-dim="0.44"
+              data-callout-title="哪天扣费，哪天要续订"
+              data-callout-desc="点日期看当天到期的事项，逾期单独置顶">
+              <span class="beat-kicker"><span>04 / 到期事项 · 未来两周</span></span>
+              <h3>哪天扣费，哪天要续订</h3>
+              <p>把订阅和证件的到期日记在一起。用「待处理」找需要手动续期的项目，或只看自动续费，提前核对支出。</p>
             </button>
 
             <button type="button" class="beat"
               data-chapter="projects" data-shot="projects"
-              data-x="584" data-y="348" data-w="336" data-h="360" data-scale="2.18" data-dim="0.48"
-              data-callout-title="任务卡片：阶段徽章 + 支撑交付物 + 子步骤"
-              data-callout-desc="每张卡清楚标明归属阶段、服务的交付物、子步进度与一键开专注">
-              <span class="beat-kicker"><span>06 / 工作台 · 任务卡片</span></span>
-              <h3>每件小事都知道为哪个成果服务</h3>
-              <p>四列看板按阶段筛选，卡片用独立徽章区分阶段与交付物，标明高优、子步骤完成比与已投入时长，点右下角直接开始专注。</p>
+              data-x="250" data-y="8" data-w="1324" data-h="220" data-scale="1.15" data-dim="0.44"
+              data-callout-title="从一个项目看到其他项目"
+              data-callout-desc="工作台顶部可以直接打开项目总览和项目关系图">
+              <span class="beat-kicker"><span>05 / 工作台 · 项目</span></span>
+              <h3>从一个项目看到其他项目</h3>
+              <p>从项目名旁切换工作现场。想比较几条线的进度就打开总览，遇到跨项目的等待就去关系图找原因。</p>
+            </button>
+
+            <button type="button" class="beat"
+              data-chapter="projects" data-shot="projects"
+              data-x="248" data-y="230" data-w="1326" data-h="570" data-scale="1.17" data-dim="0.44"
+              data-callout-title="长任务单也能随时验收"
+              data-callout-desc="四种状态独立滚动，切换阶段只看有关的卡片">
+              <span class="beat-kicker"><span>06 / 工作台 · 看板</span></span>
+              <h3>长任务单也能随时验收</h3>
+              <p>从待办到已完成，卡片会标出所属阶段和支撑的交付物。就算待办积了几十条，待验收的工作也还在手边。</p>
             </button>
 
             <button type="button" class="beat"
               data-chapter="phases" data-shot="phases"
-              data-x="248" data-y="352" data-w="1324" data-h="592" data-scale="1.18" data-dim="0.38"
-              data-callout-title="阶段与交付：验收状态、阶段结论与相关笔记"
-              data-callout-desc="交付物支持五态验收下拉，右侧写阶段结论，下方自动聚合关联笔记">
-              <span class="beat-kicker"><span>07 / 工作台 · 阶段与交付</span></span>
-              <h3>交付物、阶段结论与笔记收在一起</h3>
-              <p>每个阶段集中维护要交出去的成果、验收状态（推进中 / 待验收 / 已交付 / 需返工）与阶段结论，关联到本阶段或任务的笔记自动反向汇总在下方。</p>
+              data-x="248" data-y="215" data-w="1326" data-h="662" data-scale="1.15" data-dim="0.44"
+              data-callout-title="验收时把依据放在手边"
+              data-callout-desc="交付卡里可以核对条件、打开文件和查看笔记">
+              <span class="beat-kicker"><span>07 / 阶段与交付 · 列表</span></span>
+              <h3>验收时把依据放在手边</h3>
+              <p>把验收条件逐条勾好，再打开相关文档、图片或代码核对。写下阶段结论，就能把进展复制成 Markdown 汇报。</p>
             </button>
 
             <button type="button" class="beat"
-              data-chapter="phases" data-shot="phases"
-              data-x="1086" data-y="292" data-w="488" data-h="136" data-scale="2.22" data-dim="0.48"
-              data-callout-title="存为阶段模板 & 一键复制阶段汇报"
-              data-callout-desc="跑顺的阶段结构存成模板复用；阶段汇报自动带上任务、交付与相关笔记">
-              <span class="beat-kicker"><span>08 / 工作台 · 模板与汇报</span></span>
-              <h3>跑顺了存模板，收尾一键出汇报</h3>
-              <p>点「存为模板」把当前阶段名称与天数存下来，下次建项目直接套用；点「阶段汇报」立即复制结构化 Markdown，贴进周会或邮件就行。</p>
+              data-chapter="phases" data-shot="panorama"
+              data-x="248" data-y="242" data-w="1326" data-h="710" data-scale="1.17" data-dim="0.44"
+              data-callout-title="沿着交付物找到具体任务"
+              data-callout-desc="向下导图、侧向树、大纲和横排共用一份项目数据">
+              <span class="beat-kicker"><span>08 / 阶段与交付 · 全景</span></span>
+              <h3>沿着交付物找到具体任务</h3>
+              <p>点数字逐层展开，搜索也能找到收起的任务和材料。临时切到列表核对细节，回到全景还在刚才的位置。</p>
             </button>
           </div>
 
@@ -235,8 +236,8 @@
               </div>
 
               <div class="cam-callout" data-cam-callout>
-                <b data-cam-title>焦点计时、白噪音与停手现场</b>
-                <span data-cam-desc>收起窗口、合盖再打开都不丢秒；停手备注和本地目录带你回到上次的现场</span>
+                <b data-cam-title>从上次停下的地方接着做</b>
+                <span data-cam-desc>顺着上次的备注打开资料，选好任务再开始计时</span>
               </div>
             </div>
           </div>
@@ -251,13 +252,13 @@
           <div>
             <div class="kicker">03 · 甘特与复盘</div>
             <h2>时间轴、复盘、笔记与 macOS 本机生态</h2>
-            <p class="sub">所有专注投入自动流向双层甘特、24 小时分布与自然周周报；关掉主窗口后常驻菜单栏，按 ⌘K 随时快搜，三套主题与本机 MCP 按需切换。</p>
+            <p class="sub">所有专注投入自动流向双层甘特、24 小时分布与自然周周报；关掉主窗口后常驻菜单栏，按 ⌘K 随时快搜，四套主题可选，也可以通过 MCP 接入本地助手。</p>
           </div>
           <div class="cam-tabs" role="group" aria-label="按模块跳转">
             <button type="button" class="cam-tab" data-chapter="gantt" aria-pressed="true">双层甘特</button>
             <button type="button" class="cam-tab" data-chapter="review" aria-pressed="false">复盘与周报</button>
             <button type="button" class="cam-tab" data-chapter="notes" aria-pressed="false">双向笔记</button>
-            <button type="button" class="cam-tab" data-chapter="mac" aria-pressed="false">菜单栏与生态</button>
+            <button type="button" class="cam-tab" data-chapter="mac" aria-pressed="false">任务与设置</button>
           </div>
         </div>
 
@@ -275,7 +276,7 @@
 
               <div class="cam-viewport">
                 <div class="cam-stage" data-cam-stage>
-                  <img class="cam-img" data-cam-img src="img/shots/gantt-sandglass.webp" width="1600" height="1000" alt="流沙双层甘特、复盘周报、笔记与菜单栏镜头聚焦演示">
+                  <img class="cam-img" data-cam-img src="img/shots/gantt-sandglass.webp" width="1600" height="1000" alt="流沙双层甘特、复盘周报、笔记与设置镜头聚焦演示">
                   <svg class="cam-overlay" viewBox="0 0 1600 1000" preserveAspectRatio="none" aria-hidden="true">
                     <defs>
                       <mask id="cam-mask-insight">
@@ -290,8 +291,8 @@
               </div>
 
               <div class="cam-callout" data-cam-callout>
-                <b data-cam-title>计划阶段条 × 每日真实投入点阵</b>
-                <span data-cam-desc>实心已完成、虚线未完成；下方色块来自真实专注计时，超期直接标红</span>
+                <b data-cam-title>把不同项目排在同一条时间轴上</b>
+                <span data-cam-desc>对齐各阶段的起止日，提前发现交付扎堆的那一周</span>
               </div>
             </div>
           </div>
@@ -300,82 +301,82 @@
           <div class="beat-list">
             <button type="button" class="beat is-active"
               data-chapter="gantt" data-shot="gantt"
-              data-x="450" data-y="152" data-w="752" data-h="300" data-scale="1.78" data-dim="0.46"
-              data-callout-title="计划阶段条 × 每日真实投入点阵"
-              data-callout-desc="实心已完成、虚线未完成；下方色块来自真实专注计时，超期直接标红">
-              <span class="beat-kicker"><span>01 / 甘特图 · 计划对照实际</span></span>
-              <h3>计划条下面，紧贴每天的真实投入</h3>
-              <p>每个项目一种颜色：上方是可拖拽改期的阶段条，下方紧贴每日真实专注点阵，颜色越深投入越久。哪个项目计划在走但没人碰，扫一眼就清楚。</p>
+              data-x="245" data-y="50" data-w="1330" data-h="326" data-scale="1.16" data-dim="0.44"
+              data-callout-title="把不同项目排在同一条时间轴上"
+              data-callout-desc="对齐各阶段的起止日，提前发现交付扎堆的那一周">
+              <span class="beat-kicker"><span>01 / 甘特 · 计划</span></span>
+              <h3>把不同项目排在同一条时间轴上</h3>
+              <p>对照项目和阶段的计划，找到几条线重叠的日子。需要调整节奏时，先看接下来还有哪些截止日。</p>
             </button>
 
             <button type="button" class="beat"
               data-chapter="gantt" data-shot="gantt"
-              data-x="1228" data-y="108" data-w="348" data-h="512" data-scale="1.66" data-dim="0.46"
-              data-callout-title="右侧吸顶阶段面板"
-              data-callout-desc="点开任意阶段条即在右侧检查结论、勾选任务、更新交付与一键复制汇报">
-              <span class="beat-kicker"><span>02 / 甘特图 · 阶段检查面板</span></span>
-              <h3>点开阶段条，当场写结论与处理超期</h3>
-              <p>选中甘特图里的阶段，右侧吸顶面板直接展示阶段结论、本阶段任务、关联交付物与快捷入口；阶段超期时可级联顺延后续阶段或收尾迁移任务。</p>
+              data-x="245" data-y="338" data-w="1330" data-h="470" data-scale="1.16" data-dim="0.44"
+              data-callout-title="看看时间究竟花在哪儿"
+              data-callout-desc="把专注记录与计划区间放在一起看">
+              <span class="beat-kicker"><span>02 / 甘特 · 实际</span></span>
+              <h3>看看时间究竟花在哪儿</h3>
+              <p>每一轮专注都会留下投入记录。顺着时间轴回看，能看出哪个阶段持续在推进，哪个项目已有一阵子没碰。</p>
             </button>
 
             <button type="button" class="beat"
               data-chapter="review" data-shot="telemetry"
-              data-x="244" data-y="176" data-w="1330" data-h="460" data-scale="1.22" data-dim="0.40"
-              data-callout-title="24 小时黄金窗 × 14 天趋势 × 今日沉淀卡"
-              data-callout-desc="自动定位连续两小时高效窗，支持导出高清 PNG 沉淀卡与 Markdown 日报">
-              <span class="beat-kicker"><span>03 / 复盘 · 时间分布与沉淀卡</span></span>
-              <h3>看见自己的高效时段与深度专注</h3>
-              <p>24 小时极坐标分布标出你的黄金窗，配 14 天投入产出趋势、13 周热力图与专注深度分布；右侧暗室「今日沉淀卡」一键导出高清 PNG 或日报。</p>
+              data-x="244" data-y="140" data-w="1330" data-h="513" data-scale="1.16" data-dim="0.44"
+              data-callout-title="找出一天里最容易专注的时段"
+              data-callout-desc="从小时分布回看工作节奏">
+              <span class="beat-kicker"><span>03 / 复盘 · 投入</span></span>
+              <h3>找出一天里最容易专注的时段</h3>
+              <p>一天结束时，看看专注时间和完成记录，再写下卡点与明天的第一步。</p>
             </button>
 
             <button type="button" class="beat"
               data-chapter="review" data-shot="weekly"
-              data-x="1048" data-y="304" data-w="526" data-h="652" data-scale="1.44" data-dim="0.44"
-              data-callout-title="自然周周报 · 一键预览与复制 Markdown"
-              data-callout-desc="按自然周汇总投入、完成项、交付物变化与复盘摘录，支持翻看历史周">
-              <span class="beat-kicker"><span>04 / 复盘 · 自然周周报</span></span>
-              <h3>周末一秒钟长出结构化周报</h3>
-              <p>不再周五晚上翻聊天记录凑周报。按自然周自动汇总本周专注时长、完成任务、交付物进展与晚间复盘摘录，实时预览、一键复制发给导师或客户。</p>
+              data-x="244" data-y="122" data-w="843" data-h="615" data-scale="1.52" data-dim="0.44"
+              data-callout-title="周五不用从头翻记录"
+              data-callout-desc="按自然周整理投入、完成项和交付进度">
+              <span class="beat-kicker"><span>04 / 复盘 · 周报</span></span>
+              <h3>周五不用从头翻记录</h3>
+              <p>项目推进、笔记和每日复盘会进入周报。核对后复制 Markdown，继续补充下一周的安排。</p>
             </button>
 
             <button type="button" class="beat"
               data-chapter="notes" data-shot="notes"
-              data-x="536" data-y="62" data-w="1038" data-h="520" data-scale="1.48" data-dim="0.44"
-              data-callout-title="分屏 Markdown 与双向关联芯片"
-              data-callout-desc="随手记 / 会议纪要 / 实验记录 / 文献书签，直接关联阶段、任务与交付物">
+              data-x="541" data-y="65" data-w="1030" data-h="496" data-scale="1.45" data-dim="0.44"
+              data-callout-title="把会议结论接到任务上"
+              data-callout-desc="输入 @ 关联阶段、交付物和任务">
               <span class="beat-kicker"><span>05 / 笔记 · 双向关联</span></span>
-              <h3>实验记录与文献摘录直接挂在阶段上</h3>
-              <p>编辑 / 分屏 / 预览三模式自由切换，标题下方一行直挂所属项目、阶段、交付物或任务；在任务弹窗、阶段页与阶段汇报里都能反向看见它。</p>
+              <h3>把会议结论接到任务上</h3>
+              <p>在 Markdown 预览里把未勾选的待办转成任务。任务完成后，回到原文就能看到对应的一行已经打勾。</p>
             </button>
 
             <button type="button" class="beat"
-              data-chapter="mac" data-shot="popover"
-              data-x="1174" data-y="10" data-w="406" data-h="546" data-scale="1.66" data-dim="0.46"
-              data-callout-title="macOS 菜单栏常驻与快捷面板"
-              data-callout-desc="自定义状态栏显示项，左键切任务/启停专注/记临时待办，直达项目目录">
-              <span class="beat-kicker"><span>06 / macOS · 菜单栏常驻</span></span>
-              <h3>窗口关了，它安静待在菜单栏里</h3>
-              <p>关闭主窗口只是收进菜单栏，计时、每日交付摘要与晚间复盘提醒照常准点工作。左键弹出面板切任务或记临时待办，右键直达输入框。</p>
+              data-chapter="mac" data-shot="tasks"
+              data-x="244" data-y="55" data-w="1330" data-h="412" data-scale="1.16" data-dim="0.44"
+              data-callout-title="在一张表里排出先后"
+              data-callout-desc="按阶段筛选，再按截止日或优先级排序">
+              <span class="beat-kicker"><span>06 / 任务 · 表格</span></span>
+              <h3>在一张表里排出先后</h3>
+              <p>今天要赶交付就按截止日看，只有一小段空闲时可以按预计耗时挑任务。</p>
             </button>
 
             <button type="button" class="beat"
               data-chapter="mac" data-shot="cmdk"
-              data-x="536" data-y="92" data-w="528" data-h="228" data-scale="2.05" data-dim="0.48"
-              data-callout-title="⌘K 全局快搜与兜底捕获"
-              data-callout-desc="一步搜项目、任务与笔记正文；搜不到直接回车记为临时待办">
-              <span class="beat-kicker"><span>07 / 效率 · ⌘K 命令面板</span></span>
-              <h3>按 ⌘K 搜正文直达，打完字也不白打</h3>
-              <p>键盘驱动高频切换：搜项目、搜任务开专注、按正文找实验记录、一键整理逾期或切换主题；搜不到匹配项时最后一项永远是「记为临时待办」。</p>
+              data-x="540" data-y="93" data-w="509" data-h="402" data-scale="1.85" data-dim="0.44"
+              data-callout-title="记得名字就能回到现场"
+              data-callout-desc="按 ⌘K 打开全局命令面板">
+              <span class="beat-kicker"><span>07 / 快捷操作 · ⌘K</span></span>
+              <h3>记得名字就能回到现场</h3>
+              <p>在流沙里按 ⌘K，输入几个关键词，直接打开要继续的项目、任务或笔记。</p>
             </button>
 
             <button type="button" class="beat"
               data-chapter="mac" data-shot="settings"
-              data-x="518" data-y="56" data-w="800" data-h="690" data-scale="1.34" data-dim="0.44"
-              data-callout-title="三套主题实景卡片、真实白噪音与自定义模板"
-              data-callout-desc="溪流 / 雨声 / 海浪实地录音试听，自定义分类与阶段模板，按需开启本机 MCP">
-              <span class="beat-kicker"><span>08 / 个性化 · 主题与白噪音</span></span>
-              <h3>三套完整主题，连声音和动效一起换</h3>
-              <p>流沙、潮汐、星轨每张主题卡用自身变量实时预览，各有深浅双色；内置三段 CC0 真实白噪音无缝循环（可 8 秒试听），支持自定义项目分类与阶段模板。</p>
+              data-x="596" data-y="102" data-w="778" data-h="215" data-scale="1.8" data-dim="0.44"
+              data-callout-title="在松林里开启一轮专注"
+              data-callout-desc="四套主题都有浅色与深色，支持减少动态效果">
+              <span class="beat-kicker"><span>08 / 设置 · 主题</span></span>
+              <h3>在松林里开启一轮专注</h3>
+              <p>流沙、潮汐、星轨和松林各有自己的点阵主视觉。选松林，风吹过松梢，太阳随着专注进度慢慢升起。</p>
             </button>
           </div>
         </div>
@@ -457,8 +458,8 @@
     </div>
   </footer>
 
-  <script src="hero-engine.js?v=2"></script>
-  <script src="theme.js?v=2"></script>
-  <script src="home.js?v=2"></script>
+  <script src="hero-engine.js?v=3.0.0"></script>
+  <script src="theme.js?v=3.0.0"></script>
+  <script src="home.js?v=3.0.0"></script>
 </body>
 </html>

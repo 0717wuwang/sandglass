@@ -79,7 +79,7 @@ export function SideColumn({ m }: { m: HomeModel }) {
           onChange={(e) => setText(e.target.value)}
           aria-label={mode.name}
           placeholder={mode.placeholder}
-          className="min-w-0 flex-1 bg-transparent text-xs outline-none"
+          className="sg-field-hint min-w-0 flex-1 bg-transparent text-xs outline-none"
           style={{ color: 'var(--ink-primary)' }}
         />
         {kind === 'win' && <QuickWinMinutes value={minutes} onChange={setMinutes} />}

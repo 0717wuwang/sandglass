@@ -38,6 +38,18 @@ describe('任务弹窗草稿', () => {
     expect(title).toHaveValue('草稿标题');
   });
 
+  it('任务换项目并改名后直接写一篇，笔记跟随保存后的任务', async () => {
+    const other = snapshot.projects.find(p => p.id !== task.projectId && p.status !== 'done')!;
+    typeDraft(task.id);
+    fireEvent.click(screen.getByText(snapshot.projects.find(p => p.id === task.projectId)?.title ?? '所属项目'));
+    fireEvent.click(screen.getByText(other.title));
+    await act(async () => { fireEvent.click(screen.getByText('写一篇')); });
+    const s = useSandglassStore.getState();
+    expect(s.notes.find(n => n.id === s.pendingNoteId)).toMatchObject({
+      title: '笔记 · 草稿标题', projectId: other.id, refs: [{ kind: 'task', id: task.id }],
+    });
+  });
+
   it('保存标题时保留其他窗口设置的完成状态', async () => {
     typeDraft(task.id);
     act(() => useSandglassStore.setState(({ tasks }) => ({

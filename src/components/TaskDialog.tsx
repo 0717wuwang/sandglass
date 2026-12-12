@@ -371,7 +371,7 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
           {editingTask && selectedProject && selectedDeliverable && <button type="button" tabIndex={0} className="sg-link my-1 flex items-center gap-1 text-xs"
             onClick={() => void saveThen(() => {
               const store = useSandglassStore.getState();
-              if (taskDialog.fromCard && !store.backStack.at(-1)?.taskId && taskDialog.projectTarget?.kind === 'deliverable' && taskDialog.projectTarget.id === selectedDeliverable.id) return store.goBack();
+              if (taskDialog.fromCard && !store.backStack[store.backStack.length - 1]?.taskId && taskDialog.projectTarget?.kind === 'deliverable' && taskDialog.projectTarget.id === selectedDeliverable.id) return store.goBack();
               store.openDeliverable(selectedProject.id, selectedDeliverable.id, taskOrigin(editingTask.id));
             })}>
             <PackageCheck size={13}/> 服务于 {selectedDeliverable.title}
@@ -928,13 +928,15 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
                 emptyText="写实验记录或会议纪要时关联到这个任务，就会出现在这里"
                 onOpen={(id) => void saveThen(savedId => openNote(id, taskOrigin(savedId)))}
                 onCreate={() =>
-                  void saveThen(async () => {
+                  void saveThen(async savedId => {
+                    const saved = useSandglassStore.getState().tasks.find(t => t.id === savedId);
+                    if (!saved) return;
                     const created = await addNote('quick', {
-                      projectId: editingTask.projectId,
-                      refs: [{ kind: 'task', id: editingTask.id }],
-                      title: `笔记 · ${editingTask.title}`,
+                      projectId: saved.projectId,
+                      refs: [{ kind: 'task', id: savedId }],
+                      title: `笔记 · ${saved.title}`,
                     });
-                    openNote(created.id, taskOrigin(editingTask.id));
+                    openNote(created.id, taskOrigin(savedId));
                   })
                 }
               />

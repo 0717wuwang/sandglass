@@ -5,7 +5,7 @@ import { useDialogEscape } from '../hooks/useDialogKeyboard';
 interface DialogProps {
   open: boolean;
   onClose: () => void;
-  size?: 'sm' | 'md' | 'lg' | 'xl';
+  size?: 'sm' | 'md' | 'lg' | 'xl' | 'wide';
   ariaLabel?: string;
   containFocus?: boolean;
   children: ReactNode;
@@ -16,6 +16,7 @@ const SIZE_CLASS: Record<NonNullable<DialogProps['size']>, string> = {
   md: 'max-w-[580px]',
   lg: 'max-w-[700px]',
   xl: 'max-w-[880px] h-[78vh]',
+  wide: 'max-w-[880px] h-[min(78vh,520px)]',
 };
 
 /**

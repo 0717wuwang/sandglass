@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createEngine, DotCanvas, HERO_PALETTES, type HeroEngine, type InkPalette, type SandPalette, type TidePalette } from '../components/hero/engines';
+import { createEngine, DotCanvas, HERO_PALETTES, type HeroEngine, type SandPalette, type TidePalette } from '../components/hero/engines';
 import type { MotifKey } from '../domain/types';
 
 function draw(engine: HeroEngine, motif: MotifKey, time: number, progress: number, running = false, paused = false, reducedMotion = false) {
@@ -20,16 +20,19 @@ describe('专注主视觉', () => {
   const tide = HERO_PALETTES.tide.dark as TidePalette;
   const water = new Set([...tide.water, tide.foam]);
 
-  it('墨稿按专注进度加深，减少动态效果时直接落到当前进度', () => {
-    const page = createEngine('ink');
-    const { solid } = HERO_PALETTES.ink.dark as InkPalette;
-    const ink = (dots: ReturnType<typeof draw>) => dots.filter(d => d.color === solid).length;
-    const start = ink(draw(page, 'ink', 1, 0));
-    const half = ink(draw(page, 'ink', 2, 0.5, true));
-    expect(half).toBeGreaterThan(start);
-    page.burst();
-    expect(ink(draw(page, 'ink', 3, 1, true, false, true))).toBeGreaterThan(half);
-    expect(page.bursting).toBe(false);
+  it('松林待机时有风，暂停时静止，减少动态效果时只随进度改变', () => {
+    const forest = createEngine('forest');
+    const frame = (t: number, progress = 0, paused = false, reduce = false) =>
+      draw(forest, 'forest', t, progress, false, paused, reduce);
+    const first = frame(1);
+    const idle = frame(1.1);
+    expect(idle).not.toEqual(first);
+    expect(frame(2, 0, true)).toEqual(idle);
+    const still = frame(3, 0, false, true);
+    forest.burst();
+    expect(frame(4, 0, false, true)).toEqual(still);
+    expect(forest.bursting).toBe(false);
+    expect(frame(4, 1, false, true)).not.toEqual(still);
   });
 
   it('沙粒落地后才增加沙丘，暂停时停住，继续后落地', () => {

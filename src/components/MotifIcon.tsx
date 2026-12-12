@@ -1,10 +1,10 @@
 import type { MotifKey } from '../domain/types';
 
-/** 主题小图标：流沙像素沙漏 / 潮汐双波 / 星轨行星与轨道 / 墨稿笔尖 */
+/** 主题小图标：流沙像素沙漏 / 潮汐双波 / 星轨行星与轨道 / 松林 */
 export function MotifIcon({ motif, size = 16, className = '' }: { motif: MotifKey; size?: number; className?: string }) {
-  if (motif === 'ink') {
+  if (motif === 'forest') {
     return <svg width={size} height={size} viewBox="0 0 16 16" fill="currentColor" className={className} aria-hidden>
-      <path d="M3 1h10v2H3z M3.6 4h8.8L14 9 8.8 15V9.9a1.8 1.8 0 1 0-1.6 0V15L2 9z" />
+      <path d="M8 0.7 3.8 6h2L2.6 10H5l-3 3.5h5v2h2v-2h5L11 10h2.4L10.2 6h2Z" />
     </svg>;
   }
   if (motif === 'tide') {

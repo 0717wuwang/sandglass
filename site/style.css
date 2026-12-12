@@ -4,9 +4,10 @@
   --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
   --radius: 14px;
 }
-/* 三套主题的色板取自 App 的 tokens.css */
+/* 四套主题的色板取自 App 的 tokens.css */
 [data-motif='sandglass'] { --bg: #ebe3d3; --surface: #fffcf6; --ink: #2a2219; --muted: #605241; --line: rgba(42,34,25,.14); --accent: #b0602a; --on-accent: #fffaf2; --display: var(--serif); }
 [data-motif='tide'] { --bg: #e4eeed; --surface: #ffffff; --ink: #0e2a2e; --muted: #44605f; --line: rgba(14,42,46,.14); --accent: #13807d; --on-accent: #ffffff; --display: var(--sans); }
+[data-motif='forest'] { --bg: #edf0e6; --surface: #fafbf5; --ink: #263c30; --muted: #4e624e; --line: rgba(43,63,64,.14); --accent: #326442; --on-accent: #f6faee; --display: var(--serif); }
 [data-motif='meridian'] { --bg: #0a0c19; --surface: #12162c; --ink: #e7e9f6; --muted: #9aa0c6; --line: rgba(231,233,246,.14); --accent: #aab6ff; --on-accent: #0a0c19; --display: var(--mono); }
 
 * { box-sizing: border-box; }
@@ -137,6 +138,7 @@ section .wrap > .clip-row:first-of-type:not(:first-child) { margin-top: 0; }
 .g-toc a { display: block; padding: 6px 10px; border-radius: 8px; text-decoration: none; color: var(--muted); font-size: 14.5px; }
 .g-toc a:hover { background: var(--surface); color: var(--ink); }
 @media (max-width: 899px) { .g-toc { position: static; } .g-toc ol { flex-direction: row; flex-wrap: wrap; } }
+.g-body { min-width: 0; overflow-wrap: anywhere; }
 .g-title { font-size: clamp(40px, 6vw, 64px); margin: 0 0 8px; }
 .g-sec { padding: 32px 0; border-top: 1px solid var(--line); scroll-margin-top: 72px; }
 .g-sec h2 { font-size: 28px; }

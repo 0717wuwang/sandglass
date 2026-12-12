@@ -1,6 +1,6 @@
 /*
  * 流沙 · Sandglass 主题包设计变量
- * 四套主题（流沙 sandglass / 潮汐 tide / 星轨 meridian / 墨稿 ink）× 浅色 / 深色。
+ * 四套主题（流沙 sandglass / 潮汐 tide / 星轨 meridian / 松林 forest）× 浅色 / 深色。
  * 共用同一套布局，各自拥有色板、材质、圆角、阴影、字体语气与动效节奏。
  * 页面组件只引用变量，不写死色值。项目色使用 --proj-1..6 色槽，随主题协调变化。
  */
@@ -499,15 +499,15 @@
   --field-border-hover: rgba(30, 34, 90, 0.4);
 }
 
-/* 墨稿 · Ink。青灰纸面，点阵集中在山景和进度条。 */
-[data-motif='ink'] {
-  --radius-sm: 2px;
-  --radius-md: 3px;
-  --radius-lg: 4px;
-  --radius-xl: 5px;
-  --radius-btn: 2px;
-  --radius-bar: 0px;
-  --radius-dot: 0px;
+/* 松林 · Forest。浅色以苔绿与暖白为底，深色保留林间微光。 */
+[data-motif='forest'] {
+  --radius-sm: 4px;
+  --radius-md: 7px;
+  --radius-lg: 11px;
+  --radius-xl: 15px;
+  --radius-btn: 6px;
+  --radius-bar: 3px;
+  --radius-dot: 45% 12%;
   --font-display: 'Songti SC', 'STSong', 'Noto Serif SC', serif;
   --display-weight: 700;
   --label-font: var(--font-mono);
@@ -516,11 +516,11 @@
   --kicker-track: 0.14em;
   --ease-theme: cubic-bezier(0.16, 0.8, 0.24, 1);
   --dur-theme: 240ms;
-  --bg-chamber: #20292b;
-  --ink-on-dark: #dce3df;
-  --ink-on-dark-muted: #a5b4b1;
-  --ink-on-dark-accent: #b8d0cb;
-  --ground: none;
+  --bg-chamber: #152b21;
+  --ink-on-dark: #e2ebd9;
+  --ink-on-dark-muted: #a9beaa;
+  --ink-on-dark-accent: #b9dba4;
+  --ground: radial-gradient(ellipse at 74% 0%, var(--canopy), transparent 68%);
   --bg-field: var(--bg-surface);
   --field-border: var(--hairline-strong);
   --field-border-hover: var(--ink-muted);
@@ -530,24 +530,25 @@
   --shadow-float: 0 14px 40px -15px rgba(0, 0, 0, 0.36);
 }
 
-[data-motif='ink'][data-theme='light'] {
-  --bg-window: #e9ece8;
-  --bg-sidebar: #e2e6e2;
-  --bg-surface: #f6f7f3;
-  --bg-elevated: #f0f2ee;
-  --bg-hover: #dadfdb;
-  --bg-popover: #f6f7f3;
+[data-motif='forest'][data-theme='light'] {
+  --canopy: rgba(180, 186, 107, 0.095);
+  --bg-window: #edf0e6;
+  --bg-sidebar: #e0e7d8;
+  --bg-surface: #fafbf5;
+  --bg-elevated: #f2f5ec;
+  --bg-hover: #dce6d4;
+  --bg-popover: #fafbf5;
   --dot-color: rgba(53, 74, 75, 0.045);
   --dot-inactive: rgba(53, 74, 75, 0.12);
-  --ink-primary: #303c3e;
-  --ink-secondary: #445355;
-  --ink-muted: #526062;
-  --accent: #425c5e;
-  --accent-ink: #385458;
-  --accent-hover: #364f52;
-  --accent-soft: #dce5e1;
-  --accent-soft-hover: #d2deda;
-  --on-accent: #f6f8f4;
+  --ink-primary: #263c30;
+  --ink-secondary: #395441;
+  --ink-muted: #4e624e;
+  --accent: #326442;
+  --accent-ink: #2e5f3e;
+  --accent-hover: #244e32;
+  --accent-soft: #dcebd2;
+  --accent-soft-hover: #d1e3c7;
+  --on-accent: #f6faee;
   --danger: #90483f;
   --danger-soft: #f0e1dc;
   --success: #3c624f;
@@ -557,42 +558,43 @@
   --hairline: rgba(43, 63, 64, 0.10);
   --hairline-strong: rgba(43, 63, 64, 0.19);
   --badge-bg: rgba(43, 63, 64, 0.055);
-  --heat-0: #dfe5e0;
-  --heat-1: #bdcac4;
-  --heat-2: #8da39d;
-  --heat-3: #627f7b;
-  --heat-4: #405f5f;
+  --heat-0: #dee8d3;
+  --heat-1: #b5cfa6;
+  --heat-2: #80a973;
+  --heat-3: #548558;
+  --heat-4: #2e5c3c;
   --mood-1: #a05e53;
   --mood-2: #a27551;
   --mood-3: #92814c;
   --mood-4: #74845e;
   --mood-5: #517962;
   --proj-1: #895442;
-  --proj-2: #456851;
+  --proj-2: #426a41;
   --proj-3: #755a78;
-  --proj-4: #80652b;
+  --proj-4: #865e24;
   --proj-5: #466482;
   --proj-6: #8c4f5d;
 }
 
-[data-motif='ink'][data-theme='dark'] {
-  --bg-window: #22292b;
-  --bg-sidebar: #1e2527;
-  --bg-surface: #2b3335;
-  --bg-elevated: #333d3f;
-  --bg-hover: #3b4648;
-  --bg-popover: #30393b;
+[data-motif='forest'][data-theme='dark'] {
+  --canopy: rgba(75, 118, 76, 0.1);
+  --bg-window: #192822;
+  --bg-sidebar: #15221c;
+  --bg-surface: #22352b;
+  --bg-elevated: #2a3e30;
+  --bg-hover: #334838;
+  --bg-popover: #263a2f;
   --dot-color: rgba(196, 215, 209, 0.04);
   --dot-inactive: rgba(196, 215, 209, 0.12);
-  --ink-primary: #dce3df;
-  --ink-secondary: #c1ccc8;
-  --ink-muted: #adbbb8;
-  --accent: #b0c9c3;
-  --accent-ink: #b8d0cb;
-  --accent-hover: #c2d7d0;
-  --accent-soft: #344342;
-  --accent-soft-hover: #3b4b4a;
-  --on-accent: #1f2d2d;
+  --ink-primary: #e2ebd9;
+  --ink-secondary: #c5d4be;
+  --ink-muted: #b2c5ac;
+  --accent: #a6d18f;
+  --accent-ink: #b9dba4;
+  --accent-hover: #c7dfaf;
+  --accent-soft: #314833;
+  --accent-soft-hover: #38503b;
+  --on-accent: #14291d;
   --danger: #dda095;
   --danger-soft: #493434;
   --success: #a4c6ad;

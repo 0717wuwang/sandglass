@@ -75,7 +75,7 @@ const html = `<!doctype html>
   <title>更新日志 · 流沙 Sandglass</title>
   <meta name="description" content="流沙 · Sandglass 每个版本的新增、改进与修复。最新版本 v${esc(latest.version)}（${esc(latest.date)}）。">
   <link rel="icon" type="image/png" href="img/favicon.png">
-  <link rel="stylesheet" href="style.css?v=3">
+  <link rel="stylesheet" href="style.css?v=3.0.0">
 </head>
 <body>
   <header>
@@ -111,7 +111,7 @@ ${content}
       <span>MIT License · <a href="https://github.com/Zhong0118/sandglass">GitHub</a></span>
     </div>
   </footer>
-  <script src="theme.js?v=2"></script>
+  <script src="theme.js?v=3.0.0"></script>
 </body>
 </html>
 `;

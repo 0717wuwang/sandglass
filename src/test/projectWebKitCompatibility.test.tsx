@@ -1,6 +1,10 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ProjectTemplateDialog } from '../views/projects/ProjectTemplateDialog';
+import { normalizeSnapshot } from '../data/normalize';
+import { buildPanorama } from '../domain/panorama';
+import { arrange } from '../views/projects/panorama/layout';
+import { isTaskOrder } from '../views/tasks/taskOrder';
 import { createSeedSnapshot } from '../data/seed';
 import { useSandglassStore } from '../store/useSandglassStore';
 
@@ -9,6 +13,25 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.resetModules();
   localStorage.clear();
+});
+
+it('老版 WebKit 能加载既有主题、读取排序和排布侧向树', () => {
+  const seed = createSeedSnapshot();
+  const own = Object.getOwnPropertyDescriptor(Object, 'hasOwn')!;
+  const at = Object.getOwnPropertyDescriptor(Array.prototype, 'at')!;
+  try {
+    Reflect.deleteProperty(Object, 'hasOwn');
+    Reflect.deleteProperty(Array.prototype, 'at');
+    const restored = normalizeSnapshot(seed);
+    expect(restored.settings.motif).toBe(seed.settings.motif);
+    expect(isTaskOrder('due')).toBe(true);
+    expect(isTaskOrder('toString')).toBe(false);
+    const phases = buildPanorama(restored.projects[0], restored.projects, restored.tasks);
+    expect(arrange(phases, new Set(), 'side', 800).boxes.length).toBeGreaterThan(0);
+  } finally {
+    Object.defineProperty(Object, 'hasOwn', own);
+    Object.defineProperty(Array.prototype, 'at', at);
+  }
 });
 
 it('缺少 structuredClone 的首次启动、2.8.1 快照迁移与深复制', async () => {

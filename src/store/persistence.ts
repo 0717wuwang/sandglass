@@ -228,9 +228,10 @@ export function createPersistence(set: SetStore, get: GetStore) {
       const popover = isPopoverWriter();
       try {
         // 菜单栏读到的是主窗口保存的快照，再套上队列里主窗口还没补写的操作
+        let materialsMigrated = false;
         const snap = popover
           ? await sandglassRepository.loadWithPendingOps().then(({ snapshot, ops }) => replayWindowOps(snapshot, ops))
-          : await sandglassRepository.load();
+          : await sandglassRepository.load(() => { materialsMigrated = true; });
         if (saveRevision !== revisionAtStart || hydrateGeneration !== generation) return;
         const defaultProjId = snap.projects.find((p) => p.status === 'active')?.id ?? snap.projects[0]?.id ?? null;
         set((state) => ({
@@ -254,6 +255,8 @@ export function createPersistence(set: SetStore, get: GetStore) {
         }));
         get().syncTrayAndBadge();
         if (!popover) {
+          // 迁移备份成功且本次加载未被取代后，首次预览的 flushPersist 才能同步新绑定。
+          if (materialsMigrated) await get().persist();
           await get().drainOutbox();
           await recoverFocus(snap.focusSessions);
           if (firstLoad) await restorePomodoroTarget();
