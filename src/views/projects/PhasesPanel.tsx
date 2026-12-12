@@ -29,16 +29,17 @@ type Mode = typeof modes[number]['key'];
 const validMode = (v: unknown): v is Mode => v === 'list' || v === 'map';
 
 /** 「阶段与交付」：每个阶段的起止、交付物、阶段目标和结论、相关笔记；新增 / 编辑阶段和交付物的弹窗 */
-export function PhasesPanel({ project, projectTasks, focusedTarget, restore, milestoneFilter = 'all' }: {
+export function PhasesPanel({ project, projectTasks, focusedTarget, restore, milestoneFilter = 'all', setMilestoneFilter }: {
   project: Project; projectTasks: Task[]; focusedTarget: { kind: 'milestone' | 'deliverable'; id: string; sourceId?: string } | null;
-  restore?: PanoramaReturn; milestoneFilter?: string;
+  restore?: PanoramaReturn; milestoneFilter?: string; setMilestoneFilter?: (id: string) => void;
 }) {
   const [mode, saveMode] = useLocalPref('sandglass.phases.view.' + project.id, 'list', validMode);
   // 外部深链仍定位原列表的指定控件。返回全景时不改用户的视图偏好。
   const target = focusedTarget ?? restore;
   const [handled, setHandled] = useState<typeof target>();
   const captureMap = useRef<() => PanoramaReturn>(null);
-  const [lastMap, setLastMap] = useState<PanoramaReturn>();
+  const [lastMap, setLastMap] = useState<{ phase: string; view?: PanoramaReturn }>();
+  const savedMap = lastMap?.phase === milestoneFilter ? lastMap.view : undefined;
   const showMap = target && target !== handled ? !!restore : mode === 'map';
   const tasks = useSandglassStore(s => s.tasks);
   const allNotes = useSandglassStore(s => s.notes);
@@ -97,12 +98,14 @@ export function PhasesPanel({ project, projectTasks, focusedTarget, restore, mil
           <div className="flex items-center gap-3">
             <Segmented<Mode> label="阶段视图" options={[...modes]} value={showMap ? 'map' : 'list'}
               onChange={value => {
-                if (showMap && value === 'list') setLastMap(captureMap.current?.());
+                if (showMap && value === 'list') setLastMap({ phase: milestoneFilter, view: captureMap.current?.() });
                 setHandled(target);
                 saveMode(value);
               }} />
             <span className="hidden text-xs text-[var(--ink-muted)] xl:inline">
-              {project.milestones.length} 个阶段 · {project.deliverables.length} 个交付物
+              {milestoneFilter === 'all'
+                ? `${project.milestones.length} 个阶段 · ${project.deliverables.length} 个交付物`
+                : `本阶段 ${project.deliverables.filter(d => d.milestoneId === milestoneFilter).length} 个交付物`}
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -183,12 +186,13 @@ export function PhasesPanel({ project, projectTasks, focusedTarget, restore, mil
         </div>
 
         {showMap ? <Suspense fallback={<p role="status" className="sg-label">正在载入全景…</p>}>
-          <Panorama ref={captureMap} project={project} restore={target !== handled ? restore : lastMap}
-            editPhase={editPhase} milestoneFilter={milestoneFilter}
+          <Panorama key={milestoneFilter} ref={captureMap} project={project} restore={target !== handled ? restore : savedMap}
+            editPhase={editPhase} milestoneFilter={milestoneFilter} setMilestoneFilter={setMilestoneFilter}
             pendingDelivery={pendingDelivery} clearDelivery={() => setPendingDelivery(undefined)}
             editDelivery={(id, section, trigger) => setEditor({ id, section, trigger })} />
         </Suspense> : <>
         {project.milestones.map((ms, idx) => {
+          if (milestoneFilter !== 'all' && ms.id !== milestoneFilter) return null;
           const { done: msDone, total: msTotal } = phaseTaskCounts(projectTasks, ms.id);
           const msPct = ms.done ? 100 : msTotal === 0 ? 0 : Math.round((msDone / msTotal) * 100);
           const msDeliverables = project.deliverables.filter((d) => d.milestoneId === ms.id);
@@ -346,6 +350,7 @@ export function PhasesPanel({ project, projectTasks, focusedTarget, restore, mil
         })}
 
         {(() => {
+          if (milestoneFilter !== 'all') return null;
           const ids = new Set(project.milestones.map((m) => m.id));
           const loose = project.deliverables.filter((d) => !d.milestoneId || !ids.has(d.milestoneId));
           if (loose.length === 0) return null;
@@ -383,7 +388,10 @@ export function PhasesPanel({ project, projectTasks, focusedTarget, restore, mil
             if (!project || !msTitle.trim() || !msStart || !msEnd || reversedDates) return;
             if (editMsId) {
               void updateMilestone(project.id, editMsId, { title: msTitle.trim(), startDate: msStart, date: msEnd });
-            } else void addMilestone(project.id, msTitle, msEnd, msStart);
+            } else {
+              void addMilestone(project.id, msTitle, msEnd, msStart);
+              if (milestoneFilter !== 'all') setMilestoneFilter?.('all');
+            }
             setMsTitle('');
             setEditMsId(null);
             setShowAddMilestone(false);
@@ -438,8 +446,13 @@ export function PhasesPanel({ project, projectTasks, focusedTarget, restore, mil
       </Dialog>
 
       {editor && <DeliverableEditor project={project} item={project.deliverables.find(d => d.id === editor.id)} section={editor.section}
+        defaultMilestoneId={milestoneFilter === 'all' ? undefined : milestoneFilter}
         onClose={savedId => {
           setEditor(null);
+          if (savedId && milestoneFilter !== 'all') {
+            const saved = useSandglassStore.getState().projects.find(p => p.id === project.id)?.deliverables.find(d => d.id === savedId);
+            if (saved && saved.milestoneId !== milestoneFilter) setMilestoneFilter?.(saved.milestoneId ?? 'all');
+          }
           if (savedId && !editor.id && showMap) setPendingDelivery(savedId);
           else if (savedId && !editor.id) openDeliverable(project.id, savedId);
           else editor.trigger.focus({ preventScroll: true });

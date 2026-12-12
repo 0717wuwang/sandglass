@@ -6,7 +6,7 @@ import { projectMaterialCount } from '../../domain/deliverables';
 import type { NavigationOrigin } from '../../store/types';
 import { DeliverableResources } from './DeliverableResources';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Archive, ChevronDown, CircleAlert, Copy, ExternalLink, Flag, FolderOpen, PanelLeft, Plus, X } from 'lucide-react';
+import { Archive, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, Copy, ExternalLink, Flag, FolderOpen, PanelLeft, Plus, X } from 'lucide-react';
 import { PhaseReportButton } from '../../components/PhaseReportButton';
 import { Dialog } from '../../components/Dialog';
 import { useToday } from '../../hooks/useToday';
@@ -265,7 +265,7 @@ export function ProjectHeader({ health, onOpenContext, resourceOrigin }: { healt
   );
 }
 
-/** 项目页的一行工具栏：视角切换 + 阶段筛选（只在任务板）；横排时右边是改竖排的按钮 */
+/** 任务板与阶段列表、全景共用查看范围，切换不会改变项目的实际进度。 */
 export function ProjectToolbar({
   project,
   studioTab,
@@ -300,67 +300,80 @@ export function ProjectToolbar({
       hint: ms.done ? '已完成' : ms === currentPhase ? '当前' : undefined,
     })),
   ];
-  const filtered = project.milestones.find((m) => m.id === milestoneFilter);
+  const index = phaseOptions.findIndex(o => o.value === milestoneFilter);
+  const selected = phaseOptions[index] ?? phaseOptions[0];
+  const arrow = 'flex size-6 items-center justify-center rounded-[var(--radius-sm)] hover:enabled:bg-[var(--bg-hover)] disabled:opacity-30';
 
   return (
-    <div className="flex items-center gap-3">
-      <div role="tablist" aria-label="项目视角" className="relative flex shrink-0 rounded-[var(--radius-md)] p-0.5 text-xs" style={{ background: 'var(--bg-sidebar)' }}>
-        {tabs.map((tab) => {
-          const on = studioTab === tab.key;
-          return (
-            <button
-              key={tab.key}
-              type="button"
-              role="tab"
-              aria-selected={on}
-              onClick={() => setStudioTab(tab.key)}
-              className="relative z-10 flex items-center gap-1.5 rounded-[var(--radius-sm)] px-3 py-1 font-semibold"
-              style={{ color: on ? 'var(--ink-primary)' : 'var(--ink-muted)' }}
-            >
-              {on && (
-                <motion.span
-                  layoutId="studio-tab-pill"
-                  transition={{ duration: 0.15 }}
-                  className="absolute inset-0 -z-10 rounded-[var(--radius-sm)]"
-                  style={{ background: 'var(--bg-surface)', boxShadow: 'var(--shadow-card)' }}
-                />
-              )}
-              {tab.label}
-              {tab.count !== null && <span className="font-mono-num text-[10.5px] font-normal opacity-80">{tab.count}</span>}
-            </button>
-          );
-        })}
+    <div className="@container shrink-0">
+      <div className="flex flex-wrap items-center gap-2">
+        <div role="tablist" aria-label="项目视角" className="relative flex shrink-0 rounded-[var(--radius-md)] p-0.5 text-xs" style={{ background: 'var(--bg-sidebar)' }}>
+          {tabs.map((tab) => {
+            const on = studioTab === tab.key;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                role="tab"
+                aria-selected={on}
+                onClick={() => setStudioTab(tab.key)}
+                className="relative z-10 flex items-center gap-1.5 rounded-[var(--radius-sm)] px-2 py-1 font-semibold @min-[520px]:px-3"
+                style={{ color: on ? 'var(--ink-primary)' : 'var(--ink-muted)' }}
+              >
+                {on && (
+                  <motion.span
+                    layoutId="studio-tab-pill"
+                    transition={{ duration: 0.15 }}
+                    className="absolute inset-0 -z-10 rounded-[var(--radius-sm)]"
+                    style={{ background: 'var(--bg-surface)', boxShadow: 'var(--shadow-card)' }}
+                  />
+                )}
+                {tab.label}
+                {tab.count !== null && <span className="font-mono-num text-[10.5px] font-normal opacity-80 @max-[510px]:hidden">{tab.count}</span>}
+              </button>
+            );
+          })}
+        </div>
+
+        {(studioTab === 'board' || studioTab === 'milestones') && project.milestones.length > 0 && (
+          <div className="flex min-w-[108px] flex-1 items-center gap-0.5 @max-[432px]:basis-full">
+            <Select
+              ariaLabel="按阶段筛选"
+              title={selected.label}
+              value={selected.value}
+              options={phaseOptions}
+              onChange={setMilestoneFilter}
+              menuWidth={300}
+              className="max-w-[320px]"
+              display={
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <Flag size={11} strokeWidth={2.4} className="shrink-0" style={{ color: project.color }} />
+                  <span className="truncate">{selected.label}</span>
+                </span>
+              }
+            />
+            {index > 0 && phaseOptions.length > 2 && <div className="flex shrink-0 text-[var(--ink-secondary)]">
+              <button type="button" className={arrow} aria-label="上一阶段" title={index > 1 ? phaseOptions[index - 1].label : '已是第一阶段'}
+                disabled={index === 1} onClick={() => setMilestoneFilter(phaseOptions[index - 1].value)}><ChevronLeft size={14}/></button>
+              <button type="button" className={arrow} aria-label="下一阶段" title={phaseOptions[index + 1]?.label ?? '已是最后阶段'}
+                disabled={index === phaseOptions.length - 1} onClick={() => setMilestoneFilter(phaseOptions[index + 1].value)}><ChevronRight size={14}/></button>
+            </div>}
+          </div>
+        )}
+
+        {onSidebarLayout && (
+          <button
+            type="button"
+            onClick={onSidebarLayout}
+            title="项目列表改为竖排侧栏"
+            aria-label="项目列表改为竖排侧栏"
+            className="ml-auto flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-btn)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink-primary)]"
+            style={{ color: 'var(--ink-muted)' }}
+          >
+            <PanelLeft size={15} />
+          </button>
+        )}
       </div>
-
-      {studioTab === 'board' && project.milestones.length > 0 && (
-        <Select
-          ariaLabel="按阶段筛选"
-          value={filtered ? filtered.id : 'all'}
-          options={phaseOptions}
-          onChange={setMilestoneFilter}
-          menuWidth={300}
-          className="max-w-[320px]"
-          display={
-            <span className="flex min-w-0 items-center gap-1.5">
-              <Flag size={11} strokeWidth={2.4} className="shrink-0" style={{ color: project.color }} />
-              <span className="truncate">{filtered ? phaseOptions.find((o) => o.value === filtered.id)?.label : '全部阶段'}</span>
-            </span>
-          }
-        />
-      )}
-
-      {onSidebarLayout && (
-        <button
-          type="button"
-          onClick={onSidebarLayout}
-          title="项目列表改为竖排侧栏"
-          aria-label="项目列表改为竖排侧栏"
-          className="ml-auto flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-btn)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink-primary)]"
-          style={{ color: 'var(--ink-muted)' }}
-        >
-          <PanelLeft size={15} />
-        </button>
-      )}
     </div>
   );
 }

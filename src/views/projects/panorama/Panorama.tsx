@@ -17,15 +17,18 @@ import './panorama.css';
 
 const isMapLayout = (v: unknown): v is MapLayout => v === 'down' || v === 'side' || v === 'outline' || v === 'across';
 
-export default function Panorama({ ref, project, restore, milestoneFilter, pendingDelivery, clearDelivery, ...editors }: Editors & {
+export default function Panorama({ ref, project, restore, milestoneFilter, setMilestoneFilter, pendingDelivery, clearDelivery, ...editors }: Editors & {
   ref: React.Ref<() => PanoramaReturn>;
+  setMilestoneFilter?: (id: string) => void;
   project: Project; restore?: PanoramaReturn; milestoneFilter: string; pendingDelivery?: string; clearDelivery: () => void;
 }) {
   const tasks = useSandglassStore(s => s.tasks);
   const projects = useSandglassStore(s => s.projects);
   const release = useSandglassStore(s => s.lastRelease);
   const today = useToday();
-  const phases = useMemo(() => buildPanorama(project, projects, tasks), [project, projects, tasks]);
+  const allPhases = useMemo(() => buildPanorama(project, projects, tasks), [project, projects, tasks]);
+  const phases = useMemo(() => milestoneFilter === 'all' ? allPhases :
+    allPhases.filter(p => p.phase?.id === milestoneFilter), [allPhases, milestoneFilter]);
   const ready = useMemo(() => {
     if (!release) return [];
     const ids = new Set(release.ids);
@@ -50,7 +53,7 @@ export default function Panorama({ ref, project, restore, milestoneFilter, pendi
   const open = filtering ? filteredOpen ?? allOpen : expanded;
   const changeOpen = filtering ? setFilteredOpen : setExpanded;
   const graph = useMemo(() => arrange(shown, open, layout, canvas.width), [shown, open, layout, canvas.width]);
-  const current = phases.find(p => p.current);
+  const current = allPhases.find(p => p.current);
   const selected = detail && (phases.find(p => p.key === detail) ?? phases.flatMap(p => p.children).find(g => g.key === detail)
     ?? graph.byKey.get(detail)?.item);
   const focusNext = useRef<string | null>(null);
@@ -192,6 +195,10 @@ export default function Panorama({ ref, project, restore, milestoneFilter, pendi
     }} filter={filter} setFilter={f => search(f, query)} query={query} setQuery={q => search(filter, q)} jump={jump}
       ready={ready.length} showReady={trigger => showDetails('ready', trigger)}
       current={current && (() => {
+        if (milestoneFilter !== 'all' && current.phase && current.phase.id !== milestoneFilter) {
+          setMilestoneFilter?.(current.phase.id);
+          return;
+        }
         search('all', '');
         resetTop.current = false;
         setExpanded(new Set([...expanded, current.key]));

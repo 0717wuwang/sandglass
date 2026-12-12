@@ -21,12 +21,12 @@ const blankMaterial = (): Row => ({ key: uid('row'), name: '', value: '', kind: 
 const blankCondition = () => ({ key: uid('row'), id: undefined as string | undefined, title: '' });
 const kinds = [{ value: 'link', label: '链接' }, { value: 'file', label: '本地文件' }, { value: 'folder', label: '本地文件夹' }] as const;
 
-export function DeliverableEditor({ project, item, section, onClose }: {
-  project: Project; item?: Deliverable; section: Section; onClose: (savedId?: string) => void;
+export function DeliverableEditor({ project, item, section, onClose, defaultMilestoneId }: {
+  project: Project; item?: Deliverable; section: Section; onClose: (savedId?: string) => void; defaultMilestoneId?: string;
 }) {
   const [initial] = useState(() => ({ d: item, materials: item ? deliverableMaterials(project, item) : [] }));
   const [title, setTitle] = useState(item?.title ?? '');
-  const [phase, setPhase] = useState(item ? item.milestoneId ?? '' : project.milestones.find(m => !m.done)?.id ?? '');
+  const [phase, setPhase] = useState(item ? item.milestoneId ?? '' : defaultMilestoneId ?? project.milestones.find(m => !m.done)?.id ?? '');
   const [target, setTarget] = useState(item ? item.targetDate ?? '' : shiftIso(todayIso(), 7));
   const [materials, setMaterials] = useState<Row[]>(() => initial.materials.length
     ? initial.materials.map(existingRow) : section === 'materials' ? [blankMaterial()] : []);

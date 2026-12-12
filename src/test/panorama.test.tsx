@@ -76,6 +76,57 @@ it.each(['down', 'side', 'outline', 'across'] as MapLayout[])('%s 全部展开 8
 });
 
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+const switchTab = (name: string) => fireEvent.click(screen.getByRole('tab', { name: new RegExp(name) }));
+function choosePhase(title: string) {
+  fireEvent.click(screen.getByRole('combobox', { name: '按阶段筛选' }));
+  fireEvent.click(screen.getByRole('option', { name: new RegExp(title) }));
+}
+
+it('阶段列表和全景沿用任务板的阶段范围，切换查看不会推进阶段', async () => {
+  const loose = { ...a.deliverables[0], id: 'loose', title: '未分配记录', milestoneId: null };
+  useSandglassStore.setState({ projects: [{ ...a, deliverables: [...a.deliverables, loose] }, b] });
+  render(<ProjectsView />);
+  choosePhase('汇报');
+  expect(screen.queryByText(task.title)).toBeNull();
+  switchTab('阶段与交付');
+  expect(screen.getByRole('combobox', { name: '按阶段筛选' })).toHaveTextContent('阶段3 · 汇报');
+  expect(screen.getByText('答辩稿')).toBeInTheDocument();
+  expect(screen.queryByText('未分配记录')).toBeNull();
+  expect(screen.queryByText('实验记录')).toBeNull();
+  click('新增交付物');
+  expect(screen.getByRole('combobox', { name: '归属阶段' })).toHaveTextContent('阶段3 · 汇报');
+  click('取消');
+  click('全景');
+  await screen.findByRole('button', { name: '交付详情：答辩稿' });
+  expect(screen.queryByRole('button', { name: '阶段详情：实验' })).toBeNull();
+  click('上一阶段');
+  expect(screen.getByRole('button', { name: '交付详情：完整主表' })).toBeInTheDocument();
+  expect(screen.queryByText('答辩稿')).toBeNull();
+  click('下一阶段');
+  click('定位当前阶段');
+  expect(screen.getByRole('combobox', { name: '按阶段筛选' })).toHaveTextContent('实验');
+  switchTab('任务板');
+  expect(screen.getByText(task.title)).toBeInTheDocument();
+  expect(store().projects[0].milestones.map(m => m.done)).toEqual([true, false, false]);
+  switchTab('阶段与交付');
+  choosePhase('全部阶段');
+  expect(screen.getByRole('button', { name: '阶段详情：未分阶段' })).toBeInTheDocument();
+});
+
+it('任务列滚动位置按项目和阶段隔离，返回时保留', () => {
+  render(<ProjectsView />);
+  const lane = () => screen.getByRole('region', { name: '进行中任务' });
+  lane().scrollTop = 324;
+  choosePhase('实验');
+  expect(lane().scrollTop).toBe(0);
+  lane().scrollTop = 81;
+  switchTab('阶段与交付');
+  switchTab('任务板');
+  expect(lane().scrollTop).toBe(81);
+  choosePhase('全部阶段');
+  expect(lane().scrollTop).toBe(324);
+});
+
 async function enter() {
   render(<ProjectsView />);
   fireEvent.click(screen.getByRole('tab', { name: /阶段与交付/ }));

@@ -97,9 +97,11 @@ export function ProjectsView() {
   // 从别的页带着目标跳过来：在首次绘制前选好视角和筛选，并记成这个项目的视角
   useLayoutEffect(() => {
     if (!pendingTarget || !activeProject) return;
+    const inScope = pendingTarget.kind === 'deliverable' &&
+      activeProject.deliverables.some(d => d.id === pendingTarget.id && d.milestoneId === milestoneFilter);
     remember(activeProject.id, pendingTarget.kind === 'tab' ? { tab: pendingTarget.tab, phase: pendingTarget.phase } : pendingTarget.kind === 'context' ? { tab: 'context', phase: milestoneFilter } : {
       tab: pendingTarget.kind === 'deliverable' ? 'milestones' : pendingTarget.tab ?? 'board',
-      phase: pendingTarget.kind === 'milestone' ? pendingTarget.id : 'all',
+      phase: pendingTarget.kind === 'milestone' ? pendingTarget.id : inScope ? milestoneFilter : 'all',
     });
     setFocusedTarget(entityTarget(pendingTarget));
     consumeProjectTarget();
@@ -157,8 +159,8 @@ export function ProjectsView() {
           {/* 按项目重置弹窗与表单的草稿 */}
           {studioTab === 'milestones' && (
             <PhasesPanel key={activeProject.id} project={activeProject} projectTasks={projectTasks}
-              milestoneFilter={milestoneFilter}
-              restore={focusedTarget?.kind === 'tab' ? focusedTarget.panorama : undefined}
+              milestoneFilter={milestoneFilter} setMilestoneFilter={setMilestoneFilter}
+              restore={focusedTarget?.kind === 'tab' && focusedTarget.phase === milestoneFilter ? focusedTarget.panorama : undefined}
               focusedTarget={focusedTarget?.kind === 'context' || focusedTarget?.kind === 'tab' ? null : focusedTarget} />
           )}
           {studioTab === 'notes' && <ProjectNotesPanel key={activeProject.id} projectId={activeProject.id} notes={projectNotes} phase={milestoneFilter} />}
@@ -169,9 +171,10 @@ export function ProjectsView() {
   );
 
   const headerStatus = activeProject ? projectHeaderStatus(activeProject, todayIso()) : '';
+  const boardHeight = studioTab === 'board' ? ' h-full' : '';
 
   return (
-    <motion.div className={sidebarMode ? 'flex items-start gap-5' : 'flex flex-col gap-4'}>
+    <motion.div className={(sidebarMode ? 'flex items-start gap-5' : 'flex flex-col gap-4') + boardHeight}>
       {activeHealth && (
         <PageTitle>
           {/* 窄窗先给项目名和新建入口留位置，阶段进度在下方项目头也能看见 */}
@@ -234,7 +237,7 @@ export function ProjectsView() {
             onCollapsedChange={setSidebarCollapsed}
             onLayoutChange={setLayout}
           />
-          <div className="flex min-w-0 flex-1 flex-col gap-4">{projectContent}</div>
+          <div className={'flex min-w-0 flex-1 flex-col gap-4' + boardHeight}>{projectContent}</div>
         </>
       ) : (
         projectContent

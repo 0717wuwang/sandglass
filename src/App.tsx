@@ -820,7 +820,7 @@ export default function App() {
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -4 }}
                 transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-                className={immersive || view === 'tasks' ? 'h-full' : undefined}
+                className={immersive || view === 'tasks' || view === 'projects' ? 'h-full' : undefined}
               >
                 <Suspense fallback={null}>
                   {view === 'today' && <TodayView />}
