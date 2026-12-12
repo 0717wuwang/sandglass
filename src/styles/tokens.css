@@ -1,6 +1,6 @@
 /*
  * 流沙 · Sandglass 主题包设计变量
- * 三套主题（流沙 sandglass / 潮汐 tide / 星轨 meridian）× 浅色 / 深色。
+ * 四套主题（流沙 sandglass / 潮汐 tide / 星轨 meridian / 墨稿 ink）× 浅色 / 深色。
  * 共用同一套布局，各自拥有色板、材质、圆角、阴影、字体语气与动效节奏。
  * 页面组件只引用变量，不写死色值。项目色使用 --proj-1..6 色槽，随主题协调变化。
  */
@@ -497,4 +497,122 @@
   --bg-field: #f5f5f0;
   --field-border: rgba(30, 34, 90, 0.26);
   --field-border-hover: rgba(30, 34, 90, 0.4);
+}
+
+/* 墨稿 · Ink。黑白印刷底色，项目、类别与状态保留低饱和度辨识色。 */
+[data-motif='ink'] {
+  --radius-sm: 2px;
+  --radius-md: 3px;
+  --radius-lg: 4px;
+  --radius-xl: 5px;
+  --radius-btn: 2px;
+  --radius-bar: 0px;
+  --radius-dot: 0px;
+  --font-display: 'Songti SC', 'STSong', 'Noto Serif SC', serif;
+  --display-weight: 700;
+  --label-font: var(--font-mono);
+  --label-track: 0.05em;
+  --label-case: uppercase;
+  --kicker-track: 0.14em;
+  --ease-theme: cubic-bezier(0.16, 0.8, 0.24, 1);
+  --dur-theme: 240ms;
+  --bg-chamber: #191a1b;
+  --ink-on-dark: #fafaf7;
+  --ink-on-dark-muted: #bebfbc;
+  --ink-on-dark-accent: #f3f3ec;
+  --ground: radial-gradient(var(--dot-color) 0.65px, transparent 0.95px) 0 0 / 16px 16px;
+  --accent: var(--ink-primary);
+  --accent-ink: var(--ink-primary);
+  --accent-hover: var(--ink-secondary);
+  --bg-field: var(--bg-surface);
+  --field-border: var(--hairline-strong);
+  --field-border-hover: var(--ink-muted);
+  --shadow-card: 0 1px 0 var(--hairline);
+  --shadow-btn: none;
+  --shadow-chamber: 0 0 0 1px var(--hairline-strong);
+  --shadow-float: 0 14px 40px -15px rgba(0, 0, 0, 0.36);
+}
+
+[data-motif='ink'][data-theme='light'] {
+  --bg-window: #f5f5f2;
+  --bg-sidebar: #ededea;
+  --bg-surface: #fff;
+  --bg-elevated: #f8f8f6;
+  --bg-hover: #e6e7e4;
+  --bg-popover: rgba(255, 255, 253, 0.99);
+  --dot-color: rgba(24, 26, 25, 0.085);
+  --dot-inactive: rgba(24, 26, 25, 0.12);
+  --ink-primary: #1a1b1b;
+  --ink-secondary: #404240;
+  --ink-muted: #606360;
+  --accent-soft: #e4e6e3;
+  --accent-soft-hover: #d9dbd7;
+  --on-accent: #fff;
+  --danger: #a1372e;
+  --danger-soft: #f6e4e0;
+  --success: #39614e;
+  --success-soft: #e2eee6;
+  --warning: #89591d;
+  --warning-soft: #f7eddc;
+  --hairline: rgba(22, 24, 23, 0.14);
+  --hairline-strong: rgba(22, 24, 23, 0.28);
+  --badge-bg: rgba(22, 24, 23, 0.06);
+  --heat-0: #e9eae6;
+  --heat-1: #c7cac6;
+  --heat-2: #929691;
+  --heat-3: #535954;
+  --heat-4: #1d211e;
+  --mood-1: #ad5144;
+  --mood-2: #b27440;
+  --mood-3: #978639;
+  --mood-4: #708557;
+  --mood-5: #387557;
+  --proj-1: #a05a36;
+  --proj-2: #477655;
+  --proj-3: #835a8b;
+  --proj-4: #967723;
+  --proj-5: #3c698b;
+  --proj-6: #a04455;
+}
+
+[data-motif='ink'][data-theme='dark'] {
+  --bg-window: #191a1b;
+  --bg-sidebar: #141515;
+  --bg-surface: #232426;
+  --bg-elevated: #2b2c2d;
+  --bg-hover: #343636;
+  --bg-popover: rgba(36, 37, 38, 0.99);
+  --dot-color: rgba(245, 246, 244, 0.085);
+  --dot-inactive: rgba(245, 246, 244, 0.12);
+  --ink-primary: #f3f3ee;
+  --ink-secondary: #d1d1cd;
+  --ink-muted: #aaaca8;
+  --accent-soft: #373a39;
+  --accent-soft-hover: #434645;
+  --on-accent: #171819;
+  --danger: #ee9289;
+  --danger-soft: #462a28;
+  --success: #a2d4b0;
+  --success-soft: #24382b;
+  --warning: #e1bb80;
+  --warning-soft: #433521;
+  --hairline: rgba(248, 248, 246, 0.14);
+  --hairline-strong: rgba(248, 248, 246, 0.28);
+  --badge-bg: rgba(248, 248, 246, 0.08);
+  --heat-0: #313332;
+  --heat-1: #4b4e4c;
+  --heat-2: #818580;
+  --heat-3: #b8beb9;
+  --heat-4: #edeee9;
+  --mood-1: #df867b;
+  --mood-2: #cb996c;
+  --mood-3: #c5b469;
+  --mood-4: #a2b67f;
+  --mood-5: #8bc2a2;
+  --proj-1: #d99877;
+  --proj-2: #90bb9e;
+  --proj-3: #c59ecd;
+  --proj-4: #ddc274;
+  --proj-5: #93bada;
+  --proj-6: #da8e9d;
 }

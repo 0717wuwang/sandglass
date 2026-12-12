@@ -131,6 +131,64 @@ it('所选项目在任务表打开期间归档时，恢复全部项目', () => {
   }
 });
 
+function mockSelectScroll() {
+  Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() });
+  return () => { Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView'); };
+}
+
+it('阶段与项目联动，跨项目可只看各自当前阶段，未分阶段不包含临时待办', ({ onTestFinished }) => {
+  onTestFinished(mockSelectScroll());
+  const phase = { ...p.milestones[0], id: 'phase', done: false, title: '选型' };
+  const other = { ...p, id: 'p2', title: '另一个项目', milestones: [{ ...phase, id: 'other' }] };
+  useSandglassStore.setState({ projects: [{ ...p, milestones: [phase] }, other], tasks: [
+    { ...t, id: '1', title: '项目一', milestoneId: 'phase' }, { ...t, id: '2', title: '项目二', projectId: 'p2', milestoneId: 'other' },
+    { ...t, id: '3', title: '没归阶段', milestoneId: null }, { ...t, id: '4', title: '私事', projectId: null, personalTodoLane: 'today' },
+  ] });
+  render(<AllTasksView />);
+  function choose(name: string, label: string) {
+    fireEvent.click(screen.getByRole('combobox', { name }));
+    fireEvent.click(screen.getByRole('option', { name: label }));
+  }
+  choose('筛选阶段', '当前阶段');
+  expect(screen.getByText('项目一')).toBeVisible();
+  expect(screen.getByText('项目二')).toBeVisible();
+  expect(screen.queryByText('没归阶段')).toBeNull();
+  choose('筛选阶段', '未分阶段');
+  expect(screen.queryByText(/临时待办/)).toBeNull();
+  expect(screen.getByText('没归阶段')).toBeVisible();
+  choose('筛选项目', p.title);
+  choose('筛选阶段', '阶段1 · 选型');
+  expect(screen.queryByText('没归阶段')).toBeNull();
+  expect(screen.queryByRole('button', { name: '调整项目·阶段列顺序' })).toBeNull();
+  choose('筛选项目', other.title);
+  expect(screen.getByRole('button', { name: '调整项目·阶段列顺序' })).toBeVisible();
+  expect(screen.getByRole('combobox', { name: '筛选阶段' })).toHaveTextContent('全部阶段');
+  expect(screen.getByText('项目二')).toBeVisible();
+});
+
+it('任务先排序后分页，两个方向都把无截止日放在最后，表头可恢复默认排序', ({ onTestFinished }) => {
+  onTestFinished(mockSelectScroll());
+  const tasks = Array.from({ length: 22 }, (_, i) => ({ ...t, id: String(i), title: '行' + i,
+    dueDate: i ? '2026-12-' + String(23 - i).padStart(2, '0') : null, estimatedMinutes: 25 - i }));
+  useSandglassStore.setState({ projects: [p], tasks });
+  const { unmount } = render(<AllTasksView />);
+  const first = () => screen.getAllByRole('button', { name: /^行\d+$/ })[0].textContent;
+  const sort = () => fireEvent.click(screen.getByRole('button', { name: '按截止日排序' }));
+  fireEvent.click(screen.getByRole('button', { name: '下一页' }));
+  sort();
+  expect(first()).toBe('行21');
+  sort();
+  expect(first()).toBe('行1');
+  sort();
+  expect(first()).toBe('行0');
+  fireEvent.click(screen.getByRole('combobox', { name: '任务排序' }));
+  fireEvent.click(screen.getByRole('option', { name: '耗时最短' }));
+  expect(first()).toBe('行21');
+  unmount();
+  render(<AllTasksView />);
+  expect(first()).toBe('行21');
+});
+
 it('任务先筛选再每页显示 20 项，最后一页清空后回到有效页', () => {
   const tasks = Array.from({ length: 21 }, (_, i) => ({ ...t, id: String(i), title: `项目任务${i}`, boardStatus: 'doing' as const }));
   useSandglassStore.setState({ projects: [p], tasks });

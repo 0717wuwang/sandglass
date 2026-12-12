@@ -6,7 +6,10 @@ import { PageStatus } from '../../components/PageHeaderSlots';
 import { Segmented } from '../../components/Segmented';
 import { Select } from '../../components/Select';
 import { isOverdue, liveTasks } from '../../domain/projectStatus';
-import { phaseName } from '../../domain/phase';
+import { useLocalPref } from '../../hooks/useLocalPref';
+import { formatIsoDate } from '../../utils/date';
+import { compareTasks, isTaskOrder, orderOptions, rank, type TaskOrder } from './taskOrder';
+import { phaseCode, phaseName } from '../../domain/phase';
 import { TASK_BOARD_LABEL, type Project, type Task } from '../../domain/types';
 import { useToday } from '../../hooks/useToday';
 import { useSandglassStore } from '../../store/useSandglassStore';
@@ -16,7 +19,6 @@ import { TaskTableHeader } from './TaskColumns';
 const PAGE_SIZE = 20;
 const priorities = { high: '高', medium: '中', low: '低' };
 const colors = { high: 'var(--danger)', medium: 'var(--warning)', low: 'var(--ink-muted)' };
-const rank = { high: 0, medium: 1, low: 2 };
 const states = ['active', 'todo', 'doing', 'review', 'done'] as const;
 const STATE_LABEL = { active: '未完成', ...TASK_BOARD_LABEL };
 const STATUS_TAG = {
@@ -28,7 +30,7 @@ const STATUS_TAG = {
 const risks = { high: '高优先', overdue: '已逾期', deferred: '顺延 3+' };
 type Layout = ReturnType<typeof useTaskColumns>;
 
-function TaskRow({ task, project, today, layout }: { task: Task; project?: Project; today: string; layout: Layout }) {
+function TaskRow({ task, project, today, layout, sort }: { sort: TaskOrder; task: Task; project?: Project; today: string; layout: Layout }) {
   const overdue = isOverdue(task, today);
   const phase = project?.milestones.find((m) => m.id === task.milestoneId);
   const projectLabel = project?.title ?? (task.personalTodoLane ? '临时待办' : '未关联项目');
@@ -40,6 +42,8 @@ function TaskRow({ task, project, today, layout }: { task: Task; project?: Proje
       <div className="flex min-w-0 flex-col items-start gap-1">
         <button type="button" title={task.title} onClick={() => useSandglassStore.getState().openTaskDialog({ taskId: task.id })}
           className={`min-w-0 w-full break-words text-left leading-5 hover:underline ${task.done ? 'line-through text-[var(--ink-muted)]' : 'font-medium text-[var(--ink-primary)]'}`}><span className="line-clamp-2">{task.title}</span></button>
+        {(sort === 'oldest' || sort === 'newest') && <span className="text-[11px]">{formatIsoDate(new Date(task.createdAt))} 创建</span>}
+        {(sort === 'shortest' || sort === 'longest') && <span className="text-[11px]">预计 {task.estimatedMinutes} 分钟</span>}
         {task.waitingFor && <WaitingChip task={task} today={today} />}
       </div>
     </div>,
@@ -69,35 +73,48 @@ export function AllTasksView() {
   const tasks = useSandglassStore((s) => s.tasks);
   const today = useToday();
   const viewport = useSessionScroll('tasks.scroll');
-  const layout = useTaskColumns(viewport);
   const table = useRef<HTMLDivElement>(null);
   const showPersonal = useRef<HTMLButtonElement | null>(null);
   const [page, setPage] = useSessionState('tasks.page', 1);
   const [projectId, setProject] = useSessionState('tasks.project', 'all');
+  const [phase, setPhase] = useSessionState('tasks.phase', 'all');
+  const [sort, saveSort] = useLocalPref<TaskOrder>('sandglass.taskTable.sort', 'default', isTaskOrder);
   const [status, setStatus] = useSessionState<typeof states[number]>('tasks.status', 'active');
   const [personalOpen, setPersonalOpen] = useSessionState('tasks.personal', false);
   const [risk, setRisk] = useSessionState('tasks.risk', { high: false, overdue: false, deferred: false });
+  const active = projects.filter(p => p.status !== 'done');
+  const byId = new Map(active.map(p => [p.id, p]));
+  const project = byId.get(projectId);
+  const layout = useTaskColumns(viewport, !!project && phase !== 'all');
   useEffect(() => {
-    if (projectId !== 'all' && !projects.some((p) => p.id === projectId && p.status !== 'done')) {
+    if (projectId !== 'all' && !project) {
       setProject('all');
+      setPhase('all');
+      setPage(1);
+    } else if (phase !== 'all' && phase !== 'current' && phase !== 'none' && !project?.milestones.some(m => m.id === phase)) {
+      setPhase('all');
       setPage(1);
     }
-  }, [projects, projectId, setProject, setPage]);
-  const active = projects.filter((p) => p.status !== 'done');
-  const byId = new Map(active.map((p) => [p.id, p]));
+  }, [project, projectId, phase, setProject, setPhase, setPage]);
+  const currentPhases = new Map(active.map(p => [p.id, p.milestones.find(m => !m.done)?.id]));
   const order = new Map(active.map((p, i) => [p.id, i]));
   const matches = (t: Task) => {
     if (t.done !== (status === 'done')) return false;
     if (status !== 'active' && t.boardStatus !== status) return false;
     if (projectId !== 'all' && projectId !== t.projectId) return false;
+    if (phase !== 'all') {
+      if (!t.projectId) return false;
+      const expected = phase === 'current' ? currentPhases.get(t.projectId) : phase;
+      if (phase === 'none' ? !!t.milestoneId : !expected || t.milestoneId !== expected) return false;
+    }
     if (risk.high && t.priority !== 'high') return false;
     if (risk.overdue && !isOverdue(t, today)) return false;
     if (risk.deferred && t.deferCount < 3) return false;
     return true;
   };
   const rows = liveTasks(tasks, projects).filter(matches).sort((a, b) =>
-    (order.get(a.projectId ?? '') ?? active.length) - (order.get(b.projectId ?? '') ?? active.length) || rank[a.priority] - rank[b.priority]);
-  const personal = tasks.filter((t) => t.personalTodoLane && !t.projectId && matches(t)).sort((a, b) => a.createdAt - b.createdAt);
+    compareTasks(sort, a, b) || (order.get(a.projectId ?? '') ?? active.length) - (order.get(b.projectId ?? '') ?? active.length) || rank[a.priority] - rank[b.priority]);
+  const personal = tasks.filter((t) => t.personalTodoLane && !t.projectId && matches(t)).sort((a, b) => compareTasks(sort, a, b) || a.createdAt - b.createdAt);
   const total = rows.length + (personalOpen ? personal.length : 0);
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const current = Math.min(page, pages);
@@ -116,13 +133,21 @@ export function AllTasksView() {
     setPage(next);
     if (viewport.current) viewport.current.scrollTop = 0;
   }
-  const renderRow = (t: Task) => <TaskRow key={t.id} task={t} project={byId.get(t.projectId ?? '')} layout={layout} today={today} />;
+  function changeSort(next: TaskOrder) {
+    saveSort(next);
+    goToPage(1);
+  }
+  const renderRow = (t: Task) => <TaskRow key={t.id} sort={sort} task={t} project={byId.get(t.projectId ?? '')} layout={layout} today={today} />;
 
   return <div className="flex h-full min-w-0 flex-col gap-3">
     <PageStatus>{rows.length + personal.length} 项</PageStatus>
     <div className="flex shrink-0 flex-wrap items-center gap-2">
-      <Select ariaLabel="筛选项目" value={projectId} onChange={(id) => { setProject(id); goToPage(1); }} className="max-w-[200px]"
+      <Select ariaLabel="筛选项目" value={projectId} onChange={(id) => { setProject(id); setPhase('all'); goToPage(1); }} className="max-w-[200px]"
         options={[{ value: 'all', label: '全部项目' }, ...active.map((p) => ({ value: p.id, label: p.title, dot: p.color }))]} />
+      <Select ariaLabel="筛选阶段" value={phase} onChange={id => { setPhase(id); goToPage(1); }} className="max-w-[165px]" menuWidth={290}
+        options={[{ value: 'all', label: '全部阶段' }, { value: 'current', label: '当前阶段' },
+          ...(project?.milestones ?? []).map((m, i) => ({ value: m.id, label: phaseCode(i) + ' · ' + phaseName(m.title) })),
+          { value: 'none', label: '未分阶段' }]} />
       <Segmented label="任务状态" value={status} onChange={(next) => {
         setStatus(next);
         if (next === 'done') setRisk({ ...risk, overdue: false });
@@ -138,10 +163,11 @@ export function AllTasksView() {
           {key === 'overdue' && <CircleAlert size={11} />}{risks[key]}
         </button>;
       })}
+      <Select ariaLabel="任务排序" value={sort} options={orderOptions} onChange={changeSort} variant="ghost" className="ml-auto" menuWidth={160} />
     </div>
     <div ref={viewport} role="region" aria-label="跨项目任务表" className="sg-l1 min-h-0 min-w-0 scroll-pt-10 overflow-auto overscroll-contain">
       <div ref={table} className="isolate w-max min-w-full">
-        <TaskTableHeader layout={layout} table={table} />
+        <TaskTableHeader layout={layout} table={table} order={sort} changeOrder={changeSort} />
         {projectPage.map(renderRow)}
         {!rows.length && <p className="p-4 text-xs text-[var(--ink-muted)]">{personal.length ? '没有符合条件的项目任务' : '没有符合条件的任务'}</p>}
         {!!personal.length && <button type="button" aria-expanded={!!personalPage.length} onClick={(event) => {

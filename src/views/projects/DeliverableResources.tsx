@@ -1,6 +1,7 @@
+import { ProjectLinkKind } from '../../components/ProjectLinkKind';
 import { LocalMaterial } from './LocalMaterial';
 import { MaterialReuse } from './MaterialReuse';
-import { ChevronRight, Link2 } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { deliverableMaterials } from '../../domain/deliverables';
 import type { Project } from '../../domain/types';
 import type { NavigationOrigin } from '../../store/types';
@@ -24,7 +25,7 @@ export function DeliverableResources({ project, origin, onChoose }: { project: P
         </LocalMaterial>
       ) : <div key={m.id} className="flex items-center gap-2"><button type="button" role={onChoose ? 'menuitem' : undefined} tabIndex={0} title={m.value}
         onClick={() => { onChoose?.(); void openMaterial(project.id, m); }} className="sg-menu-item flex w-full items-center gap-2 px-2 text-left text-xs">
-        <Link2 size={13}/>
+        <ProjectLinkKind kind={m.linkKind} />
         <span className="min-w-0 flex-1 truncate">{m.name}</span>
         {onChoose && <MaterialReuse projectId={project.id} kind={m.kind} value={m.value} />}
         <span className="font-mono-num max-w-[45%] shrink-0 truncate text-[10.5px] text-[var(--ink-muted)]">{displayUrl(m.value)}</span>

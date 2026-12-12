@@ -2,7 +2,8 @@ import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, us
 import { arrayMove, horizontalListSortingStrategy, SortableContext, sortableKeyboardCoordinates, useSortable } from '@dnd-kit/sortable';
 import { useLayoutEffect, type RefObject } from 'react';
 import type { Modifier } from '@dnd-kit/core';
-import { GripVertical } from 'lucide-react';
+import type { TaskOrder } from './taskOrder';
+import { ArrowDown, ArrowUp, ArrowUpDown, GripVertical } from 'lucide-react';
 import { ResizeHandle } from '../../components/ResizeHandle';
 import { labels, minimum, type Column, type useTaskColumns } from './useTaskColumns';
 
@@ -11,7 +12,13 @@ type TableRef = RefObject<HTMLDivElement | null>;
 const horizontal: Modifier = ({ transform }) => ({ ...transform, y: 0 });
 const modifiers = [horizontal];
 
-function HeaderCell({ col, layout, table }: { col: Column; layout: Layout; table: TableRef }) {
+type HeaderProps = { layout: Layout; table: TableRef; order: TaskOrder; changeOrder: (v: TaskOrder) => void };
+
+function HeaderCell({ col, layout, table, order, changeOrder }: HeaderProps & { col: Column }) {
+  const field = col === 'priority' || col === 'due' ? col : null;
+  const reversed = field === 'priority' ? 'priorityDesc' : 'dueDesc';
+  const sorted = field && (order === field || order === reversed);
+  const Icon = !sorted ? ArrowUpDown : order === 'due' || order === 'priorityDesc' ? ArrowUp : ArrowDown;
   const sort = useSortable({ id: col, disabled: { draggable: col === 'title', droppable: col === 'title' } });
   const width = layout.widths[col];
   const offset = sort.transform?.x;
@@ -31,14 +38,19 @@ function HeaderCell({ col, layout, table }: { col: Column; layout: Layout; table
     };
   }, [table, col, offset, sort.transition, sort.isDragging]);
 
-  return <div ref={sort.setNodeRef} className="relative flex items-center px-2 py-2"
+  return <div ref={sort.setNodeRef} className={'relative flex items-center py-2 ' + (field ? 'px-1' : 'px-2')}
     style={{ transform: `var(--task-col-${col}, none)`, transition: sort.transition,
       zIndex: sort.isDragging ? 2 : undefined, background: sort.isDragging ? 'var(--bg-elevated)' : undefined,
       boxShadow: sort.isDragging ? 'var(--shadow-card)' : undefined,
       borderLeft: sort.isOver && !sort.isDragging ? '2px solid var(--accent)' : undefined }}>
     {col === 'title' ? labels.title : <button type="button" {...sort.attributes} {...sort.listeners}
       className="flex touch-none items-center gap-0.5 whitespace-nowrap cursor-grab hover:text-[var(--ink-primary)] active:cursor-grabbing" aria-label={`调整${labels[col]}列顺序`}>
-      <GripVertical size={11} />{labels[col]}
+      <GripVertical size={11} />{!field && labels[col]}
+    </button>}
+    {field && <button type="button" aria-label={`按${labels[field]}排序`} title={sorted && order === reversed ? '恢复默认排序' : '按' + labels[field] + '排序'}
+      onClick={() => changeOrder(order === field ? reversed : order === reversed ? 'default' : field)}
+      className={'flex items-center gap-0.5 whitespace-nowrap hover:text-[var(--ink-primary)] ' + (sorted ? 'text-[var(--accent-ink)]' : '')}>
+      {labels[field]}<Icon size={10} />
     </button>}
     <ResizeHandle label={`${labels[col]}列宽`} value={width} min={minimum[col]} max={layout.limit(col)}
       onDrag={(w) => layout.resize(col, w, false)} onDragEnd={(w) => layout.resize(col, w, true)}
@@ -46,7 +58,7 @@ function HeaderCell({ col, layout, table }: { col: Column; layout: Layout; table
   </div>;
 }
 
-export function TaskTableHeader({ layout, table }: { layout: Layout; table: TableRef }) {
+export function TaskTableHeader({ layout, table, order, changeOrder }: HeaderProps) {
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }));
   return <DndContext modifiers={modifiers} sensors={sensors} collisionDetection={closestCenter} onDragEnd={({ active, over }) => {
@@ -56,7 +68,7 @@ export function TaskTableHeader({ layout, table }: { layout: Layout; table: Tabl
   }}>
     <SortableContext items={layout.order.slice(1)} strategy={horizontalListSortingStrategy}>
       <div className="sticky top-0 z-10 grid border-b border-[var(--hairline)] bg-[var(--bg-sidebar)] px-2 text-[11.5px] font-semibold text-[var(--ink-muted)]" style={{ gridTemplateColumns: layout.template }}>
-        {layout.order.map((c) => <HeaderCell key={c} col={c} layout={layout} table={table} />)}
+        {layout.order.map((c) => <HeaderCell key={c} col={c} layout={layout} table={table} order={order} changeOrder={changeOrder} />)}
       </div>
     </SortableContext>
   </DndContext>;

@@ -1,7 +1,7 @@
 import { useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Dialog } from '../../components/Dialog';
-import { ChevronRight, FileText, FolderOpen, LoaderCircle } from 'lucide-react';
+import { ChevronRight, ExternalLink, FileText, FolderOpen, LoaderCircle } from 'lucide-react';
 import type { LocalResource } from '../../domain/types';
 import { useDialogEscape } from '../../hooks/useDialogKeyboard';
 import { materialMessage } from '../../platform/materials';
@@ -57,7 +57,7 @@ function BoundMaterial({ projectId, item, menu, settings, floating, children }: 
     {folder && <MaterialFolder folder={folder} read={read}/>}
   </>;
   return <div className="min-w-0 text-[12.5px]">
-    <div className="flex min-w-0 items-center gap-1.5 rounded-[var(--radius-sm)] hover:bg-[var(--bg-hover)]">
+    <div className="group/material flex min-w-0 items-center gap-1.5 rounded-[var(--radius-sm)] hover:bg-[var(--bg-hover)]">
       <button type="button" ref={trigger} role={menu ? 'menuitem' : undefined} title={item.path}
         id={settings ? 'project-material-' + item.id : undefined} data-source={item.id}
         aria-expanded={isFolder ? expanded : undefined} aria-busy={!!pending}
@@ -68,10 +68,14 @@ function BoundMaterial({ projectId, item, menu, settings, floating, children }: 
           <span className="block truncate">{item.label}</span>
           {settings && <span className="font-mono-num block truncate text-[11px] text-[var(--ink-muted)]">{item.path}</span>}
         </span>
+        {!menu && !floating && !pending && !expanded && <span aria-hidden className="text-[11px] text-[var(--accent-ink)] opacity-0 group-hover/material:opacity-100 group-focus-within/material:opacity-100">{isFolder ? '浏览' : '预览'}</span>}
         {pending ? <LoaderCircle size={13} className="shrink-0 motion-safe:animate-spin"/> :
           isFolder && <ChevronRight size={12} className={'shrink-0 motion-safe:transition-transform ' + (expanded ? 'rotate-90' : '')}/>}
       </button>
       {children}
+      {!menu && !floating && <button type="button" title="用默认应用打开" aria-label={'用默认应用打开：' + item.label}
+        className="sg-link shrink-0 rounded-[var(--radius-sm)] p-1 opacity-0 group-hover/material:opacity-100 group-focus-within/material:opacity-100"
+        onClick={e => void read(e.currentTarget, '', 'open')}><ExternalLink size={13} /></button>}
       <MaterialActions name={item.label} relative="" read={read}/>
     </div>
     {floating && (folder || failure) ? createPortal(

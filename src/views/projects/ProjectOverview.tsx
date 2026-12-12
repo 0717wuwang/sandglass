@@ -1,0 +1,174 @@
+import { ArrowRight, ArrowUpRight, ChevronDown, ChevronRight, Crosshair, FolderKanban, Search, Waypoints, X } from 'lucide-react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Dialog } from '../../components/Dialog';
+import { EmptyState } from '../../components/EmptyState';
+import { PixelMeter } from '../../components/PixelMeter';
+import { ProjectLinkKind } from '../../components/ProjectLinkKind';
+import { Segmented } from '../../components/Segmented';
+import { Select } from '../../components/Select';
+import { phaseName } from '../../domain/phase';
+import { projectRelations, type ProjectRelation } from '../../domain/projectRelations';
+import type { ProjectHealthItem } from '../../domain/telemetry';
+import { PROJECT_STATUS_LABEL, type Task } from '../../domain/types';
+import type { NavigationOrigin, OverviewReturn } from '../../store/types';
+import { useSandglassStore } from '../../store/useSandglassStore';
+import { LocalMaterial } from './LocalMaterial';
+import { openMaterial } from './shared';
+
+type Props = {
+  initial: OverviewReturn; health: ProjectHealthItem[]; tasks: Task[];
+  origin: (view: OverviewReturn) => NavigationOrigin;
+  onProject: (id: string, origin: NavigationOrigin) => void;
+  onClose: () => void;
+};
+
+function Summary({ item, open }: { item: ProjectHealthItem; open: () => void }) {
+  const { project, progress, progressPercent } = item;
+  const current = project.milestones.find(m => !m.done);
+  const delivered = project.deliverables.filter(d => d.status === 'delivered').length;
+  const next = project.deliverables.find(d => d.status === 'review') ??
+    project.deliverables.find(d => d.status !== 'delivered' && d.milestoneId === current?.id);
+  return <button type="button" onClick={open} title={project.title} aria-label={'查看项目：' + project.title}
+    className="group block w-full min-w-0 space-y-2 text-left">
+    <span className="flex items-center gap-2 font-semibold group-hover:text-[var(--accent-ink)]">
+      <i className="size-2 shrink-0 rounded-[var(--radius-dot)]" style={{ background: project.color }} />
+      <span className="truncate text-sm">{project.title}</span><ArrowUpRight size={13} className="ml-auto shrink-0" />
+    </span>
+    <span className="flex items-center gap-2">
+      <span className="truncate">{current ? '阶段' + progress.phaseIndex + ' · ' + phaseName(current.title)
+        : progress.phaseCount ? '阶段已全部完成' : PROJECT_STATUS_LABEL[project.status]}</span>
+      <span className="font-mono-num ml-auto">{progressPercent}%</span>
+    </span>
+    <PixelMeter blocks={24} height={6} value={progressPercent} color={project.color} />
+    <span className="flex items-center justify-between gap-2 text-[var(--ink-secondary)]">
+      <span>已交付 {delivered}/{project.deliverables.length}</span>
+      <span className={item.daysLeft !== null && item.daysLeft < 0 ? 'text-[var(--danger)]' : ''}>
+        {project.deadline ? project.deadline.slice(5) + ' 截止' : '未设截止日'}
+      </span>
+    </span>
+    <span className="block truncate text-[var(--ink-muted)]" title={project.blockedReason || next?.title || item.nextTask?.title}>
+      {project.status === 'blocked' ? '受阻 · ' + (project.blockedReason || '等待跟进') : next ?
+        (next.status === 'review' ? '待验收 · ' : '待交付 · ') + next.title : item.nextTask ? '下一项 · ' + item.nextTask.title : '暂无待推进事项'}
+    </span>
+  </button>;
+}
+
+function Connections({ peer, filter, origin }: {
+  peer: ProjectRelation; filter: OverviewReturn['filter']; origin: () => NavigationOrigin;
+}) {
+  const store = useSandglassStore.getState;
+  const openTask = (taskId: string) => store().openTaskDialog({ taskId, origin: origin() });
+  return <div className="mt-2 space-y-2 border-t border-[var(--hairline)] pt-2">
+    {filter !== 'shared' && [peer.needs, peer.supplies].map((links, index) => !!links.length &&
+      <section key={index}>
+        <h4 className="sg-label mb-1">{index ? '对方在等本项目' : '本项目在等对方'}</h4>
+        {links.map(({ task, target, title }) => <div key={task.id} className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 py-1">
+          <button type="button" className="sg-link truncate text-left" title={task.title} onClick={() => openTask(task.id)}>{task.title}</button>
+          <span className="flex items-center gap-1 text-[var(--ink-muted)]">等待 <ArrowRight size={11} /></span>
+          <button type="button" className="sg-link truncate text-left" title={title} onClick={() => target.kind === 'task' ?
+            openTask(target.id) : store().openDeliverable(target.projectId, target.id, origin())}>{title}</button>
+        </div>)}
+      </section>)}
+    {filter !== 'wait' && !!peer.shared.length && <section>
+      <h4 className="sg-label mb-1">共用资料</h4>
+      {peer.shared.map(({ material: m, deliveryId }) => <div key={m.id} className="flex items-center gap-2">
+        <div className="min-w-0 flex-1">
+          {m.kind === 'link' ? <button type="button" title={m.value} className="flex w-full items-center gap-1.5 py-1.5 hover:text-[var(--accent-ink)]"
+            onClick={() => void openMaterial(peer.project.id, m)}><ProjectLinkKind kind={m.linkKind} /><span className="truncate">{m.name}</span></button>
+            : <LocalMaterial floating projectId={peer.project.id} item={{ id: m.id, label: m.name, path: m.value, kind: m.kind }} />}
+        </div>
+        <button type="button" className="sg-link shrink-0" onClick={() => deliveryId ?
+          store().openDeliverable(peer.project.id, deliveryId, origin(), m.id) : store().openProjectContext(peer.project.id, origin(), m.id)}>
+          {deliveryId ? '查看交付卡' : '在项目中定位'}
+        </button>
+      </div>)}
+    </section>}
+  </div>;
+}
+
+export default function ProjectOverview({ initial, health, tasks, origin, onProject, onClose }: Props) {
+  const [view, setView] = useState(initial);
+  const { mode, filter, query = '' } = view;
+  const center = health.find(h => h.project.id === view.center) ?? health[0];
+  const grid = mode === 'grid';
+  const scroll = useRef<HTMLDivElement>(null);
+  const close = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    close.current?.focus({ preventScroll: true });
+    if (scroll.current) scroll.current.scrollTop = initial.scrollTop ?? 0;
+  }, [initial]);
+  const source = () => origin({ ...view, scrollTop: scroll.current?.scrollTop });
+  const change = (patch: Partial<OverviewReturn>) => {
+    setView({ ...view, peer: undefined, ...patch });
+    if (scroll.current) scroll.current.scrollTop = 0;
+  };
+  const links = useMemo(() => grid ? [] : projectRelations(center.project, health.map(h => h.project), tasks), [grid, center, health, tasks]);
+  const peers = links.filter(p => filter === 'all' || (filter === 'wait' ? p.needs.length + p.supplies.length : p.shared.length));
+  const cards = health.filter(h => h.project.title.toLowerCase().includes(query.trim().toLowerCase()));
+  const choose = (id: string) => change({ mode: 'relations', center: id, filter: 'all' });
+  return createPortal(<Dialog open onClose={onClose} size="xl" containFocus ariaLabel="多项目总览">
+    <div className="flex items-center gap-4 border-b border-[var(--hairline)] px-5 py-3">
+      <h2 className="sg-section-title">多项目</h2>
+      <Segmented label="多项目视图" value={mode} onChange={mode => change({ mode })}
+        options={[{ key: 'grid', label: '并排看' }, { key: 'relations', label: '项目关系' }]} />
+      {grid ? <label className="ml-auto flex items-center gap-1.5 rounded-[var(--radius-md)] bg-[var(--bg-field)] px-2 py-1.5 text-xs text-[var(--ink-muted)] focus-within:ring-1 focus-within:ring-[var(--accent)]">
+        <Search size={13} /><input className="w-40 bg-transparent text-[var(--ink-primary)] outline-none" aria-label="查找项目"
+          placeholder={health.length + ' 个项目中查找'} value={query} onChange={e => change({ query: e.target.value })} />
+      </label> : <>
+        <Select ariaLabel="关系中心项目" className="ml-auto max-w-[216px]" menuWidth={310} value={center.project.id} onChange={choose}
+          options={health.map(({ project: p }) => ({ value: p.id, label: p.title, dot: p.color }))} />
+        <Segmented label="关系类型" value={filter} onChange={filter => change({ filter })}
+          options={[{ key: 'all', label: '全部' }, { key: 'wait', label: '在等' }, { key: 'shared', label: '共用资料' }]} />
+      </>}
+      <button ref={close} type="button" aria-label="关闭多项目总览" onClick={onClose} className="rounded-[var(--radius-sm)] p-1 hover:bg-[var(--bg-hover)]"><X size={16}/></button>
+    </div>
+    <div ref={scroll} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5 text-xs" style={{ background: 'var(--ground), var(--bg-window)' }}>
+      {grid ? <div className="grid grid-cols-2 gap-3">
+        {cards.map(item => <section key={item.project.id} className="sg-l1 min-w-0 p-4">
+          <Summary item={item} open={() => onProject(item.project.id, source())} />
+          <button type="button" className="sg-link mt-3 flex items-center gap-1" onClick={() => choose(item.project.id)}
+            aria-label={'查看关系：' + item.project.title}><Waypoints size={13}/>查看关系</button>
+        </section>)}
+        {!cards.length && <EmptyState className="col-span-2 py-8" icon={FolderKanban}>没有找到匹配的项目</EmptyState>}
+      </div> : <div className="grid min-h-full grid-cols-[240px_1fr] items-start gap-10">
+        <div className="sg-l1 p-4" style={{ borderTop: '3px solid ' + center.project.color }}>
+          <div className="sg-label mb-3">中心项目 · 直接关联 {peers.length}</div>
+          <Summary item={center} open={() => onProject(center.project.id, source())} />
+        </div>
+        <div className="min-w-0">
+          {!peers.length && <EmptyState icon={Waypoints} className="py-12">
+            {links.length ? '没有这类关系' : '与其他未归档项目暂无等待关系或共用资料'}
+          </EmptyState>}
+          {peers.map(peer => {
+            const other = peer.project;
+            const expanded = view.peer === other.id;
+            return <div key={other.id} className="relative pb-3 before:absolute before:-left-5 before:inset-y-0 before:border-l before:border-[var(--ink-muted)] before:opacity-40 first:before:top-10 last:before:bottom-[calc(100%-2.5rem)]">
+              <div aria-hidden className={'absolute top-10 border-t border-[var(--ink-muted)] opacity-40 ' + (peer === peers[0] ? '-left-10 w-10' : '-left-5 w-5')} />
+              <section className="sg-l1 px-4 py-3">
+                <div className="flex items-center gap-3">
+                  <button type="button" className="min-w-0 flex-1 text-left" aria-expanded={expanded} aria-label={'关联明细：' + other.title}
+                    onClick={() => setView({ ...view, peer: expanded ? undefined : other.id })}>
+                    <span className="flex items-center gap-2 text-sm font-semibold">
+                      {expanded ? <ChevronDown size={14}/> : <ChevronRight size={14}/>}
+                      <i className="size-2 shrink-0 rounded-[var(--radius-dot)]" style={{ background: other.color }}/>
+                      <span className="truncate">{other.title}</span>
+                    </span>
+                    <span className="mt-2 flex gap-3 pl-5 text-[var(--ink-secondary)]">
+                      {filter !== 'shared' && !!peer.needs.length && <span>等对方 {peer.needs.length} 项</span>}
+                      {filter !== 'shared' && !!peer.supplies.length && <span>对方等我 {peer.supplies.length} 项</span>}
+                      {filter !== 'wait' && !!peer.shared.length && <span>共用资料 {peer.shared.length} 份</span>}
+                    </span>
+                  </button>
+                  <button type="button" className="sg-link p-1" onClick={() => choose(other.id)} title="以此项目为中心" aria-label={'以此项目为中心：' + other.title}><Crosshair size={15} /></button>
+                  <button type="button" className="sg-link p-1" title="打开项目" aria-label={'查看项目：' + other.title} onClick={() => onProject(other.id, source())}><ArrowUpRight size={15}/></button>
+                </div>
+                {expanded && <Connections peer={peer} filter={filter} origin={source} />}
+              </section>
+            </div>;
+          })}
+        </div>
+      </div>}
+    </div>
+  </Dialog>, document.body);
+}

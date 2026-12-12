@@ -1,8 +1,9 @@
+import { ProjectLinkKind } from '../../components/ProjectLinkKind';
 import { TaskCheck } from './TaskCheck';
 import { LocalMaterial } from './LocalMaterial';
 import { MaterialReuse } from './MaterialReuse';
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { ChevronDown, ChevronRight, Link2, NotebookPen, Pencil, SquareCheck, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronRight, NotebookPen, Pencil, SquareCheck, Trash2 } from 'lucide-react';
 import { waitersOf } from '../../domain/waiting';
 import { Select } from '../../components/Select';
 import { DELIVERABLE_OPTIONS } from '../../components/statusOptions';
@@ -114,7 +115,7 @@ export function DeliverableCard({ project, item: d, tasks, target, edit, panoram
               <div key={m.id} className={item}>
                 <button type="button" className={itemButton} data-source={m.id} title={m.value} onClick={() => void openMaterial(project.id, m)}>
                   <span className="shrink-0 text-[var(--ink-muted)]">
-                    <Link2 size={14} />
+                    <ProjectLinkKind kind={m.linkKind} />
                   </span>
                   <span className="min-w-0 truncate">{m.name}</span>
                   <span className="font-mono-num min-w-0 truncate text-[11px] text-[var(--ink-muted)]">{displayUrl(m.value)}</span>

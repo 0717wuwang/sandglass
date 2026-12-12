@@ -31,9 +31,18 @@ import type { ResumeLinks } from '../domain/resume';
 import type { PanoramaReturn } from '../domain/panorama';
 import type { AgentAccess } from '../platform/desktop';
 
+export interface OverviewReturn {
+  center: string;
+  mode: 'grid' | 'relations';
+  filter: 'all' | 'wait' | 'shared';
+  peer?: string;
+  scrollTop?: number;
+  query?: string;
+}
+
 export type ProjectTarget = { kind: 'milestone'; id: string; tab?: 'board' | 'milestones' }
   | { kind: 'deliverable'; id: string; sourceId?: string } | { kind: 'context'; sourceId?: string }
-  | { kind: 'tab'; tab: 'board' | 'milestones' | 'notes' | 'context'; phase: string; sourceId?: string; panorama?: PanoramaReturn };
+  | { kind: 'tab'; tab: 'board' | 'milestones' | 'notes' | 'context'; phase: string; sourceId?: string; panorama?: PanoramaReturn; overview?: OverviewReturn };
 export interface NoteReturn {
   noteId: string;
   deliverableId?: string;

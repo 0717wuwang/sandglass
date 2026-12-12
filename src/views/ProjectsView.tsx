@@ -1,10 +1,10 @@
-import { useLayoutEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Plus, FolderKanban } from 'lucide-react';
+import { Plus, FolderKanban, PanelsTopLeft } from 'lucide-react';
 import { computeProjectHealth } from '../domain/telemetry';
 import { useLocalPref } from '../hooks/useLocalPref';
 import { useSandglassStore } from '../store/useSandglassStore';
-import type { ProjectTarget } from '../store/types';
+import type { OverviewReturn, ProjectTarget } from '../store/types';
 import { isWidthIn } from '../utils/resizable';
 import { ProjectTemplateDialog } from './projects/ProjectTemplateDialog';
 import { PhasesPanel } from './projects/PhasesPanel';
@@ -21,6 +21,7 @@ import { PageAction, PageActionButton, PageTitle } from '../components/PageHeade
 import { projectHeaderStatus } from '../domain/pageStatus';
 import { todayIso } from '../utils/date';
 
+const ProjectOverview = lazy(() => import('./projects/ProjectOverview'));
 const isLayout = (v: unknown): v is ProjectListLayout => v === 'tabs' || v === 'sidebar';
 const isWidth = isWidthIn(PROJECT_SIDEBAR);
 const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
@@ -49,6 +50,8 @@ export function ProjectsView() {
   const consumeProjectTarget = useSandglassStore((s) => s.consumeProjectTarget);
   const [projectViews, setProjectViews] = useLocalPref<Record<string, ProjectViewMemo>>('sandglass.projects.views', {}, isProjectViews);
   const [focusedTarget, setFocusedTarget] = useState(entityTarget(pendingTarget));
+  const overviewButton = useRef<HTMLButtonElement>(null);
+  const [overview, setOverview] = useState<OverviewReturn>();
   const [showCreateProject, setShowCreateProject] = useState(false);
   const [layout, setLayout] = useLocalPref<ProjectListLayout>('sandglass.projects.layout', 'tabs', isLayout);
   const [sidebarWidth, setSidebarWidth] = useLocalPref('sandglass.projects.sidebarWidth', PROJECT_SIDEBAR_DEFAULT, isWidth);
@@ -103,6 +106,8 @@ export function ProjectsView() {
       tab: pendingTarget.kind === 'deliverable' ? 'milestones' : pendingTarget.tab ?? 'board',
       phase: pendingTarget.kind === 'milestone' ? pendingTarget.id : inScope ? milestoneFilter : 'all',
     });
+    // 从关联任务逐层返回时，先恢复上一层任务，直到关闭最后一个弹窗再回到关系图。
+    setOverview(pendingTarget.kind === 'tab' && !useSandglassStore.getState().taskDialog.open ? pendingTarget.overview : undefined);
     setFocusedTarget(entityTarget(pendingTarget));
     consumeProjectTarget();
     if (pendingTarget.kind === 'tab' && pendingTarget.sourceId) document.getElementById(pendingTarget.sourceId)?.focus({ preventScroll: true });
@@ -192,9 +197,16 @@ export function ProjectsView() {
             />
           </h1>
           {!sidebarMode && (
-            <button type="button" onClick={() => setShowCreateProject(true)}
+            <button type="button" aria-label="新建项目" title="新建项目" onClick={() => setShowCreateProject(true)}
               className="flex h-7 shrink-0 items-center gap-1 rounded-[var(--radius-btn)] px-2 text-xs text-[var(--ink-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink-primary)]">
-              <Plus size={13} />新建项目
+              <Plus size={13} /><span className="hidden xl:inline">新建项目</span>
+            </button>
+          )}
+          {openHealth.length > 1 && (
+            <button type="button" ref={overviewButton} aria-label="多项目" title="多项目总览与项目关系" onClick={() => setOverview({
+              center: activeProject?.status !== 'done' ? activeHealth.project.id : openHealth[0].project.id, mode: 'grid', filter: 'all',
+            })} className="flex h-7 shrink-0 items-center gap-1 rounded-[var(--radius-btn)] px-2 text-xs text-[var(--ink-secondary)] hover:bg-[var(--bg-hover)]">
+              <PanelsTopLeft size={14} /><span className="hidden lg:inline">多项目</span>
             </button>
           )}
           {headerStatus && (
@@ -242,6 +254,20 @@ export function ProjectsView() {
       ) : (
         projectContent
       )}
+
+      {overview && openHealth.length > 0 && <Suspense fallback={null}>
+        <ProjectOverview initial={overview} health={openHealth} tasks={tasks}
+          onClose={() => { setOverview(undefined); overviewButton.current?.focus({ preventScroll: true }); }}
+          origin={state => {
+            setOverview(undefined);
+            return { label: state.mode === 'grid' ? '多项目总览' : '项目关系',
+              projectTarget: { kind: 'tab', tab: studioTab, phase: milestoneFilter, overview: state } };
+          }} onProject={(id, source) => {
+            remember(id, { tab: 'milestones', phase: 'all' });
+            setFocusedTarget(null);
+            useSandglassStore.getState().openProject(id, null, 'milestones', source);
+          }} />
+      </Suspense>}
 
       {showCreateProject && <ProjectTemplateDialog onClose={() => setShowCreateProject(false)}
         onCreated={(p) => {

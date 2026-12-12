@@ -1,4 +1,5 @@
-import { ArrowUpRight, Check, Layers, ListTodo, Minus, Package, Paperclip } from 'lucide-react';
+import { ProjectLinkKind } from '../../../components/ProjectLinkKind';
+import { Check, Layers, ListTodo, Minus, Package, Paperclip } from 'lucide-react';
 import { DELIVERABLE_TONE } from '../../../components/statusOptions';
 import { WaitingChip } from '../../../components/WaitingChip';
 import { taskRatio, waiting, type MapItem } from '../../../domain/panorama';
@@ -72,7 +73,7 @@ export function MapNode({ box, projectId, projects, today, open, toggle, inspect
     {item.kind === 'material' && (item.material.kind === 'link'
       ? <button type="button" title={item.material.value} className="flex h-full w-full items-center gap-1.5 px-1 text-left"
           onClick={() => void openMaterial(projectId, item.material)}>
-          <ArrowUpRight size={14} className="shrink-0 text-[var(--accent)]"/><span className="truncate">{title}</span>
+          <ProjectLinkKind kind={item.material.linkKind} /><span className="truncate">{title}</span>
         </button>
       : <LocalMaterial floating projectId={projectId} item={{ id: item.material.id, kind: item.material.kind, label: title, path: item.material.value }}/>
     )}

@@ -3,16 +3,17 @@ import { AnchoredPopover } from '../../components/AnchoredPopover';
 import { CURRENCIES, parseDueAmount } from '../../domain/dueItems';
 import type { DueCategory, DueItem } from '../../domain/types';
 import { useSandglassStore } from '../../store/useSandglassStore';
-import { DUE_ICON } from './dueIcons';
+import { DUE_COLOR, DUE_ICON } from './dueIcons';
 
 /** 类别图标：浅底小方块，到期页、首页、菜单栏共用 */
 export function DueIcon({ category, size = 26 }: { category: DueCategory; size?: number }) {
   const Icon = DUE_ICON[category];
+  const color = DUE_COLOR[category];
   return (
     <span
       aria-hidden="true"
       className="grid shrink-0 place-items-center rounded-[var(--radius-md)]"
-      style={{ width: size, height: size, background: 'var(--badge-bg)', color: 'var(--ink-secondary)' }}
+      style={{ width: size, height: size, background: `color-mix(in srgb, ${color} 13%, transparent)`, color: `color-mix(in srgb, ${color} 80%, var(--ink-primary))` }}
     >
       <Icon size={Math.round(size * 0.54)} />
     </span>

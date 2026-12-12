@@ -494,9 +494,33 @@ button {
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-card);
 }
+/* 通过跨项目链接定位到来源时，鼠标和键盘都能看出当前行。 */
+[id^="project-material-"]:focus, button[data-source]:focus {
+  background: var(--accent-soft);
+  outline: 1px solid var(--accent);
+  outline-offset: 2px;
+}
+
 [data-motif='meridian'] .sg-l1 {
   background: color-mix(in srgb, var(--bg-surface) 70%, transparent);
 }
+[data-motif='ink'] .sg-empty-center .sg-empty-icon {
+  width: 48px;
+  height: 48px;
+  padding: 9px;
+  stroke-width: 1;
+  background:
+    linear-gradient(currentColor 0 0) left top / 7px 1px,
+    linear-gradient(currentColor 0 0) left top / 1px 7px,
+    linear-gradient(currentColor 0 0) right top / 7px 1px,
+    linear-gradient(currentColor 0 0) right top / 1px 7px,
+    linear-gradient(currentColor 0 0) left bottom / 7px 1px,
+    linear-gradient(currentColor 0 0) left bottom / 1px 7px,
+    linear-gradient(currentColor 0 0) right bottom / 7px 1px,
+    linear-gradient(currentColor 0 0) right bottom / 1px 7px;
+  background-repeat: no-repeat;
+}
+
 .sg-l2 {
   background: transparent;
 }

@@ -39,8 +39,9 @@ describe('到期事项 · 滚到下一期', () => {
 });
 
 describe('到期事项 · 分组、提醒窗口和统计', () => {
-  it('7 天内含过期；本月；以后。过期没处理的算进提醒窗口，自动续费的到期前几天才算', () => {
-    expect(dueGroup(item({ dueDate: '2026-12-06' }), today)).toBe('soon');
+  it('过期单列；7 天内；本月；以后。过期没处理的算进提醒窗口，自动续费的到期前几天才算', () => {
+    expect(dueGroup(item({ dueDate: '2026-12-06' }), today)).toBe('overdue');
+    expect(dueGroup(item({ dueDate: today }), today)).toBe('soon');
     expect(dueGroup(item({ dueDate: '2026-12-20' }), today)).toBe('month');
     expect(dueGroup(item({ dueDate: '2027-01-03' }), today)).toBe('later');
     expect(inRemindWindow(item({ dueDate: '2026-12-06' }), today)).toBe(true);

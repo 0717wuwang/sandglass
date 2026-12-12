@@ -37,12 +37,14 @@ interface Piece {
 const PHYSICS: Record<MotifKey, { count: number; gravity: number; drag: number; speed: [number, number]; spread: number }> = {
   sandglass: { count: 42, gravity: 1500, drag: 0.9, speed: [380, 720], spread: 1.05 },
   tide: { count: 34, gravity: 520, drag: 1.6, speed: [260, 520], spread: 1.25 },
+  ink: { count: 18, gravity: 1260, drag: 2.2, speed: [280, 570], spread: 0.9 },
   meridian: { count: 30, gravity: 900, drag: 1.1, speed: [460, 860], spread: 0.95 },
 };
 
 function themeColors(): string[] {
   const cs = getComputedStyle(document.documentElement);
   const read = (name: string) => cs.getPropertyValue(name).trim();
+  if (document.documentElement.dataset.motif === 'ink') return [read('--ink-primary'), read('--ink-muted')];
   const list = [read('--accent'), read('--accent'), ...[1, 2, 3, 4, 5, 6].map((i) => read(`--proj-${i}`)), read('--warning')];
   return list.filter(Boolean);
 }
@@ -60,7 +62,10 @@ function drawPiece(ctx: CanvasRenderingContext2D, p: Piece, motif: MotifKey) {
   ctx.fillStyle = p.color;
   ctx.strokeStyle = p.color;
   const s = p.size;
-  if (motif === 'sandglass') {
+  if (motif === 'ink') {
+    ctx.fillRect(-s / 2, -s / 8, s, s / 4);
+    if (p.kind) ctx.fillRect(-s / 8, -s / 2, s / 4, s);
+  } else if (motif === 'sandglass') {
     // 翻转方片：用 cos 压扁一边，模拟纸片在空中翻面
     ctx.scale(1, Math.max(0.15, Math.abs(Math.cos(p.rot * 1.7))));
     ctx.fillRect(-s / 2, -s / 2, s, p.kind ? s * 0.55 : s);

@@ -1,7 +1,7 @@
 import type { ProjectTemplate } from './projectTemplates';
 import type { NavPrefs } from './nav';
 export type ThemeMode = 'system' | 'light' | 'dark';
-export type MotifKey = 'sandglass' | 'tide' | 'meridian';
+export type MotifKey = 'sandglass' | 'tide' | 'meridian' | 'ink';
 export type MotionMode = 'system' | 'full' | 'reduce';
 export type SoundMode = 'off' | 'sand' | 'rain' | 'deep';
 export type NavView = 'today' | 'projects' | 'tasks' | 'calendar' | 'telemetry' | 'notes' | 'due' | 'settings';

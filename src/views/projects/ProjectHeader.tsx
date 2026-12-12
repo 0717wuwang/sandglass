@@ -1,3 +1,4 @@
+import { ProjectLinkKind } from '../../components/ProjectLinkKind';
 import { useDialogEscape } from '../../hooks/useDialogKeyboard';
 import { LocalMaterial } from './LocalMaterial';
 import { MaterialReuse } from './MaterialReuse';
@@ -6,7 +7,7 @@ import { projectMaterialCount } from '../../domain/deliverables';
 import type { NavigationOrigin } from '../../store/types';
 import { DeliverableResources } from './DeliverableResources';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Archive, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, Copy, ExternalLink, Flag, FolderOpen, PanelLeft, Plus, X } from 'lucide-react';
+import { Archive, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, Copy, Flag, FolderOpen, PanelLeft, Plus, X } from 'lucide-react';
 import { PhaseReportButton } from '../../components/PhaseReportButton';
 import { Dialog } from '../../components/Dialog';
 import { useToday } from '../../hooks/useToday';
@@ -99,7 +100,7 @@ export function ResourceMenu({ project, onBind, origin }: { project: Project; on
                   title={lnk.url}
                   className="sg-menu-item flex w-full items-center gap-2 text-left"
                 >
-                  <ExternalLink size={13} className="shrink-0" style={{ color: 'var(--accent)' }} />
+                  <ProjectLinkKind kind={lnk.kind} />
                   <span className="min-w-0 flex-1 truncate">{lnk.label}</span>
                   <MaterialReuse projectId={project.id} kind={'link'} value={lnk.url} />
                   <span className="font-mono-num max-w-[45%] shrink-0 truncate text-[10.5px] text-[var(--ink-muted)]">{displayUrl(lnk.url)}</span>

@@ -355,7 +355,7 @@ export function SettingsView() {
         <p className="mt-0.5 text-xs" style={{ color: 'var(--ink-muted)' }}>
           每套主题都有自己的色板、材质、主视觉、动效与用词；卡片里就是它在当前明暗下的样子。
         </p>
-        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="mt-4 grid grid-cols-2 gap-3 xl:grid-cols-4">
           {MOTIF_LIST.map((m) => (
             <ThemeCard
               key={m.key}
@@ -397,7 +397,7 @@ export function SettingsView() {
         <Row label="番茄时长" hint={timer.running || timer.accumulatedMs > 0 ? '进行中的一轮不受影响，下一轮生效' : undefined}>
           <Stepper value={settings.pomodoroMinutes} unit="分钟" min={5} max={120} step={5} onChange={(v) => void setPomodoroMinutes(v)} />
         </Row>
-        <Row label="每日专注目标" hint="主视觉的沙量 / 水位 / 卫星亮度都按它换算">
+        <Row label="每日专注目标" hint="主视觉会按每日目标显示专注进度">
           <Stepper
             value={settings.dailyGoalHours}
             unit="小时"

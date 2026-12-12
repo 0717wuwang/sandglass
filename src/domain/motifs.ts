@@ -94,6 +94,33 @@ export const MOTIFS: Record<MotifKey, MotifCopy> = {
     exportFooter: 'TIDE · 本地生成',
     exportTagline: '专注像潮水，一次次回流，水位就慢慢涨上来。',
   },
+  ink: {
+    key: 'ink',
+    name: '墨稿',
+    english: 'Ink',
+    subtitle: '黑白纸面 · 点阵山景 · 宋体标题',
+    kicker: '写 下 今 天 的 第 一 笔',
+    statHours: '今日专注',
+    statStreak: '连续天数',
+    statusVerb: '完成',
+    progressVerb: '今日完成',
+    artifactTitle: '今日手记',
+    chamberKicker: '专 注 书 写',
+    completeToast: '已完成，记入今日手记',
+    expandLabel: '推进视图',
+    calmLabel: '意境',
+    defaultSound: 'rain',
+    preferredAppearance: 'light',
+    tray: {
+      show: '打开墨稿工作台',
+      hyperfocus: '进入全屏专注',
+      review: '查看今日手记',
+      quit: '退出流沙',
+      tooltip: '墨稿 · Ink',
+    },
+    exportFooter: 'INK · SANDGLASS',
+    exportTagline: '这一页，记下今天完成的事。',
+  },
   meridian: {
     key: 'meridian',
     name: '星轨',
@@ -123,7 +150,7 @@ export const MOTIFS: Record<MotifKey, MotifCopy> = {
   },
 };
 
-export const MOTIF_LIST: MotifCopy[] = [MOTIFS.sandglass, MOTIFS.tide, MOTIFS.meridian];
+export const MOTIF_LIST: MotifCopy[] = [MOTIFS.sandglass, MOTIFS.tide, MOTIFS.meridian, MOTIFS.ink];
 
 /** 沙层卡标题：「今日沙层」换成「当日 / 本周 / 本月沙层」，潮汐、航迹同理 */
 export const layerTitle = (m: MotifCopy, when: '今日' | '当日' | '本周' | '本月') => m.artifactTitle.replace(/^今日/, when);

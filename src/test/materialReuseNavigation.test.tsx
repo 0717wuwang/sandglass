@@ -1,3 +1,4 @@
+import { deliverableMaterials } from '../domain/deliverables';
 import { ResourceList } from '../views/projects/ResourceList';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
@@ -7,6 +8,21 @@ import { useSandglassStore } from '../store/useSandglassStore';
 
 const initial = useSandglassStore.getState();
 afterEach(() => { cleanup(); useSandglassStore.setState(initial, true); });
+it('修改外链类型会同步交付材料，并保留网址和引用', async () => {
+  const link = { id: 'ref', kind: 'doc' as const, label: '实验记录', url: 'https://example.org/report' };
+  const p = { ...createSeedSnapshot().projects[0], links: [link] };
+  const delivery = { ...p.deliverables[0], materialRefs: [{ id: link.id, evidence: true }] };
+  useSandglassStore.setState({ projects: [{ ...p, deliverables: [delivery] }], persist: async () => {} });
+  render(<ResourceList project={p} kind="links" />);
+  fireEvent.click(screen.getByRole('button', { name: '编辑：实验记录' }));
+  expect(screen.getByRole('button', { name: '文档' })).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.click(screen.getByRole('button', { name: '论文' }));
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '保存' })); });
+  const saved = useSandglassStore.getState().projects[0];
+  expect(saved.links[0]).toEqual({ ...link, kind: 'paper' });
+  expect(deliverableMaterials(saved, delivery)[0]).toMatchObject({ linkKind: 'paper', evidence: true });
+});
+
 it('按项目计数，点浮层里的项目能打开资料与设置并带上返回位置', () => {
   const p = createSeedSnapshot().projects[0];
   const projects = ['A', 'B', 'C'].map(title => ({

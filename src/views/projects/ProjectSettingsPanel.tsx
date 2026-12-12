@@ -3,7 +3,8 @@ import { FolderOpen, Link2, Trash2 } from 'lucide-react';
 import { DateRangeField } from '../../components/DateField';
 import { ProjectTagMenu } from '../../components/ProjectTagPicker';
 import { projectDateError } from '../../domain/projectDates';
-import { LINK_KIND_LABEL, type Project, type ProjectLink } from '../../domain/types';
+import { LinkKindPicker } from '../../components/ProjectLinkKind';
+import type { Project, ProjectLink } from '../../domain/types';
 import { desktopBridge } from '../../platform/desktop';
 import { useSandglassStore } from '../../store/useSandglassStore';
 import { COLOR_PRESETS } from './shared';
@@ -269,22 +270,7 @@ export function ProjectSettingsPanel({ project, focusSource }: { project: Projec
             }}
             className="flex flex-col gap-2"
           >
-            <div className="flex flex-wrap gap-1">
-              {(['repo', 'doc', 'paper', 'env', 'other'] as ProjectLink['kind'][]).map((k) => (
-                <button
-                  key={k}
-                  type="button"
-                  onClick={() => setLinkKind(k)}
-                  className="rounded-[var(--radius-sm)] px-2 py-0.5 text-[11px] font-medium"
-                  style={{
-                    background: linkKind === k ? 'var(--accent-soft)' : 'var(--badge-bg)',
-                    color: linkKind === k ? 'var(--accent-ink)' : 'var(--ink-secondary)',
-                  }}
-                >
-                  {LINK_KIND_LABEL[k]}
-                </button>
-              ))}
-            </div>
+            <LinkKindPicker value={linkKind} onChange={setLinkKind} />
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-[120px_minmax(0,1fr)_auto]">
               <input
                 value={linkLabel}

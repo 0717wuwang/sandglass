@@ -245,13 +245,19 @@ export function renderDailyArtifactPng(
     '-apple-system, "PingFang SC", sans-serif';
   const sans = '-apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
   const mono = '"SF Mono", Menlo, monospace';
-  const radius = motif === 'tide' ? 22 : motif === 'meridian' ? 3 : 6;
+  const radius = motif === 'ink' ? 1 : motif === 'tide' ? 22 : motif === 'meridian' ? 3 : 6;
 
   ctx.fillStyle = bgColor;
   ctx.fillRect(0, 0, width, height);
 
   // 主题底纹：流沙细点阵 / 潮汐底部水光 / 星轨坐标网格
-  if (motif === 'sandglass') {
+  if (motif === 'ink') {
+    ctx.fillStyle = withAlpha(ink, 0.58);
+    for (const x of [24, width - 24]) for (const y of [24, height - 24]) {
+      ctx.fillRect(x - 9, y - 1, 18, 2);
+      ctx.fillRect(x - 1, y - 9, 2, 18);
+    }
+  } else if (motif === 'sandglass') {
     ctx.fillStyle = withAlpha(ink, 0.07);
     for (let gy = 10; gy < height; gy += 16) for (let gx = 10; gx < width; gx += 16) ctx.fillRect(gx, gy, 2, 2);
   } else if (motif === 'tide') {

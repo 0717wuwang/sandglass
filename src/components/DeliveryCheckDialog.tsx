@@ -1,5 +1,6 @@
+import { ProjectLinkKind } from './ProjectLinkKind';
 import { useState, type ReactNode } from 'react';
-import { AlertTriangle, FileText, FolderOpen, Link2, NotebookPen, X } from 'lucide-react';
+import { AlertTriangle, FileText, FolderOpen, NotebookPen, X } from 'lucide-react';
 import { Dialog } from './Dialog';
 import { deliverableMaterials, deliverableNotes, isNoteEvidence } from '../domain/deliverables';
 import type { Deliverable, NoteItem, Project } from '../domain/types';
@@ -83,7 +84,7 @@ function CheckBody({ project, card, notes, onDone }: { project: Project; card: D
           <div>
             <p className="text-[11px] text-[var(--ink-muted)]">勾出这次核对用到的材料和笔记，阶段汇报会把它们列为验收依据</p>
             <div className="mt-1.5">
-              {materials.map(m => option(m.id, m.kind === 'link' ? <Link2 size={14} /> : m.kind === 'folder' ? <FolderOpen size={14} /> : <FileText size={14} />, m.name))}
+              {materials.map(m => option(m.id, m.kind === 'link' ? <ProjectLinkKind kind={m.linkKind} /> : m.kind === 'folder' ? <FolderOpen size={14} /> : <FileText size={14} />, m.name))}
               {related.map(n => option(n.id, <NotebookPen size={14} />, n.title || '未命名笔记'))}
             </div>
           </div>

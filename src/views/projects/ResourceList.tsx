@@ -6,7 +6,8 @@ import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, v
 import { CSS } from '@dnd-kit/utilities';
 import { GripVertical, Pencil, X } from 'lucide-react';
 import { externalUrl, LINK_HINT, sameTargetMaterial } from '../../domain/deliverables';
-import { LINK_KIND_LABEL, type LocalResource, type Project, type ProjectLink } from '../../domain/types';
+import { LinkKindPicker, ProjectLinkKind } from '../../components/ProjectLinkKind';
+import type { LocalResource, Project, ProjectLink } from '../../domain/types';
 import { desktopBridge } from '../../platform/desktop';
 import { useSandglassStore } from '../../store/useSandglassStore';
 import { isImeKey } from '../../utils/ime';
@@ -28,6 +29,7 @@ function EditRow({ project, item, onSave, onCancel }: { project: Project; item: 
   const [label, setLabel] = useState(item.label);
   const [value, setValue] = useState(valueOf(item));
   const [kind, setKind] = useState(item.kind);
+  const [linkKind, setLinkKind] = useState<ProjectLink['kind']>(isLink(item) ? item.kind : 'other');
   const showToast = useSandglassStore((s) => s.showToast);
 
   const pick = async () => {
@@ -51,7 +53,7 @@ function EditRow({ project, item, onSave, onCancel }: { project: Project; item: 
         if (taken) { showToast(`项目里已有「${taken.name}」指向这里`); return; }
         if (isLink(item)) {
           if (!externalUrl(v)) { showToast(LINK_HINT); return; }
-          onSave({ ...item, label: label.trim() || v, url: v });
+          onSave({ ...item, label: label.trim() || v, url: v, kind: linkKind });
         } else {
           onSave({ ...item, label: label.trim() || v.split('/').pop() || item.label, path: v, kind: kind as LocalResource['kind'] });
         }
@@ -63,6 +65,7 @@ function EditRow({ project, item, onSave, onCancel }: { project: Project; item: 
       className="grid grid-cols-1 gap-2 rounded-[var(--radius-md)] p-2 text-xs sm:grid-cols-[120px_minmax(0,1fr)]"
       style={{ background: 'var(--badge-bg)', boxShadow: 'inset 0 0 0 1px var(--accent)' }}
     >
+      {isLink(item) && <div className="sm:col-span-2"><LinkKindPicker value={linkKind} onChange={setLinkKind} /></div>}
       <input autoFocus value={label} onChange={(e) => setLabel(e.target.value)} placeholder="名称" aria-label="名称"
         className={field} style={{ background: 'var(--bg-surface)', color: 'var(--ink-primary)' }} />
       <input value={value} onChange={(e) => setValue(e.target.value)} aria-label={isLink(item) ? '网址' : '路径'}
@@ -106,11 +109,7 @@ function Row({ project, item, editing, onEdit, onSave, onCancel, onRemove }: {
             className="min-w-0 flex-1 text-left hover:text-[var(--accent-ink)]"
           >
             <span className="flex min-w-0 items-center gap-2">
-              {link && (
-                <span className="shrink-0 rounded-[var(--radius-sm)] px-1.5 py-0.5 text-[11px] font-semibold" style={{ background: 'var(--accent-soft)', color: 'var(--accent-ink)' }}>
-                  {LINK_KIND_LABEL[link.kind]}
-                </span>
-              )}
+              <ProjectLinkKind kind={item.kind} label />
               <span className="truncate font-semibold">{item.label}</span>
             </span>
             <span className="font-mono-num block truncate text-[11px]" style={{ color: 'var(--ink-muted)' }}>
@@ -119,7 +118,7 @@ function Row({ project, item, editing, onEdit, onSave, onCancel, onRemove }: {
           </button>}
           <MaterialReuse projectId={project.id} kind={isLink(item) ? 'link' : item.kind} value={value}
             origin={{ label: project.title, projectTarget: { kind: 'context', sourceId: item.id } }} />
-          <button type="button" onClick={onEdit} aria-label={`编辑：${item.label}`} title={link ? '改名称和网址' : '改名称和位置'}
+          <button type="button" onClick={onEdit} aria-label={`编辑：${item.label}`} title={link ? '改名称、类型和网址' : '改名称和位置'}
             className={iconBtn + ' hover:bg-[var(--bg-hover)]'} style={{ color: 'var(--ink-muted)' }}>
             <Pencil size={13} />
           </button>

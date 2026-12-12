@@ -34,10 +34,40 @@ const renderPage = () =>
   render(<PageHeaderSlotsContext.Provider value={{ title: null, status, action }}><DueView /></PageHeaderSlotsContext.Provider>);
 
 describe('到期事项页', () => {
-  it('三组按还剩几天分；卡片折成人民币；本月还要付不算金额不固定的', () => {
+  it('只看需手动处理的提醒，也能按下次到期日期定位自动续费并回到全部', () => {
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: /^待处理/ }));
+    expect(screen.getByText('宽带')).toBeVisible();
+    expect(screen.queryByText('视频会员')).toBeNull();
+    expect(screen.queryByText('助学贷款')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /^自动续费/ }));
+    expect(screen.getByText('视频会员')).toBeVisible();
+    expect(screen.queryByText('宽带')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /12月11日.*1 项/ }));
+    expect(screen.queryByText('ChatGPT Plus')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /^全部/ }));
+    expect(screen.getByText('宽带')).toBeVisible();
+    expect(screen.getByText('ChatGPT Plus')).toBeVisible();
+  });
+
+  it('无金额也能按到期日筛选，处理最后一条后不留下空日期', () => {
+    const card = { ...get('due-card'), cycle: 'none' as const, dueDate: '2026-12-08' };
+    useSandglassStore.setState({ dueItems: [card, { ...get('due-video'), amount: null }] });
+    renderPage();
+    expect(screen.queryByText('每月固定')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /12月8日.*1 项/ }));
+    expect(screen.queryByText('视频会员')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '已处理' }));
+    fireEvent.click(screen.getByRole('button', { name: '记下' }));
+    expect(screen.getByText('视频会员')).toBeVisible();
+    expect(screen.getByRole('button', { name: /已结束/ })).toBeVisible();
+  });
+
+  it('过期单独分组；卡片折成人民币；本月还要付不算金额不固定的', () => {
     renderPage();
     expect(status).toHaveTextContent('8 项');
-    expect(within(screen.getByRole('region', { name: '7 天内' })).getAllByRole('button', { name: /^(宽带|视频会员|信用卡还款|ChatGPT Plus)$/ })).toHaveLength(4);
+    expect(screen.getByRole('region', { name: '已逾期' })).toHaveTextContent('宽带');
+    expect(within(screen.getByRole('region', { name: '7 天内' })).getAllByRole('button', { name: /^(视频会员|信用卡还款|ChatGPT Plus)$/ })).toHaveLength(3);
     expect(screen.getByRole('region', { name: '本月' })).toHaveTextContent('助学贷款');
     expect(screen.getByRole('region', { name: '每月固定' })).toHaveTextContent('约¥1,434一年约 ¥17,208');
     expect(screen.getByRole('region', { name: '本月还要付' })).toHaveTextContent('约¥1,169还有 6 笔；1 笔金额不固定，没算进去');

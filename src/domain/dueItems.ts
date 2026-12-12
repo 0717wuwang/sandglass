@@ -111,9 +111,10 @@ export function inRemindWindow(item: DueItem, today: string): boolean {
   return left <= item.remindDays && (left >= 0 || !item.autoRenew);
 }
 
-export type DueGroup = 'soon' | 'month' | 'later';
-/** 7 天内（含过期）/ 本月 / 以后 */
+export type DueGroup = 'overdue' | 'soon' | 'month' | 'later';
+/** 已逾期 / 7 天内 / 本月 / 以后 */
 export function dueGroup(item: DueItem, today: string): DueGroup {
+  if (item.dueDate < today) return 'overdue';
   if (dueDaysLeft(item, today) <= 7) return 'soon';
   return item.dueDate.slice(0, 7) === today.slice(0, 7) ? 'month' : 'later';
 }

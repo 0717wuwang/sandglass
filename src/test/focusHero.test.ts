@@ -20,6 +20,17 @@ describe('专注主视觉', () => {
   const tide = HERO_PALETTES.tide.dark as TidePalette;
   const water = new Set([...tide.water, tide.foam]);
 
+  it('墨稿按专注进度加深，减少动态效果时直接落到当前进度', () => {
+    const page = createEngine('ink');
+    const ink = (dots: ReturnType<typeof draw>) => dots.filter(d => d.color === '#f4f5ee').length;
+    const start = ink(draw(page, 'ink', 1, 0));
+    const half = ink(draw(page, 'ink', 2, 0.5, true));
+    expect(half).toBeGreaterThan(start);
+    page.burst();
+    expect(ink(draw(page, 'ink', 3, 1, true, false, true))).toBeGreaterThan(half);
+    expect(page.bursting).toBe(false);
+  });
+
   it('沙粒落地后才增加沙丘，暂停时停住，继续后落地', () => {
     const engine = createEngine('sandglass');
     const restingSand = (dots: ReturnType<typeof draw>) => dots.filter((d) => d.j >= 48 && sand.has(d.color)).length;

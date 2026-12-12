@@ -118,10 +118,17 @@ it('资料与设置里只解除项目绑定时，交付卡还可以继续查看�
   expect(st().projects[0].deliverables).toEqual(project.deliverables);
 });
 
-it('只有主动选择外部操作才请求打开或定位当前子项', async () => {
+it('预览与外部操作分开，快捷打开用绑定根路径，子项保留相对路径', async () => {
   invoke.mockResolvedValueOnce(dir(row('附件'))).mockResolvedValue({ kind: 'opened' });
   render(local);
+  const openRoot = screen.getByRole('button', { name: '用默认应用打开：论文目录' });
+  openRoot.focus();
+  expect(invoke).not.toHaveBeenCalled();
   await click(item.label);
+  await screen.findByText('附件');
+  expect(invoke.mock.calls[0][1]).toMatchObject({ action: 'inspect', target: { relative: '', root: item.path } });
+  fireEvent.click(openRoot);
+  await waitFor(() => expect(invoke.mock.calls[1]?.[1]).toMatchObject({ action: 'open', target: { relative: '', root: item.path } }));
   for (const [label, action] of [['在访达中显示', 'reveal'], ['用默认应用打开', 'open']]) {
     fireEvent.click(await screen.findByLabelText('附件 的更多操作'));
     await click(label);

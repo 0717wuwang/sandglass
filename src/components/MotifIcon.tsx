@@ -1,7 +1,12 @@
 import type { MotifKey } from '../domain/types';
 
-/** 主题小图标：流沙像素沙漏 / 潮汐双波 / 星轨行星与轨道 */
+/** 主题小图标：流沙像素沙漏 / 潮汐双波 / 星轨行星与轨道 / 墨稿笔尖 */
 export function MotifIcon({ motif, size = 16, className = '' }: { motif: MotifKey; size?: number; className?: string }) {
+  if (motif === 'ink') {
+    return <svg width={size} height={size} viewBox="0 0 16 16" fill="currentColor" className={className} aria-hidden>
+      <path d="M3 1h10v2H3z M3.6 4h8.8L14 9 8.8 15V9.9a1.8 1.8 0 1 0-1.6 0V15L2 9z" />
+    </svg>;
+  }
   if (motif === 'tide') {
     return (
       <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" className={className} aria-hidden="true">

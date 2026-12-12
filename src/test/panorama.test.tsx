@@ -1,5 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { PageHeaderSlotsContext } from '../components/pageHeaderSlotsContext';
+import { projectRelations } from '../domain/projectRelations';
 import { createSeedSnapshot } from '../data/seed';
 import { buildPanorama, filterPanorama, initialBranches, type MapLayout } from '../domain/panorama';
 import type { Project, Task } from '../domain/types';
@@ -125,6 +127,58 @@ it('任务列滚动位置按项目和阶段隔离，返回时保留', () => {
   expect(lane().scrollTop).toBe(81);
   choosePhase('全部阶段');
   expect(lane().scrollTop).toBe(324);
+});
+
+it('项目关系只收直接关联，区分双向等待，去掉归档、无效目标和重复资料', () => {
+  const shared = { ...a.localPaths[0], id: 'copy' };
+  const peer = { ...b, localPaths: [shared, { ...shared, id: 'copy2' }] };
+  const archived = { ...peer, status: 'done' as const, id: 'archived' };
+  const list = projectRelations(a, [a, peer, archived, { ...b, id: 'unrelated' }], [
+    task, blocked, downstream, { ...blocked, id: 'old', done: true },
+    { ...downstream, id: 'past', projectId: archived.id },
+    { ...blocked, id: 'gone', waitingOn: { kind: 'task', projectId: peer.id, id: 'missing' } },
+  ]);
+  expect(list).toHaveLength(1);
+  expect(list[0].needs.map(d => d.title)).toEqual(['数据集']);
+  expect(list[0].supplies.map(d => d.task.title)).toEqual(['同步数据']);
+  expect(list[0].shared).toHaveLength(1);
+  expect(projectRelations(a, [a, b], [task, { ...blocked, done: true }])).toHaveLength(0);
+});
+
+it('多项目支持并排查找，查看任务和交付后都能回到原关系', async () => {
+  const title = document.createElement('div');
+  document.body.appendChild(title);
+  try {
+    render(<PageHeaderSlotsContext.Provider value={{ title, status: null, action: null }}><ProjectsView /></PageHeaderSlotsContext.Provider>);
+    click('多项目');
+    const dialog = () => screen.findByRole('dialog', { name: '多项目总览' });
+    const root = within(await dialog());
+    fireEvent.change(root.getByLabelText('查找项目'), { target: { value: '主项目' } });
+    expect(root.queryByRole('button', { name: '查看项目：上游' })).toBeNull();
+    click('查看关系：主项目');
+    click('在等');
+    click('关联明细：上游');
+    fireEvent.click(root.getByRole('button', { name: '同步数据' }));
+    expect(store().taskDialog.taskId).toBe(downstream.id);
+    act(() => store().openTaskDialog({ taskId: task.id, origin: {
+      label: downstream.title, taskId: downstream.id, projectTarget: store().taskDialog.projectTarget,
+      taskHasOrigin: store().taskDialog.fromCard,
+    } }));
+    act(() => store().closeTaskDialog());
+    expect(store().taskDialog.taskId).toBe(downstream.id);
+    expect(screen.queryByRole('dialog', { name: '多项目总览' })).toBeNull();
+    act(() => store().closeTaskDialog());
+    const back = within(await dialog());
+    expect(back.getByRole('button', { name: '关联明细：上游' })).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(back.getByRole('button', { name: '数据集' }));
+    expect(store().selectedProjectId).toBe('b');
+    act(() => store().goBack());
+    expect(within(await dialog()).getByRole('button', { name: '在等' })).toHaveAttribute('aria-pressed', 'true');
+    click('并排看');
+    expect(screen.getByLabelText('查找项目')).toHaveValue('主项目');
+  } finally {
+    title.remove();
+  }
 });
 
 async function enter() {

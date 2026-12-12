@@ -9,7 +9,7 @@ export const minimum = { title: 130, project: 90, priority: 70, due: 76, status:
 type Widths = Partial<typeof defaults>;
 const maximum = (col: Column, available: number) => col === 'title' || col === 'project' ? Math.max(640, available) : 220;
 
-export function useTaskColumns(viewport?: RefObject<HTMLDivElement | null>) {
+export function useTaskColumns(viewport?: RefObject<HTMLDivElement | null>, hideProject = false) {
   const [available, setAvailable] = useState(0);
   useLayoutEffect(() => {
     const el = viewport?.current;
@@ -21,7 +21,7 @@ export function useTaskColumns(viewport?: RefObject<HTMLDivElement | null>) {
     observer.observe(el);
     return () => observer.disconnect();
   }, [viewport]);
-  const [order, saveOrder] = useLocalPref('sandglass.taskTable.order', initial,
+  const [allColumns, saveColumns] = useLocalPref('sandglass.taskTable.order', initial,
     (v): v is Column[] => Array.isArray(v) && v.length === initial.length && v[0] === 'title' && initial.every((c) => v.includes(c)));
   // 只记录手动设过的列，旧版保存的整组列宽仍然有效。
   const [saved, save] = useLocalPref<Widths>('sandglass.taskTable.widths', {},
@@ -30,8 +30,14 @@ export function useTaskColumns(viewport?: RefObject<HTMLDivElement | null>) {
       return initial.includes(c) && typeof width === 'number' && width >= minimum[c] && width <= maximum(c, 4096);
     }));
   const [draft, setDraft] = useState<Widths | null>(null);
-  const extra = Math.max(0, available - Object.values(defaults).reduce((a, b) => a + b, 0));
-  const titleExtra = Math.round(extra * 0.6);
+  const order = hideProject ? allColumns.filter(c => c !== 'project') : allColumns;
+  const saveOrder = (columns: Column[]) => {
+    const next = [...columns];
+    if (hideProject) next.splice(allColumns.indexOf('project'), 0, 'project');
+    saveColumns(next);
+  };
+  const extra = Math.max(0, available - order.reduce((width, key) => width + defaults[key], 0));
+  const titleExtra = hideProject ? extra : Math.round(extra * 0.6);
   const auto = { ...defaults, title: defaults.title + titleExtra, project: defaults.project + extra - titleExtra };
   const widths = { ...auto, ...(draft ?? saved) };
   const limit = (c: Column) => maximum(c, Math.max(available, saved[c] ?? 0));

@@ -69,7 +69,7 @@ export function Onboarding() {
               把几个长期项目放在一张桌上：专注计时、阶段推进、交付验收和每日复盘，全部只存在这台 Mac 上。先挑一个你看着舒服的样子。
             </motion.p>
 
-            <motion.div variants={tm.item} className="mt-6 grid w-full grid-cols-3 gap-2.5">
+            <motion.div variants={tm.item} className="mt-6 grid w-full grid-cols-4 gap-2.5">
               {MOTIF_LIST.map((m) => {
                 const on = settings.motif === m.key;
                 return (

@@ -10,7 +10,7 @@ export interface MaterialInput {
   value: string;
   evidence?: boolean;
 }
-export interface Material extends MaterialInput { id: string; evidence: boolean }
+export interface Material extends MaterialInput { id: string; evidence: boolean; linkKind?: ProjectLink['kind'] }
 type MaterialBinding = MaterialInput | { id: string; evidence?: boolean };
 export interface CriterionInput { id?: string; title: string; checked?: boolean }
 export interface DeliverableInput {
@@ -61,7 +61,7 @@ export function materialKey(kind: MaterialKind, value: string) {
 }
 export function projectMaterials(project: Resources): Material[] {
   return [
-    ...project.links.map(l => ({ id: l.id, name: l.label, value: l.url, kind: 'link' as const, evidence: false })),
+    ...project.links.map(l => ({ id: l.id, name: l.label, value: l.url, kind: 'link' as const, linkKind: l.kind, evidence: false })),
     ...project.localPaths.map(l => ({ id: l.id, name: l.label, value: l.path, kind: l.kind, evidence: false })),
   ];
 }
