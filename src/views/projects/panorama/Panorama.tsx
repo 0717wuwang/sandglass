@@ -1,0 +1,227 @@
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { FolderKanban, SearchX } from 'lucide-react';
+import { EmptyState } from '../../../components/EmptyState';
+import { buildPanorama, deliveryKey, filterPanorama, initialBranches, type MapFilter, type MapLayout, type PanoramaReturn } from '../../../domain/panorama';
+import type { Project } from '../../../domain/types';
+import { waitTarget } from '../../../domain/waiting';
+import { useLocalPref } from '../../../hooks/useLocalPref';
+import { useToday } from '../../../hooks/useToday';
+import { useSandglassStore } from '../../../store/useSandglassStore';
+import type { NavigationOrigin } from '../../../store/types';
+import { arrange } from './layout';
+import { MapDetails, type Editors } from './MapDetails';
+import { MapNode, type Inspect } from './MapNode';
+import { MapFoot, MapTools } from './MapTools';
+import { useMapViewport } from './useMapViewport';
+import './panorama.css';
+
+const isMapLayout = (v: unknown): v is MapLayout => v === 'down' || v === 'side' || v === 'outline' || v === 'across';
+
+export default function Panorama({ project, restore, milestoneFilter, pendingDelivery, clearDelivery, ...editors }: Editors & {
+  project: Project; restore?: PanoramaReturn; milestoneFilter: string; pendingDelivery?: string; clearDelivery: () => void;
+}) {
+  const tasks = useSandglassStore(s => s.tasks);
+  const projects = useSandglassStore(s => s.projects);
+  const release = useSandglassStore(s => s.lastRelease);
+  const today = useToday();
+  const phases = useMemo(() => buildPanorama(project, projects, tasks), [project, projects, tasks]);
+  const ready = useMemo(() => {
+    if (!release) return [];
+    const ids = new Set(release.ids);
+    const live = new Set(projects.filter(p => p.status !== 'done').map(p => p.id));
+    return tasks.filter(t => ids.has(t.id) && !t.done && !t.waitingFor && (!t.projectId || live.has(t.projectId))
+      && (release.projectId === project.id || t.projectId === project.id));
+  }, [release, project.id, projects, tasks]);
+
+  const [preference, saveLayout] = useLocalPref('sandglass.phases.layout', 'down', isMapLayout);
+  const [layout, setLayout] = useState(restore?.layout ?? preference);
+  const [expanded, setExpanded] = useState(() => new Set(restore?.expanded ?? initialBranches(phases)));
+  const [filter, setFilter] = useState<MapFilter>(restore?.filter ?? 'all');
+  const [query, setQuery] = useState(restore?.query ?? '');
+  const [detail, setDetail] = useState<string>();
+  const [filteredOpen, setFilteredOpen] = useState(() => restore?.filteredOpen && new Set(restore.filteredOpen));
+  const canvas = useMapViewport(restore);
+  const marker = useId();
+  const shown = useMemo(() => filterPanorama(phases, filter, query), [phases, filter, query]);
+  const allKeys = useMemo(() => shown.flatMap(p => [p.key, ...p.children.map(g => g.key)]), [shown]);
+  const allOpen = useMemo(() => new Set(allKeys), [allKeys]);
+  const filtering = shown !== phases;
+  const open = filtering ? filteredOpen ?? allOpen : expanded;
+  const changeOpen = filtering ? setFilteredOpen : setExpanded;
+  const graph = useMemo(() => arrange(shown, open, layout, canvas.width), [shown, open, layout, canvas.width]);
+  const current = phases.find(p => p.current);
+  const selected = detail && (phases.find(p => p.key === detail) ?? phases.flatMap(p => p.children).find(g => g.key === detail)
+    ?? graph.byKey.get(detail)?.item);
+  const focusNext = useRef<string | null>(null);
+  const scrollBack = useRef(restore);
+  const resetTop = useRef(false);
+  const firstView = useRef(!restore);
+  const keep = useRef<{ key: string; x: number; y: number } | null>(null);
+  const beforeSearch = useRef<{ top: number; left: number } | null>(null);
+  const source = useRef<HTMLElement | null>(null);
+  const store = useSandglassStore.getState;
+
+  useLayoutEffect(() => {
+    const el = canvas.viewport.current!;
+    const back = scrollBack.current;
+    if (el.clientWidth && canvas.width !== el.clientWidth) return;
+    if (back) {
+      el.scrollLeft = back.left;
+      el.scrollTop = back.top;
+      canvas.focusNode(back.source);
+      scrollBack.current = undefined;
+    } else if (keep.current) {
+      const { key, x, y } = keep.current;
+      const box = graph.byKey.get(key);
+      if (box) {
+        el.scrollLeft = (box.x + box.w / 2) * canvas.zoom - x;
+        el.scrollTop = box.y * canvas.zoom - y;
+      }
+      keep.current = null;
+    } else if (focusNext.current) {
+      const box = graph.byKey.get(focusNext.current);
+      if (box) canvas.locate(box);
+      focusNext.current = null;
+    } else if (resetTop.current) {
+      el.scrollTop = filtering ? 0 : beforeSearch.current?.top ?? 0;
+      el.scrollLeft = filtering ? 0 : beforeSearch.current?.left ?? 0;
+      resetTop.current = false;
+    } else if (firstView.current && el.clientHeight) {
+      const box = current && graph.byKey.get(current.key);
+      if (box && (box.y > el.clientHeight * 0.45 || box.x + box.w > el.clientWidth || el.clientHeight < 330)) {
+        el.scrollTop = Math.max(0, box.y - 24);
+        el.scrollLeft = box.x + box.w / 2 - el.clientWidth / 2;
+      }
+      firstView.current = false;
+    }
+  });
+
+  useLayoutEffect(() => {
+    if (!pendingDelivery) return;
+    clearDelivery();
+    const key = deliveryKey(pendingDelivery);
+    const phase = phases.find(p => p.children.some(g => g.key === key));
+    if (!phase) return;
+    setQuery('');
+    setFilter('all');
+    setExpanded(previous => new Set([...previous, phase.key]));
+    focusNext.current = key;
+  }, [pendingDelivery, clearDelivery, phases]);
+
+  // 批量展开或切换排布时优先保留正在看的阶段，单点操作则固定被点击的节点。
+  function preserve(key?: string) {
+    const el = canvas.viewport.current!;
+    const zoom = canvas.zoom;
+    const position = (b: typeof graph.boxes[number]) => ({
+      key: b.item.key, x: (b.x + b.w / 2) * zoom - el.scrollLeft, y: b.y * zoom - el.scrollTop,
+    });
+    if (key) {
+      keep.current = position(graph.byKey.get(key)!);
+      return;
+    }
+    let nearest, distance = Infinity;
+    for (const box of graph.boxes) {
+      if (box.item.kind !== 'phase') continue;
+      const point = position(box);
+      const visible = point.y >= 0 && point.y < el.clientHeight && point.x >= 0 && point.x < el.clientWidth;
+      if (box.item.current && visible) { nearest = point; break; }
+      const d = Math.abs(point.y) + Math.abs(point.x - el.clientWidth / 2);
+      if (d < distance) { nearest = point; distance = d; }
+    }
+    if (nearest) keep.current = { ...nearest, y: Math.max(0, Math.min(nearest.y, el.clientHeight - 60)) };
+  }
+
+  function origin(key: string): NavigationOrigin {
+    const el = canvas.viewport.current!;
+    return { label: '全景', projectTarget: { kind: 'tab', tab: 'milestones', phase: milestoneFilter, panorama: {
+      layout, expanded: [...expanded], filteredOpen: filteredOpen && [...filteredOpen], filter, query,
+      zoom: canvas.zoom, left: el.scrollLeft, top: el.scrollTop, source: key,
+    } } };
+  }
+  function showDetails(key: string, trigger: HTMLButtonElement) {
+    source.current = trigger;
+    setDetail(key);
+  }
+  const inspect: Inspect = (item, trigger, action) => {
+    if (item.kind !== 'task' || action === 'impact') return showDetails(item.key, trigger);
+    const on = item.task.waitingOn;
+    const from = origin(item.key);
+    if (action === 'wait' && on && waitTarget(on, tasks, projects)) {
+      if (on.kind === 'deliverable') return store().openDeliverable(on.projectId, on.id, from);
+      return store().openTaskDialog({ taskId: on.id, origin: from });
+    }
+    store().openTaskDialog({ taskId: item.task.id, origin: from });
+  };
+  function close() {
+    setDetail(undefined);
+    if (source.current?.isConnected) source.current.focus({ preventScroll: true });
+    else if (detail) canvas.focusNode(detail);
+  }
+  function search(f: MapFilter, q: string) {
+    const el = canvas.viewport.current!;
+    if (!filtering) beforeSearch.current = { top: el.scrollTop, left: el.scrollLeft };
+    resetTop.current = true;
+    setFilteredOpen(undefined);
+    setFilter(f);
+    setQuery(q);
+  }
+  function jump() {
+    const term = query.trim().toLocaleLowerCase();
+    const match = graph.boxes.find(b => b.item.title.toLocaleLowerCase().includes(term)) ?? graph.boxes[0];
+    if (match) canvas.locate(match);
+  }
+  function toggle(key: string) {
+    preserve(key);
+    const next = new Set(open);
+    if (next.has(key)) next.delete(key); else next.add(key);
+    changeOpen(next);
+  }
+  const zoom = canvas.zoom;
+  return <section className="sg-panorama" aria-label="阶段全景图" data-map-layout={layout}>
+    <MapTools layout={layout} setLayout={next => {
+      if (layout === next) return;
+      preserve();
+      setLayout(next); saveLayout(next);
+    }} filter={filter} setFilter={f => search(f, query)} query={query} setQuery={q => search(filter, q)} jump={jump}
+      current={current && (() => {
+        search('all', '');
+        resetTop.current = false;
+        setExpanded(new Set([...expanded, current.key]));
+        focusNext.current = current.key;
+      })}
+      level={level => {
+        if (level === 'default') focusNext.current = initialBranches(shown)[0] ?? null;
+        else preserve();
+        changeOpen(new Set(level === 'all' ? allKeys : level === 'group' ? shown.map(p => p.key) :
+          level === 'default' ? initialBranches(shown) : []));
+      }}/>
+    <div ref={canvas.viewport} className="sg-map-viewport" tabIndex={0} aria-label="全景画布" role="region" {...canvas.dragProps}>
+      {!shown.length ? <EmptyState icon={filtering ? SearchX : FolderKanban} className="py-16">
+        {filtering ? <>未找到符合条件的内容<button type="button" className="sg-link ml-2" onClick={() => search('all', '')}>显示全部</button></> :
+          '可以新增阶段或交付物，也可以从模板追加'}
+      </EmptyState> :
+      <div className="mx-auto overflow-hidden" style={{ width: graph.width * zoom, height: graph.height * zoom }}>
+        <div className="sg-map-world" style={{ width: graph.width, height: graph.height, transform: 'scale(' + zoom + ')' }}>
+          <svg aria-hidden="true" className="pointer-events-none absolute inset-0" width={graph.width} height={graph.height}>
+            <defs><marker id={marker} markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+              <path d="M0 0 L6 3 L0 6" fill="var(--warning)"/>
+            </marker></defs>
+            {graph.edges.map((edge, i) => <path key={i} className="sg-map-wire" data-tone={edge.tone} d={edge.d}
+              markerEnd={edge.tone === 'wait' ? 'url(#' + marker + ')' : undefined}/>)}
+          </svg>
+          {graph.root && <div className="sg-map-root" style={{ left: graph.root.x, top: graph.root.y, width: graph.root.w }}>
+            <FolderKanban size={15} className="shrink-0" />
+            <strong className="min-w-0 truncate" title={project.title}>{project.title}</strong>
+          </div>}
+          {graph.boxes.map(box => <MapNode key={box.item.key} projectId={project.id} projects={projects} today={today} box={box} open={open.has(box.item.key)}
+            toggle={() => toggle(box.item.key)} inspect={inspect}/>)}
+        </div>
+      </div>}
+    </div>
+    <MapFoot zoom={zoom} scale={canvas.scale} fit={() => canvas.fit(graph.width, graph.height)}
+      branches={shown.filter(p => p.children.length && open.has(p.key)).length} total={shown.length}
+      ready={ready.length} showReady={trigger => showDetails('ready', trigger)}/>
+    {detail && (selected || detail === 'ready') && <MapDetails {...editors} project={project} item={selected || undefined}
+      ready={detail === 'ready' ? ready : undefined} origin={origin(detail)} close={close}/>}
+  </section>;
+}

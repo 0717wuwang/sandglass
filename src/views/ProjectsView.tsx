@@ -28,7 +28,7 @@ const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
 type ProjectViewMemo = { tab?: unknown; phase?: unknown };
 const isProjectViews = (v: unknown): v is Record<string, ProjectViewMemo> => !!v && typeof v === 'object' && !Array.isArray(v);
 const STUDIO_TABS: StudioTab[] = ['board', 'milestones', 'notes', 'context'];
-const entityTarget = (target: ProjectTarget | null) => target && target.kind !== 'tab' ? target : null;
+const entityTarget = (target: ProjectTarget | null) => target && (target.kind !== 'tab' || target.panorama) ? target : null;
 
 /**
  * 项目工作台：页头「项目 › 名称」点名称下拉切换项目（可搜索、含已归档、新建项目）。
@@ -156,7 +156,10 @@ export function ProjectsView() {
           )}
           {/* 按项目重置弹窗与表单的草稿 */}
           {studioTab === 'milestones' && (
-            <PhasesPanel key={activeProject.id} project={activeProject} projectTasks={projectTasks} focusedTarget={focusedTarget?.kind === 'context' ? null : focusedTarget} />
+            <PhasesPanel key={activeProject.id} project={activeProject} projectTasks={projectTasks}
+              milestoneFilter={milestoneFilter}
+              restore={focusedTarget?.kind === 'tab' ? focusedTarget.panorama : undefined}
+              focusedTarget={focusedTarget?.kind === 'context' || focusedTarget?.kind === 'tab' ? null : focusedTarget} />
           )}
           {studioTab === 'notes' && <ProjectNotesPanel key={activeProject.id} projectId={activeProject.id} notes={projectNotes} phase={milestoneFilter} />}
           {studioTab === 'context' && <ProjectSettingsPanel key={activeProject.id} project={activeProject} focusSource={focusedTarget?.kind === 'context' ? focusedTarget : null} />}

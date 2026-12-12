@@ -28,11 +28,12 @@ import type {
   TimerSnapshot,
 } from '../domain/types';
 import type { ResumeLinks } from '../domain/resume';
+import type { PanoramaReturn } from '../domain/panorama';
 import type { AgentAccess } from '../platform/desktop';
 
 export type ProjectTarget = { kind: 'milestone'; id: string; tab?: 'board' | 'milestones' }
   | { kind: 'deliverable'; id: string; sourceId?: string } | { kind: 'context'; sourceId?: string }
-  | { kind: 'tab'; tab: 'board' | 'milestones' | 'notes' | 'context'; phase: string; sourceId?: string };
+  | { kind: 'tab'; tab: 'board' | 'milestones' | 'notes' | 'context'; phase: string; sourceId?: string; panorama?: PanoramaReturn };
 export interface NoteReturn {
   noteId: string;
   deliverableId?: string;
@@ -91,6 +92,8 @@ export interface SandglassStore extends TaskActions, ProjectActions, FocusAction
   selectedProjectId: string | null;
   /** 跨页面打开项目时要选中的阶段、交付物或资料与设置 */
   pendingProjectTarget: ProjectTarget | null;
+  /** 最近一次解除等待的任务，只在本次会话中提供接续入口。 */
+  lastRelease: { projectId: string; ids: string[] } | null;
   /** 从 ⌘K 打开某篇笔记 */
   pendingNoteId: string | null;
   pendingNoteReturn: NoteReturn | null;

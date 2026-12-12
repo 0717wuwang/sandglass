@@ -114,7 +114,9 @@ export function createTaskActions(set: SetStore, get: GetStore, commitOp: Persis
       // 记目标状态而不是「切换」：菜单栏数据旧时，不会把已完成的任务改回未完成
       const committed = await commitOp({ kind: 'task.done', taskId: id, done: !target.done, nextTaskId: uid('task') });
       if (!committed?.newlyDone) return;
-      set((s) => ({ sandBurstTick: s.sandBurstTick + 1, celebrateTick: s.celebrateTick + 1 }));
+      set((s) => ({ sandBurstTick: s.sandBurstTick + 1, celebrateTick: s.celebrateTick + 1,
+        lastRelease: committed.released.length && target.projectId
+          ? { projectId: target.projectId, ids: committed.released.map(t => t.id) } : s.lastRelease }));
       get().showToast(releasedMessage(target.title, '已完成', committed.released) ?? (target.personalTodoLane ? '临时待办已完成' : '已完成，已记录到项目与今日统计'));
     },
 
@@ -151,7 +153,9 @@ export function createTaskActions(set: SetStore, get: GetStore, commitOp: Persis
         throw new Error('这项任务也在等当前任务，不能循环等待');
       }
       const { tasks, newlyDone, released } = applyTaskPatch(get().tasks, id, { ...patch, ...currentWaitFields(patch.waitingOn, get().tasks, get().projects) });
+      const source = released.length ? tasks.find(t => t.id === id) : null;
       set((s) => ({ tasks, sandBurstTick: newlyDone ? s.sandBurstTick + 1 : s.sandBurstTick,
+        lastRelease: source?.projectId ? { projectId: source.projectId, ids: released.map(t => t.id) } : s.lastRelease,
         celebrateTick: newlyDone ? s.celebrateTick + 1 : s.celebrateTick }));
       if (released.length) get().showToast(releasedMessage(tasks.find(t => t.id === id)!.title, '已完成', released)!);
       await get().persist();

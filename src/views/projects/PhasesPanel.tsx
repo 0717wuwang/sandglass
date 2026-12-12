@@ -1,4 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { Segmented } from '../../components/Segmented';
+import { useLocalPref } from '../../hooks/useLocalPref';
+import type { PanoramaReturn } from '../../domain/panorama';
 import { Check, Copy, Flag, Layers, PackageCheck, Pencil, Trash2, X, Milestone, Package } from 'lucide-react';
 import { DateRangeField } from '../../components/DateField';
 import { Dialog } from '../../components/Dialog';
@@ -8,7 +11,7 @@ import { RelatedNotes } from '../../components/RelatedNotes';
 import { notesForPhase } from '../../domain/noteRefs';
 import { phaseCode, phaseName, phaseOverdueDays } from '../../domain/phase';
 import { phaseTaskCounts } from '../../domain/telemetry';
-import type { Deliverable, Project, Task } from '../../domain/types';
+import type { Deliverable, Milestone as Phase, Project, Task } from '../../domain/types';
 import { DeliverableCard } from './DeliverableCard';
 import { DeliverableEditor } from './DeliverableEditor';
 import { PhaseReportButton } from '../../components/PhaseReportButton';
@@ -20,11 +23,24 @@ import { nextPhaseStart } from '../../domain/projectTemplates';
 import { ProjectTemplateDialog } from './ProjectTemplateDialog';
 import { PhaseDeadlineNotice } from './PhaseDeadlineNotice';
 
+const Panorama = lazy(() => import('./panorama/Panorama'));
+const modes = [{ key: 'list', label: '列表' }, { key: 'map', label: '全景' }] as const;
+type Mode = typeof modes[number]['key'];
+const validMode = (v: unknown): v is Mode => v === 'list' || v === 'map';
+
 /** 「阶段与交付」：每个阶段的起止、交付物、阶段目标和结论、相关笔记；新增 / 编辑阶段和交付物的弹窗 */
-export function PhasesPanel({ project, projectTasks, focusedTarget }: { project: Project; projectTasks: Task[]; focusedTarget: { kind: 'milestone' | 'deliverable'; id: string; sourceId?: string } | null }) {
+export function PhasesPanel({ project, projectTasks, focusedTarget, restore, milestoneFilter = 'all' }: {
+  project: Project; projectTasks: Task[]; focusedTarget: { kind: 'milestone' | 'deliverable'; id: string; sourceId?: string } | null;
+  restore?: PanoramaReturn; milestoneFilter?: string;
+}) {
+  const [mode, saveMode] = useLocalPref('sandglass.phases.view.' + project.id, 'list', validMode);
+  // 外部深链仍定位原列表的指定控件。返回全景时不改用户的视图偏好。
+  const target = focusedTarget ?? restore;
+  const [handled, setHandled] = useState<typeof target>();
+  const showMap = target && target !== handled ? !!restore : mode === 'map';
+  const tasks = useSandglassStore(s => s.tasks);
+  const allNotes = useSandglassStore(s => s.notes);
   const {
-    tasks,
-    notes: allNotes,
     addNote,
     openNote,
     openTaskDialog,
@@ -34,8 +50,9 @@ export function PhasesPanel({ project, projectTasks, focusedTarget }: { project:
     deleteMilestone,
     openDeliverable,
     saveProjectAsTemplate,
-  } = useSandglassStore();
+  } = useSandglassStore.getState();
   const phaseHeading = useRef<HTMLHeadingElement>(null);
+  const [pendingDelivery, setPendingDelivery] = useState<string>();
   useEffect(() => {
     if (focusedTarget?.kind !== 'milestone') return;
     phaseHeading.current?.focus({ preventScroll: true });
@@ -58,6 +75,13 @@ export function PhasesPanel({ project, projectTasks, focusedTarget }: { project:
   const [editor, setEditor] = useState<{ id?: string; section: 'title' | 'materials' | 'criteria'; trigger: HTMLElement } | null>(null);
   const openPhaseSlip = useSandglassStore(s => s.openPhaseSlip);
   const today = todayIso();
+  const editPhase = (ms: Phase) => {
+    setEditMsId(ms.id);
+    setMsTitle(ms.title);
+    setMsStart(ms.startDate);
+    setMsEnd(ms.date);
+    setShowAddMilestone(true);
+  };
   const renderDeliverable = (d: Deliverable) => (
     <DeliverableCard key={d.id} project={project} item={d} tasks={tasks}
       target={focusedTarget?.kind === 'deliverable' && focusedTarget.id === d.id ? focusedTarget : undefined}
@@ -68,9 +92,13 @@ export function PhasesPanel({ project, projectTasks, focusedTarget }: { project:
     <>
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-xs" style={{ color: 'var(--ink-muted)' }}>
-            {project.milestones.length} 个阶段 · {project.deliverables.length} 个交付物
-          </span>
+          <div className="flex items-center gap-3">
+            <Segmented<Mode> label="阶段视图" options={[...modes]} value={showMap ? 'map' : 'list'}
+              onChange={value => { setHandled(target); saveMode(value); }} />
+            <span className="hidden text-xs text-[var(--ink-muted)] xl:inline">
+              {project.milestones.length} 个阶段 · {project.deliverables.length} 个交付物
+            </span>
+          </div>
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
@@ -148,6 +176,11 @@ export function PhasesPanel({ project, projectTasks, focusedTarget }: { project:
           </div>
         </div>
 
+        {showMap ? <Suspense fallback={<p role="status" className="sg-label">正在载入全景…</p>}>
+          <Panorama project={project} restore={restore} editPhase={editPhase} milestoneFilter={milestoneFilter}
+            pendingDelivery={pendingDelivery} clearDelivery={() => setPendingDelivery(undefined)}
+            editDelivery={(id, section, trigger) => setEditor({ id, section, trigger })} />
+        </Suspense> : <>
         {project.milestones.map((ms, idx) => {
           const { done: msDone, total: msTotal } = phaseTaskCounts(projectTasks, ms.id);
           const msPct = ms.done ? 100 : msTotal === 0 ? 0 : Math.round((msDone / msTotal) * 100);
@@ -215,13 +248,7 @@ export function PhasesPanel({ project, projectTasks, focusedTarget }: { project:
                   </PhaseReportButton>
                   <button
                     type="button"
-                    onClick={() => {
-                      setEditMsId(ms.id);
-                      setMsTitle(ms.title);
-                      setMsStart(ms.startDate);
-                      setMsEnd(ms.date);
-                      setShowAddMilestone(true);
-                    }}
+                    onClick={() => editPhase(ms)}
                     className="rounded-[var(--radius-sm)] p-1 hover:bg-[var(--bg-hover)]"
                     style={{ color: 'var(--ink-muted)' }}
                     aria-label={`编辑阶段：${phaseName(ms.title)}`}
@@ -327,6 +354,7 @@ export function PhasesPanel({ project, projectTasks, focusedTarget }: { project:
             可以新增一个阶段，也可以从模板追加一组阶段和交付物。
           </EmptyState>
         )}
+        </>}
       </div>
 
       {showAppend && <ProjectTemplateDialog project={project} onClose={() => {
@@ -405,7 +433,8 @@ export function PhasesPanel({ project, projectTasks, focusedTarget }: { project:
       {editor && <DeliverableEditor project={project} item={project.deliverables.find(d => d.id === editor.id)} section={editor.section}
         onClose={savedId => {
           setEditor(null);
-          if (savedId && !editor.id) openDeliverable(project.id, savedId);
+          if (savedId && !editor.id && showMap) setPendingDelivery(savedId);
+          else if (savedId && !editor.id) openDeliverable(project.id, savedId);
           else editor.trigger.focus({ preventScroll: true });
         }}/>}
     </>

@@ -1,3 +1,4 @@
+import { TaskCheck } from './TaskCheck';
 import { LocalMaterial } from './LocalMaterial';
 import { MaterialReuse } from './MaterialReuse';
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
@@ -8,6 +9,7 @@ import { DELIVERABLE_OPTIONS } from '../../components/statusOptions';
 import { deliverableMaterials, deliverableNotes, isNoteEvidence, type DeliverableInput } from '../../domain/deliverables';
 import type { Deliverable, Project, Task } from '../../domain/types';
 import { useSandglassStore } from '../../store/useSandglassStore';
+import type { NavigationOrigin } from '../../store/types';
 import { displayUrl, openMaterial } from './shared';
 
 const iconButton = 'shrink-0 rounded-[var(--radius-sm)] p-1 text-[var(--ink-muted)] hover:bg-[var(--bg-hover)]';
@@ -32,13 +34,14 @@ function EvidenceTag() {
   return <span className="shrink-0 rounded-[var(--radius-sm)] bg-[var(--accent-soft)] px-1.5 text-[10.5px] leading-[18px] text-[var(--accent-ink)]">依据</span>;
 }
 
-export function DeliverableCard({ project, item: d, tasks, target, edit }: {
+export function DeliverableCard({ project, item: d, tasks, target, edit, panoramaOrigin }: {
   project: Project; item: Deliverable; tasks: Task[]; target?: { sourceId?: string };
+  panoramaOrigin?: NavigationOrigin;
   edit: (section: 'title' | 'materials' | 'criteria', origin: HTMLElement) => void;
 }) {
   const notes = useSandglassStore(s => s.notes);
   const store = useSandglassStore.getState;
-  const [expanded, setExpanded] = useState(!!target);
+  const [expanded, setExpanded] = useState(!!target || !!panoramaOrigin);
   const status = useRef<HTMLButtonElement>(null);
   const card = useRef<HTMLDivElement>(null);
   const region = useId();
@@ -63,7 +66,7 @@ export function DeliverableCard({ project, item: d, tasks, target, edit }: {
   const write = (patch: DeliverableInput) => {
     void store().updateDeliverable(project.id, d.id, patch).catch(err => store().showToast(err instanceof Error ? err.message : String(err)));
   };
-  const origin = (sourceId: string) => ({ label: d.title, projectTarget: { kind: 'deliverable' as const, id: d.id, sourceId } });
+  const origin = (sourceId: string) => panoramaOrigin ?? { label: d.title, projectTarget: { kind: 'deliverable' as const, id: d.id, sourceId } };
   const editLink = (part: 'materials' | 'criteria', empty: boolean) => (
     <button type="button" className="sg-link text-[11px]" onClick={e => edit(part, e.currentTarget)}>{empty ? '添加' : '编辑'}</button>
   );
@@ -77,11 +80,12 @@ export function DeliverableCard({ project, item: d, tasks, target, edit }: {
   return (
     <div ref={card} className="sg-row min-w-0 py-1.5">
       <div className="flex items-center gap-2">
+        {panoramaOrigin ? <h3 className="min-w-0 flex-1 break-words text-sm font-semibold">{d.title}</h3> :
         <button type="button" aria-expanded={expanded} aria-controls={region} onClick={() => setExpanded(!expanded)}
           className="flex min-w-0 flex-1 items-center gap-1.5 py-1 text-left text-[13px] font-semibold">
           {expanded ? <ChevronDown size={14} className="shrink-0 text-[var(--ink-muted)]" /> : <ChevronRight size={14} className="shrink-0 text-[var(--ink-muted)]" />}
           <span className="min-w-0 break-words">{d.title}</span>
-        </button>
+        </button>}
         {summary && <span className="font-mono-num shrink-0 text-[11px] text-[var(--ink-muted)]">{summary}</span>}
         <Select ref={status} ariaLabel={'交付物验收状态：' + d.title} variant="chip" value={d.status} options={DELIVERABLE_OPTIONS}
           onChange={value => void store().chooseDeliverableStatus(project.id, d.id, value)} />
@@ -125,8 +129,9 @@ export function DeliverableCard({ project, item: d, tasks, target, edit }: {
             <Part label="相关任务和笔记">
               {relatedTasks.map(t => (
                 <div key={t.id} className={item}>
+                  {panoramaOrigin && !waiters.includes(t) && <TaskCheck task={t} />}
                   <button type="button" className={itemButton} data-source={t.id} onClick={() => store().openTaskDialog({ taskId: t.id, origin: origin(t.id) })}>
-                    <SquareCheck size={14} className="shrink-0 text-[var(--ink-muted)]" />
+                    {(!panoramaOrigin || waiters.includes(t)) && <SquareCheck size={14} className="shrink-0 text-[var(--ink-muted)]" />}
                     <span className={'min-w-0 truncate' + (t.done ? ' text-[var(--ink-muted)] line-through' : '')}>{t.title}</span>
                     {waiters.includes(t) && <span className="sg-chip text-[10.5px]">在等它</span>}
                     {t.projectId !== project.id && <span className="text-[11px] text-[var(--ink-muted)]">{projects.find(p => p.id === t.projectId)?.title}</span>}

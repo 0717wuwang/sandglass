@@ -8,7 +8,7 @@ import type { GetStore, ResumePrompt, SandglassStore, SetStore } from './types';
 // 「更新上次停在」只在两个时刻出现：新一轮专注换了项目，或者主动收工。
 // 问的都是上一轮专注所在的项目，输入框显示它此刻的「上次停在」（在项目头改了也跟着变）。在页面之间切换项目不问。
 
-export const EMPTY_WORK_CONTEXT = { focusFeedback: null, resumePrompt: null, endDay: false };
+export const EMPTY_WORK_CONTEXT = { focusFeedback: null, resumePrompt: null, endDay: false, lastRelease: null };
 
 /** 今天最近的一轮：正在计时的、刚结束的，或今天最后一条计时记录（补记不算）。 */
 export function lastRound(s: SandglassStore): ResumeFocus | null {

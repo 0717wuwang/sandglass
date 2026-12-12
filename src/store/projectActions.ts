@@ -55,14 +55,16 @@ export function createProjectActions(set: SetStore, get: GetStore): ProjectActio
       const previous = p.deliverables.find(d => d.id === id);
       const released = previous && previous.status !== 'delivered' && result.deliverable.status === 'delivered'
         ? releaseWaiters('deliverable', id, get().tasks, projectId) : [];
+      const ready = released.filter(t => !t.done);
       set(s => ({
         projects: moveSharedMaterials(s.projects, confirmed).map(item => item.id === projectId ? result.project : item),
         notes: result.notes,
+        lastRelease: ready.length ? { projectId, ids: ready.map(t => t.id) } : s.lastRelease,
         tasks: patchWaiters(!previous || previous.title === result.deliverable.title ? s.tasks : s.tasks.map(t =>
           t.waitingOn?.kind === 'deliverable' && t.waitingOn.id === id && t.waitingOn.projectId === projectId ? { ...t, waitingFor: result.deliverable.title } : t), released),
       }));
       await get().persist();
-      const message = releasedMessage(result.deliverable.title, '已交付', released.filter(t => !t.done));
+      const message = releasedMessage(result.deliverable.title, '已交付', ready);
       if (message) get().showToast(message);
       return result.deliverable;
     };
