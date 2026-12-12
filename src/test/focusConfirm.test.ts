@@ -190,3 +190,16 @@ it('未确认记录恢复区分开始时的项目、明确无项目和旧记录�
   expect(stored.focusSessions.find(r => r.id === 'removed')?.taskTitle).toBe('移除前的任务');
   expect(store().tasks[0].actualMinutes).toBe(3);
 });
+
+it('提示消失后仍保留未保存状态，重试写入最新内容后清除', async () => {
+  vi.mocked(sandglassRepository.save).mockRejectedValueOnce(new Error('database is locked'));
+  const task = store().tasks[0];
+  await store().updateTask(task.id, { title: '尚未落盘的修改' });
+  await store().flushPersist();
+  await vi.advanceTimersByTimeAsync(6000);
+  expect(store().saveError).toContain('database is locked');
+  await store().updateTask(task.id, { title: '重试前的修改' });
+  await store().flushPersist(true);
+  expect(store().saveError).toBeNull();
+  expect(stored.tasks[0].title).toBe('重试前的修改');
+});

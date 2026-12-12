@@ -7,11 +7,13 @@ export interface ResolvedNoteRef {
 }
 
 /** 把关联解析成可展示的文字；目标已被删除或不属于该项目时返回 null（展示时直接忽略） */
-export function resolveNoteRef(ref: NoteRef, project: Project | undefined, tasks: Task[]): ResolvedNoteRef | null {
-  if (!project) {
-    const todo = ref.kind === 'task' && tasks.find((t) => t.id === ref.id && !t.projectId && t.personalTodoLane);
-    return todo ? { ref, label: todo.title } : null;
+export function resolveNoteRef(ref: NoteRef, project: Project | undefined, tasks: Task[], syncTodo = false): ResolvedNoteRef | null {
+  if (ref.kind === 'task') {
+    // 未归属项目的笔记可以生成临时待办。归入项目后仍用原 ID 找到它。
+    const task = tasks.find(t => t.id === ref.id && (syncTodo || !project || t.projectId === project.id));
+    return task ? { ref, label: task.title } : null;
   }
+  if (!project) return null;
   if (ref.kind === 'milestone') {
     const idx = project.milestones.findIndex((m) => m.id === ref.id);
     return idx < 0 ? null : { ref, label: `${phaseCode(idx)} · ${phaseName(project.milestones[idx].title)}` };
@@ -20,8 +22,7 @@ export function resolveNoteRef(ref: NoteRef, project: Project | undefined, tasks
     const d = project.deliverables.find((x) => x.id === ref.id);
     return d ? { ref, label: d.title } : null;
   }
-  const t = tasks.find((x) => x.id === ref.id && x.projectId === project.id);
-  return t ? { ref, label: t.title } : null;
+  return null;
 }
 
 export const sameRef = (a: NoteRef, b: NoteRef) => a.kind === b.kind && a.id === b.id;

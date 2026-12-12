@@ -296,13 +296,14 @@ export function createPersistence(set: SetStore, get: GetStore) {
         const focusIds = [...pendingFocusConfirms].filter((id) => snapshot.focusSessions.some((s) => s.id === id));
         try {
           await sandglassRepository.save(snapshot, acks);
+          if (get().saveError && !saveDirty) set({ saveError: null });
           acks.forEach((id) => pendingAcks.delete(id));
           void desktopBridge.emitStateSync(currentWindowLabel());
           await confirmFocus(focusIds);
         } catch (err) {
           saveDirty = true;
           const failure = new Error(`保存失败：${err instanceof Error ? err.message : String(err)}`);
-          get().showToast(failure.message);
+          set({ saveError: failure.message });
           throw failure;
         } finally {
           savesInFlight -= 1;

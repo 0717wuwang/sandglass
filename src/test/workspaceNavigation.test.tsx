@@ -52,6 +52,48 @@ afterEach(() => {
 });
 
 describe('首页与项目工作台导航', () => {
+  it('新任务写入失败时保留编辑窗口，重试只写一条且保留最新输入', async () => {
+    const store = useSandglassStore.getState;
+    const flush = vi.fn().mockRejectedValueOnce(new Error('磁盘写入失败')).mockResolvedValue(undefined);
+    useSandglassStore.setState({ view: 'tasks', flushPersist: flush });
+    store().openTaskDialog();
+    render(<App/>);
+    const dialog = within(await screen.findByRole('dialog'));
+    const field = dialog.getByPlaceholderText(/具体执行任务名称/);
+    fireEvent.change(field, { target: { value: '新的核对项' } });
+    await act(async () => { fireEvent.click(dialog.getByRole('button', { name: '创建任务' })); });
+    expect(store().taskDialog.open).toBe(true);
+    expect(store().toast).toContain('磁盘写入失败');
+    fireEvent.change(field, { target: { value: '修改后的核对项' } });
+    await act(async () => { fireEvent.click(dialog.getByRole('button', { name: '创建任务' })); });
+    expect(store().taskDialog.open).toBe(false);
+    expect(store().tasks.map(t => t.title)).toEqual(['修改后的核对项']);
+  });
+
+  it('从甲任务查看依赖的乙，再进乙的笔记时不遮挡正文，逐层回到乙、甲和列表', async () => {
+    const st = useSandglassStore.getState;
+    const a = { ...snapshot.tasks[0], id: 'a', title: '联调甲', projectId: first.id };
+    const b = { ...a, id: 'b', title: '核对乙', projectId: second.id };
+    const note = { ...otherNote, refs: [{ kind: 'task' as const, id: b.id }] };
+    useSandglassStore.setState({ view: 'tasks', tasks: [a, b], notes: [note] });
+    st().openTaskDialog({ taskId: a.id });
+    st().openTaskDialog({ taskId: b.id, origin: { label: a.title, taskId: a.id } });
+    render(<App/>);
+    const dialog = within(await screen.findByRole('dialog'));
+    fireEvent.click(dialog.getByText(note.title));
+    await waitFor(() => expect(st().view).toBe('notes'));
+    expect(st().taskDialog.open).toBe(false);
+    expect(await screen.findByDisplayValue(note.title)).toBeInTheDocument();
+    act(() => st().goBack());
+    expect(st().taskDialog.taskId).toBe(b.id);
+    act(() => st().closeTaskDialog());
+    expect(st().taskDialog.taskId).toBe(a.id);
+    act(() => st().closeTaskDialog());
+    expect(st().view).toBe('tasks');
+    expect(st().backStack).toHaveLength(0);
+  });
+
+
   it('任务表的临时待办计入页头，并随状态筛选', async () => {
     const task = { ...snapshot.tasks[0], title: '临时事项', projectId: null, personalTodoLane: 'today' as const, done: false, boardStatus: 'todo' as const };
     useSandglassStore.setState({ view: 'tasks', tasks: [task] });

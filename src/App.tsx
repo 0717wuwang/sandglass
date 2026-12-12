@@ -141,6 +141,7 @@ export default function App() {
     hydrate,
     initTimer,
     flushPersist,
+    saveError,
     setView,
     setHyperfocusOpen,
     setCmdkOpen,
@@ -415,7 +416,7 @@ export default function App() {
     <>
       {/* Toast Feedback */}
         <AnimatePresence>
-          {toast && (
+          {(saveError || toast) && (
             <motion.div
               initial={{ opacity: 0, y: 16, scale: 0.96 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -423,7 +424,10 @@ export default function App() {
               className="fixed bottom-6 left-1/2 z-[70] -translate-x-1/2 rounded-[var(--radius-md)] px-4 py-2 text-xs font-semibold"
               style={{ background: 'var(--bg-chamber)', color: 'var(--ink-on-dark)', boxShadow: 'var(--shadow-float)' }}
             >
-              {toast}
+              {saveError ? <div role="alert" className="flex items-center gap-3">
+                <span title={saveError}>修改尚未保存到本机，请暂时不要退出</span>
+                <button type="button" className="shrink-0 underline" onClick={() => void flushPersist()}>重试保存</button>
+              </div> : toast}
             </motion.div>
           )}
         </AnimatePresence>

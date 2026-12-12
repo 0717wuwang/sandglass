@@ -26,7 +26,7 @@ const components: Components = {
     const { project, tasks, open } = useContext(Preview);
     const ref = parseNoteLink(href);
     if (!ref) return <a {...props} href={href}>{children}</a>;
-    const target = resolveNoteRef(ref, project, tasks);
+    const target = resolveNoteRef(ref, project, tasks, props.title === 'sg:todo');
     if (!target) return <>{children}</>;
     const Icon = ref.kind === 'task' ? SquareCheck : ref.kind === 'deliverable' ? Package : Flag;
     const id = 'note-link-' + node?.position?.start.offset;
@@ -44,8 +44,8 @@ const components: Components = {
     }
     const row = todoLine(note.content, offset);
     const multiline = node?.position?.start.line !== node?.position?.end.line;
-    if (!row || (multiline && !row.taskId)) return <li {...props}>{children}</li>;
-    const task = row.taskId && tasks.find((t) => t.id === row.taskId && t.projectId === note.projectId);
+    if (!row || (multiline && !row.syncTodo)) return <li {...props}>{children}</li>;
+    const task = row.syncTodo && tasks.find((t) => t.id === row.taskId);
     const checked = task ? task.done : row.checked;
     const Icon = checked ? SquareCheck : Square;
     const id = 'note-link-' + offset;

@@ -81,7 +81,8 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
     addNote,
     openNote,
   } = useSandglassStore();
-  const cancelTask = useDialogCancel(taskDialog.open, closeTaskDialog);
+  const [saving, setSaving] = useState(false);
+  const cancelTask = useDialogCancel(taskDialog.open, () => { if (!saving) closeTaskDialog(); });
   const linkedNotes = useMemo(
     () => (taskDialog.taskId ? notesLinkedTo(allNotes, { kind: 'task', id: taskDialog.taskId }) : []),
     [allNotes, taskDialog.taskId],
@@ -93,7 +94,7 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
     try {
       const savedId = await handleSave(true);
       if (!savedId) return;
-      closeTaskDialog();
+      closeTaskDialog(go ? 'forward' : undefined);
       await go?.(savedId);
     } finally { navigating.current = false; }
   };
@@ -110,6 +111,7 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
   const pendingSaveId = useRef<string | null>(null);
 
   const [title, setTitle] = useState('');
+  const taskOrigin = (taskId: string) => ({ label: title, taskId, projectTarget: taskDialog.projectTarget, taskHasOrigin: taskDialog.fromCard });
   const [notes, setNotes] = useState('');
   const [projectId, setProjectId] = useState<string | null>(null);
   const [milestoneId, setMilestoneId] = useState<string | null>(null);
@@ -230,6 +232,7 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
   }
 
   const handleSave = async (beforeSwitch = false) => {
+    if (saving) return false;
     // 日期打错时停在那一格，不拿旧日期保存
     const badDate = bodyRef.current?.querySelector<HTMLInputElement>('[data-date-field]:invalid');
     if (badDate) {
@@ -255,6 +258,7 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
     if (newSubText.trim()) {
       fields.subtasks = [...subtasks, { id: uid('sub'), title: newSubText.trim(), done: false }];
     }
+    setSaving(true);
     try {
       if (latest) {
         const patch = changedFields(fields);
@@ -262,25 +266,24 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
           patch.subtasks = mergeSubtasks(initialTaskRef.current.subtasks, patch.subtasks, latest.subtasks);
         }
         if (Object.keys(patch).length) await updateTask(latest.id, patch);
-        if (beforeSwitch) pendingSaveId.current = latest.id;
       } else {
         const created = await addTask(fields);
         taskId = created.id;
-        if (beforeSwitch) pendingSaveId.current = created.id;
       }
-      if (pendingSaveId.current) {
-        // 已写入内存。落盘失败后，继续编辑要相对于这次提交计算差异。
-        if (initialTaskRef.current) initialTaskRef.current = { ...initialTaskRef.current, ...fields };
-        if (newSubText.trim()) {
-          setSubtasks(fields.subtasks);
-          setNewSubText('');
-        }
-        await useSandglassStore.getState().flushPersist(true);
-        pendingSaveId.current = null;
+      // 重试时只更新刚写入内存的任务，不能重复创建。
+      pendingSaveId.current = taskId;
+      if (initialTaskRef.current) initialTaskRef.current = { ...initialTaskRef.current, ...fields };
+      if (newSubText.trim()) {
+        setSubtasks(fields.subtasks);
+        setNewSubText('');
       }
+      await useSandglassStore.getState().flushPersist(true);
+      pendingSaveId.current = null;
     } catch (err) {
       showToast(`保存任务失败：${err instanceof Error ? err.message : String(err)}`);
       return false;
+    } finally {
+      setSaving(false);
     }
     if (!(latest && !latest.done && fields.boardStatus === 'done' && waiters.length)) showToast(latest ? '已更新任务' : '已创建任务');
     if (!beforeSwitch) closeTaskDialog();
@@ -341,6 +344,7 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
     >
       <div
         ref={bodyRef}
+        inert={saving}
         onKeyDownCapture={(e) => {
           if (isImeKey(e.nativeEvent) || e.key !== 'Enter' || !(e.metaKey || e.ctrlKey)) return;
           const field = e.target;
@@ -385,7 +389,7 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
           有 {waiters.length} 项在等它
           {waiters.map(t => <button type="button" key={t.id} className="sg-link"
             onClick={() => void saveThen(() => useSandglassStore.getState().openTaskDialog({
-              taskId: t.id, origin: { label: title, taskId: editingTask.id, projectTarget: taskDialog.projectTarget },
+              taskId: t.id, origin: taskOrigin(editingTask.id),
             }))}>{t.title}</button>)}
         </div>}
         {/* Scrollable Content */}
@@ -402,10 +406,8 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
           {editingTask && selectedProject && selectedDeliverable && <button type="button" tabIndex={0} className="sg-link my-1 flex items-center gap-1 text-xs"
             onClick={() => void saveThen(() => {
               const store = useSandglassStore.getState();
-              if (taskDialog.fromCard && taskDialog.projectTarget?.kind === 'deliverable' && taskDialog.projectTarget.id === selectedDeliverable.id) return;
-              store.openDeliverable(selectedProject.id, selectedDeliverable.id, {
-                label: title, taskId: editingTask.id, projectTarget: taskDialog.projectTarget,
-              });
+              if (taskDialog.fromCard && !store.backStack.at(-1)?.taskId && taskDialog.projectTarget?.kind === 'deliverable' && taskDialog.projectTarget.id === selectedDeliverable.id) return store.goBack();
+              store.openDeliverable(selectedProject.id, selectedDeliverable.id, taskOrigin(editingTask.id));
             })}>
             <PackageCheck size={13}/> 服务于 {selectedDeliverable.title}
           </button>}
@@ -769,7 +771,7 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
                       const store = useSandglassStore.getState();
                       const link = store.tasks.find(t => t.id === savedId)?.waitingOn;
                       if (!link || link.kind !== on.kind || link.id !== on.id) return;
-                      const origin = { label: title, taskId: savedId, projectTarget: taskDialog.projectTarget };
+                      const origin = taskOrigin(savedId);
                       if (link.kind === 'task') store.openTaskDialog({ taskId: link.id, origin });
                       else store.openDeliverable(link.projectId, link.id, origin);
                     })}
@@ -959,7 +961,7 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
               <RelatedNotes
                 notes={linkedNotes}
                 emptyText="写实验记录或会议纪要时关联到这个任务，就会出现在这里"
-                onOpen={(id) => void saveThen(() => openNote(id))}
+                onOpen={(id) => void saveThen(savedId => openNote(id, taskOrigin(savedId)))}
                 onCreate={() =>
                   void saveThen(async () => {
                     const created = await addNote('quick', {
@@ -967,7 +969,7 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
                       refs: [{ kind: 'task', id: editingTask.id }],
                       title: `笔记 · ${editingTask.title}`,
                     });
-                    openNote(created.id);
+                    openNote(created.id, taskOrigin(editingTask.id));
                   })
                 }
               />

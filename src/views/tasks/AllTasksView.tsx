@@ -29,7 +29,7 @@ const risks = { high: '高优先', overdue: '已逾期', deferred: '顺延 3+' }
 type Layout = ReturnType<typeof useTaskColumns>;
 
 function TaskRow({ task, project, today, layout }: { task: Task; project?: Project; today: string; layout: Layout }) {
-  const overdue = !task.waitingFor && isOverdue(task, today);
+  const overdue = isOverdue(task, today);
   const phase = project?.milestones.find((m) => m.id === task.milestoneId);
   const projectLabel = project?.title ?? (task.personalTodoLane ? '临时待办' : '未关联项目');
   const path = [projectLabel, phase && phaseName(phase.title)].filter(Boolean).join(' › ');
@@ -91,7 +91,7 @@ export function AllTasksView() {
     if (status !== 'active' && t.boardStatus !== status) return false;
     if (projectId !== 'all' && projectId !== t.projectId) return false;
     if (risk.high && t.priority !== 'high') return false;
-    if (risk.overdue && (t.waitingFor || !isOverdue(t, today))) return false;
+    if (risk.overdue && !isOverdue(t, today)) return false;
     if (risk.deferred && t.deferCount < 3) return false;
     return true;
   };

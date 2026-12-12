@@ -1,5 +1,5 @@
 import type { Project, ProjectStatus, Task } from './types';
-import { isoDateOfTs } from '../utils/date';
+import { isoDateOfTs, todayIso } from '../utils/date';
 
 /**
  * 项目状态的行为规则集中在这里：
@@ -64,8 +64,17 @@ export function todayTodoCount(tasks: Task[], projects: Project[], today: string
   return tasks.filter((t) => (isTodayTodo(t, today) && !inArchivedProject(t, archived)) || (t.personalTodoLane && !t.projectId && !t.done)).length;
 }
 
-/** 逾期：没完成、截止日已过（不含已归档项目里的任务，由调用方先用 liveTasks 过滤） */
-export const isOverdue = (t: Pick<Task, 'done' | 'dueDate'>, today: string) => !t.done && !!t.dueDate && t.dueDate < today;
+/** 可处理的逾期。等待中保留截止日，提醒走跟进日。 */
+export const isOverdue = (t: Pick<Task, 'done' | 'dueDate' | 'waitingFor'>, today: string) =>
+  !t.waitingFor && !t.done && !!t.dueDate && t.dueDate < today;
+
+/** 首页的清单和空闲时的推荐使用同一顺序。 */
+export function compareTodayTasks(a: Task, b: Task, today: string) {
+  const rank = (t: Task) => t.isFocus ? 0 : isOverdue(t, today) ? 1 : t.scheduledDate === today ? 2 : 3;
+  return rank(a) - rank(b) ||
+    (a.scheduledStart ?? '99:99').localeCompare(b.scheduledStart ?? '99:99') ||
+    (a.dueDate ?? '').localeCompare(b.dueDate ?? '');
+}
 
 /** 重点项目数量上限 */
 export const MAX_PINNED = 3;
@@ -81,8 +90,13 @@ export function pickFocusTask(tasks: Task[], projects: Project[], timerTaskId: s
   }
   const status = new Map(projects.map((p) => [p.id, p.status]));
   const live = tasks.filter((t) => !t.personalTodoLane && !t.done && !t.waitingFor && status.get(t.projectId ?? '') !== 'done');
+  const today = todayIso();
+  let next: Task | undefined;
+  for (const task of live) {
+    if (isTodayTodo(task, today) && (!next || compareTodayTasks(task, next, today) < 0)) next = task;
+  }
   return (
-    live.find((t) => t.isFocus) ??
+    next ??
     live.find((t) => !t.projectId || status.get(t.projectId) === 'active') ??
     live[0] ??
     null

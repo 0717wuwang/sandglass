@@ -5,7 +5,7 @@ import { useSandglassStore } from '../../store/useSandglassStore';
 import { WaitingChip } from '../../components/WaitingChip';
 import { useToday } from '../../hooks/useToday';
 import { daysFromToday } from '../../utils/date';
-import { archivedProjectIds, inArchivedProject, needsFollowUp, isTodayTodo, personalTodos } from '../../domain/projectStatus';
+import { archivedProjectIds, compareTodayTasks, inArchivedProject, needsFollowUp, isOverdue, isTodayTodo, personalTodos } from '../../domain/projectStatus';
 import { AssignToProject } from '../../components/AssignToProject';
 import { EmptyState } from '../../components/EmptyState';
 import type { HomeModel } from './useHomeModel';
@@ -23,20 +23,10 @@ export function TodayTodo({ m }: { m: HomeModel }) {
     const archived = archivedProjectIds(projects);
     const rows = tasks
       .filter((t) => isTodayTodo(t, today) && !inArchivedProject(t, archived))
-      .map((t) => {
-        const overdue = !!t.dueDate && t.dueDate < today;
-        // 主推成组排在最上面，其次逾期、排在今天、今天截止
-        const rank = t.isFocus ? 0 : overdue ? 1 : t.scheduledDate === today ? 2 : 3;
-        return { t, overdue, rank, personal: false };
-      });
+      .sort((a, b) => compareTodayTasks(a, b, today))
+      .map(t => ({ t, overdue: isOverdue(t, today), personal: false }));
     // 临时待办排在项目任务之后：先推进项目，再顺手清掉零碎
-    const personal = personalTodos(tasks, today).pending.map((t) => ({ t, overdue: false, rank: 4, personal: true }));
-    rows.sort(
-      (a, b) =>
-        a.rank - b.rank ||
-        (a.t.scheduledStart ?? '99:99').localeCompare(b.t.scheduledStart ?? '99:99') ||
-        (a.t.dueDate ?? '').localeCompare(b.t.dueDate ?? ''),
-    );
+    const personal = personalTodos(tasks, today).pending.map((t) => ({ t, overdue: false, personal: true }));
     return [...rows, ...personal];
   }, [projects, tasks, today]);
   const [expanded, setExpanded] = useState(false);

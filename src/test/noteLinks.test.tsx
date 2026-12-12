@@ -1,3 +1,4 @@
+import { normalizeSnapshot } from '../data/normalize';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { createSeedSnapshot } from '../data/seed';
@@ -35,6 +36,52 @@ afterEach(() => {
 });
 
 describe('从笔记生成任务', () => {
+  it('普通提及放在待办行首也只勾笔记，不完成任务或解除等待', () => {
+    const ref = { ...task, id: 'reference' };
+    const source = { ...seed.tasks[0], id: ref.id, projectId: project.id, done: false, boardStatus: 'todo' as const };
+    const waiting = { ...source, id: 'waiting', waitingOn: { ...ref, kind: 'task' as const, projectId: project.id }, waitingFor: source.title };
+    const content = '- [ ] ' + noteLink(ref, source.title) + ' 之后通知合作者';
+    setNote(content, { refs: [ref] });
+    store.setState({ tasks: [source, waiting] });
+    render(<NotesView />);
+    fireEvent.click(preview().getByRole('checkbox', { name: /.+/ }));
+    expect(current().content).toBe(content.replace('[ ]', '[x]'));
+    expect(store.getState().tasks).toEqual([source, waiting]);
+  });
+
+  it('把含网址、提及和行内代码的清单转成任务，重读后仍保留 Markdown 原文', () => {
+    const text = '对照 [报告](https://example.org/v4) 和 ' + noteLink(phase, '阶段') + ' 用 `--full`';
+    setNote('- [ ] ' + text);
+    const { task } = store.getState().convertNoteTodo(current(), 0)!;
+    const restored = normalizeSnapshot({ ...seed, tasks: [task], notes: [current()] });
+    expect(restored.tasks[0].notes).toBe(text);
+  });
+
+  it('临时待办归入项目后，来源笔记仍能打开和勾选，笔记本身不迁移', async () => {
+    setNote('- [ ] 核对图表', { projectId: null, refs: [] });
+    const { task } = store.getState().convertNoteTodo(current(), 0)!;
+    await store.getState().applyPersonalTodoAction({ kind: 'assign', taskId: task.id, projectId: project.id, milestoneId: null });
+    expect(current().projectId).toBeNull();
+    render(<NotesView />);
+    fireEvent.click(preview().getByRole('checkbox', { name: /.+/ }));
+    expect(store.getState().tasks.find(t => t.id === task.id)?.done).toBe(true);
+    fireEvent.click(preview().getByRole('button', { name: /核对图表/ }));
+    expect(store.getState().taskDialog.taskId).toBe(task.id);
+  });
+
+  it('清理已完成的过期临时待办时保留勾选，清除失效引用并跳过代码示例', () => {
+    setNote('- [ ] 归档图表', { projectId: null, refs: [] });
+    const receipt = store.getState().convertNoteTodo(current(), 0)!;
+    const archived = { ...receipt.task, done: true, boardStatus: 'done' as const, completedAt: Date.now() - 15 * 86400000 };
+    const code = '\n\n~~~\n' + receipt.converted + '\n~~~';
+    const note = { ...current(), content: receipt.converted + '，已核对' + code };
+    const restored = normalizeSnapshot({ ...seed, tasks: [archived], notes: [note] });
+    expect(restored.tasks).toHaveLength(0);
+    expect(restored.notes[0].content).toBe('- [x] 归档图表，已核对' + code);
+    expect(restored.notes[0].refs).toEqual([]);
+  });
+
+
   it('转成任务后补充说明和子项，仍同步勾选，保留说明且不能重复转换', async () => {
     setNote('- [ ] 写结论');
     const receipt = store.getState().convertNoteTodo(current(), 0)!;

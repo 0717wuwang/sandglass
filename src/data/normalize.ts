@@ -8,6 +8,7 @@ import { DEFAULT_PROJECT_TAGS, PROJECT_CATALOG_VERSION, normalizeTags, normalize
 import { sortPhases } from '../domain/phase';
 import { normalizeNav } from '../domain/nav';
 import { currentWaitFields } from '../domain/waiting';
+import { archiveNoteTodos } from '../domain/noteLinks';
 import { migrateDeliverables, type StoredDeliverable } from '../domain/deliverables';
 
 function followUpDate(value: unknown): string | null {
@@ -130,9 +131,9 @@ function normalizeNote(n: Partial<NoteItem>): NoteItem {
 
 /** 完成的临时待办（没归入项目）保留 14 天，之后读取时清掉，不再无限累积 */
 export const PERSONAL_TODO_KEEP_DAYS = 14;
-function dropStaleTodos(tasks: Task[], now = Date.now()): Task[] {
+function staleTodoIds(tasks: Task[], now = Date.now()) {
   const cutoff = now - PERSONAL_TODO_KEEP_DAYS * 86_400_000;
-  return tasks.filter((t) => !(t.personalTodoLane && !t.projectId && t.done && (t.completedAt ?? 0) < cutoff));
+  return new Set(tasks.filter(t => t.personalTodoLane && !t.projectId && t.done && (t.completedAt ?? 0) < cutoff).map(t => t.id));
 }
 
 export function normalizeSnapshot(snapshot: RawSnapshot): SandglassSnapshot {
@@ -144,11 +145,13 @@ export function normalizeSnapshot(snapshot: RawSnapshot): SandglassSnapshot {
   // 显式列出字段：旧版本遗留的 habits 等字段不会被继续带进快照
   const projects = Array.isArray(snapshot.projects) ? snapshot.projects.map(normalizeProject) : [];
   const tasks = Array.isArray(snapshot.tasks) ? snapshot.tasks.map(normalizeTask) : [];
+  const expired = staleTodoIds(tasks);
+  const notes = Array.isArray(snapshot.notes) ? snapshot.notes.map(normalizeNote) : [];
   // 以前补记计划外产出时按默认 20 / 15 分钟记的专注不是实测，标成补记（R4）
   const quickWinCreatedAt = new Map(tasks.filter((t) => t.isQuickWin).map((t) => [t.id, t.createdAt]));
   return {
     projects,
-    tasks: dropStaleTodos(tasks).map(t => t.waitingOn ? { ...t, ...currentWaitFields(t.waitingOn, tasks, projects) } : t),
+    tasks: tasks.filter(t => !expired.has(t.id)).map(t => t.waitingOn ? { ...t, ...currentWaitFields(t.waitingOn, tasks, projects) } : t),
     focusSessions: Array.isArray(snapshot.focusSessions)
       ? snapshot.focusSessions.map((raw) => {
           const s = normalizeSession(raw);
@@ -163,7 +166,7 @@ export function normalizeSnapshot(snapshot: RawSnapshot): SandglassSnapshot {
       ? snapshot.dailyReviews.map((r) => (Array.isArray(r.emotions) ? r : { ...r, mood: r.mood === 4 ? null : r.mood ?? null, emotions: [] }))
       : [],
     dayGrades: Array.isArray(snapshot.dayGrades) ? snapshot.dayGrades : [],
-    notes: Array.isArray(snapshot.notes) ? snapshot.notes.map(normalizeNote) : [],
+    notes: expired.size ? notes.map(n => archiveNoteTodos(n, expired)) : notes,
     dueItems: Array.isArray(snapshot.dueItems)
       ? snapshot.dueItems.map((item) => ({
           ...(item.amount === 0 ? { ...item, amount: null } : item),

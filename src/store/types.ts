@@ -46,6 +46,7 @@ export interface NavigationOrigin {
   projectTarget?: ProjectTarget;
   noteReturn?: NoteReturn;
   taskId?: string;
+  taskHasOrigin?: boolean;
 }
 
 export interface ResumePrompt extends ResumeLinks {
@@ -58,6 +59,7 @@ export interface ResumePrompt extends ResumeLinks {
 export interface SandglassStore extends TaskActions, ProjectActions, FocusActions, PersistenceActions, DueActions {
   phase: 'loading' | 'ready' | 'error';
   error: string | null;
+  saveError: string | null;
 
   projects: Project[];
   tasks: Task[];
@@ -150,6 +152,7 @@ export interface SandglassStore extends TaskActions, ProjectActions, FocusAction
   homeModeSwitchedAt: number;
   openTaskDialog: (opts?: {
     origin?: NavigationOrigin;
+    restoreOrigin?: boolean;
     projectTarget?: ProjectTarget;
     taskId?: string | null;
     defaultProjectId?: string | null;
@@ -157,7 +160,7 @@ export interface SandglassStore extends TaskActions, ProjectActions, FocusAction
     defaultDeliverableId?: string | null;
     defaultScheduledDate?: string | null;
   }) => void;
-  closeTaskDialog: () => void;
+  closeTaskDialog: (mode?: 'forward') => void;
   showToast: (msg: string) => void;
 
   // Daily Review

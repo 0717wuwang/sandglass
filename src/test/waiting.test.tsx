@@ -1,3 +1,5 @@
+import { computeWeeklyTelemetry } from '../domain/telemetry';
+import { computeWeeklyReport } from '../utils/weeklyReport';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { TaskDialog } from '../components/TaskDialog';
@@ -160,4 +162,20 @@ it('等待候选、Agent 和保存时都拒绝间接循环', async () => {
   expect(screen.queryByRole('option', { name: '第三项' })).toBeNull();
   expect(() => parseUpdateTask(store(), { task_id: ready.id, waiting_on: link(c.id) })).toThrow();
   await expect(store().updateTask(ready.id, { waitingOn: link(c.id) })).rejects.toThrow(/循环/);
+});
+
+it('没有手选或主推时从今天可执行的任务开始，保留用户的明确选择', () => {
+  vi.setSystemTime(now);
+  const later = { ...ready, id: 'later', scheduledDate: '2026-12-15', dueDate: null };
+  expect(pickFocusTask([later, ready], [project])).toBe(ready);
+  expect(pickFocusTask([later, ready], [project], later.id)).toBe(later);
+  expect(pickFocusTask([{ ...later, isFocus: true }, ready], [project])?.id).toBe(later.id);
+});
+
+it('等待中的任务保留截止日，复盘、周报和助手均不计作可处理的逾期', () => {
+  const snap = { ...seed, projects: [project], tasks: [waiting] };
+  expect(computeWeeklyTelemetry(snap.tasks, [], snap.projects, now).currentOverdueCount).toBe(0);
+  expect(computeWeeklyReport(snap, '2026-12-07', today).overdueTasks).toEqual([]);
+  expect(getTask(snap, waiting.id, now)).toMatchObject({ dueDate: waiting.dueDate });
+  expect(getTask(snap, waiting.id, now).overdueDays).toBeUndefined();
 });

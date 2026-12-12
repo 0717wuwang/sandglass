@@ -26,7 +26,7 @@ export function OverdueTriageDialog() {
     if (!open || taskDialogOpen) return null;
     const byProject = new Map<string | null, Task[]>();
     for (const task of liveTasks(tasks, projects)) {
-      if (task.waitingFor || !isOverdue(task, today)) continue;
+      if (!isOverdue(task, today)) continue;
       const group = byProject.get(task.projectId);
       if (group) group.push(task);
       else byProject.set(task.projectId, [task]);

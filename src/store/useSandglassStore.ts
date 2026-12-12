@@ -45,6 +45,7 @@ export const useSandglassStore = create<SandglassStore>((set, get) => {
   return {
     phase: 'loading',
     error: null,
+    saveError: null,
 
     projects: [],
     tasks: [],
@@ -130,7 +131,7 @@ export const useSandglassStore = create<SandglassStore>((set, get) => {
         pendingScroll: entry.projectTarget?.kind === 'deliverable' ? null : entry.scrollTop,
       });
       if (entry.taskId && get().tasks.some(t => t.id === entry.taskId)) {
-        get().openTaskDialog({ taskId: entry.taskId, projectTarget: entry.projectTarget });
+        get().openTaskDialog({ taskId: entry.taskId, projectTarget: entry.projectTarget, restoreOrigin: entry.taskHasOrigin });
       }
     },
     consumeScroll: () => set({ pendingScroll: null }),
@@ -172,7 +173,7 @@ export const useSandglassStore = create<SandglassStore>((set, get) => {
         backStack: opts?.origin ? pushBack(s, s.view, opts.origin) : s.backStack,
         taskDialog: {
           open: true,
-          fromCard: !!opts?.origin || (s.taskDialog.open && s.taskDialog.fromCard),
+          fromCard: !!opts?.origin || !!opts?.restoreOrigin || (s.taskDialog.open && s.taskDialog.fromCard),
           projectTarget: opts?.origin?.projectTarget ?? opts?.projectTarget ?? (s.taskDialog.open ? s.taskDialog.projectTarget : undefined),
           taskId: opts?.taskId ?? null,
           defaultProjectId: opts?.defaultProjectId ?? null,
@@ -181,7 +182,7 @@ export const useSandglassStore = create<SandglassStore>((set, get) => {
           defaultScheduledDate: opts?.defaultScheduledDate ?? null,
         },
       })),
-    closeTaskDialog: () => {
+    closeTaskDialog: (mode) => {
       const fromCard = get().taskDialog.fromCard;
       set({
         taskDialog: {
@@ -193,7 +194,7 @@ export const useSandglassStore = create<SandglassStore>((set, get) => {
           defaultScheduledDate: null,
         },
       });
-      if (fromCard) get().goBack();
+      if (fromCard && mode !== 'forward') get().goBack();
     },
 
     showToast: (msg) => {

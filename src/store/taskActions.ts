@@ -22,11 +22,12 @@ export function createTaskActions(set: SetStore, get: GetStore, commitOp: Persis
       const phases = project?.milestones.filter((m) => note.refs.some((r) => r.kind === 'milestone' && r.id === m.id));
       const now = Date.now();
       const task = buildTask({
-        title, projectId: note.projectId, milestoneId: phases?.length === 1 ? phases[0].id : null,
+        title, notes: title === row.text ? '' : row.text,
+        projectId: note.projectId, milestoneId: phases?.length === 1 ? phases[0].id : null,
         personalTodoLane: project ? undefined : 'today',
       }, uid('task'), now);
       const ref = { kind: 'task' as const, id: task.id };
-      const converted = '- [ ] ' + noteLink(ref, title);
+      const converted = '- [ ] ' + noteLink(ref, title, true);
       const content = note.content.slice(0, offset) + converted + note.content.slice(offset + row.line.length);
       set({
         tasks: project ? [...tasks, task] : [task, ...tasks],
