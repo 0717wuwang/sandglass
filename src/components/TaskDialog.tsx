@@ -34,6 +34,7 @@ import { TimeField } from './TimeField';
 import { phaseCode, phaseName } from '../domain/phase';
 import { RelatedNotes } from './RelatedNotes';
 import { notesLinkedTo } from '../domain/noteRefs';
+import { taskDraftChanges } from '../domain/taskDraft';
 import { buildTask } from '../domain/taskPatch';
 import { defaultProjectForNewTask } from '../domain/projectStatus';
 import { isImeKey } from '../utils/ime';
@@ -52,20 +53,6 @@ const RECURRENCES: Array<{ key: RecurrenceRule; label: string }> = [
 ];
 const ESTIMATE_PRESETS = [15, 30, 45, 60, 90];
 const clampEstimate = (minutes: number) => Math.min(480, Math.max(5, minutes));
-
-/** 只提交弹窗内的增删和勾选，后台改过的步骤沿用最新值。 */
-function mergeSubtasks(initial: Subtask[], draft: Subtask[], latest: Subtask[]): Subtask[] {
-  const original = new Map(initial.map(step => [step.id, step]));
-  const edited = new Map(draft.map(step => [step.id, step]));
-  const merged = latest.flatMap(step => {
-    const before = original.get(step.id);
-    if (!before) return [step];
-    const after = edited.get(step.id);
-    if (!after) return [];
-    return [after.done === before.done ? step : { ...step, done: after.done }];
-  });
-  return merged.concat(draft.filter(step => !original.has(step.id) && !latest.some(saved => saved.id === step.id)));
-}
 
 export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => void> }) {
   const {
@@ -212,25 +199,6 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
     followUpDate: (waitingFor.trim() && followUpDate) || null, isFocus, subtasks,
   });
 
-  // 和保存共用同一份差异。后台刷新过的字段只有在本次编辑过时才提交。
-  function changedFields(fields: ReturnType<typeof draftFields>) {
-    const initial = initialTaskRef.current;
-    const patch: Partial<Task> = { ...fields };
-    if (!initial) return patch;
-    for (const key of Object.keys(fields) as Array<keyof typeof fields>) {
-      const unchanged = key === 'subtasks'
-        ? JSON.stringify(fields.subtasks) === JSON.stringify(initial.subtasks)
-        : fields[key] === (initial[key] ?? null);
-      if (unchanged) delete patch[key];
-    }
-    // 文本与对象是同一次选择。只写文字时也必须明确解除后台新加的关联。
-    if ('waitingFor' in patch || 'waitingOn' in patch) {
-      patch.waitingFor = fields.waitingFor;
-      patch.waitingOn = fields.waitingOn;
-    }
-    return patch;
-  }
-
   const handleSave = async (beforeSwitch = false) => {
     if (saving) return false;
     // 日期打错时停在那一格，不拿旧日期保存
@@ -261,10 +229,7 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
     setSaving(true);
     try {
       if (latest) {
-        const patch = changedFields(fields);
-        if (patch.subtasks && initialTaskRef.current) {
-          patch.subtasks = mergeSubtasks(initialTaskRef.current.subtasks, patch.subtasks, latest.subtasks);
-        }
+        const patch = taskDraftChanges(fields, initialTaskRef.current, latest);
         if (Object.keys(patch).length) await updateTask(latest.id, patch);
       } else {
         const created = await addTask(fields);
@@ -295,7 +260,7 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
     if (taskDialog.open && taskDialog.taskId === id) return;
     const target = store.tasks.find((t) => t.id === id);
     if (!target) return;
-    if (taskDialog.open && (pendingSaveId.current || newSubText.trim() || Object.keys(changedFields(draftFields())).length)) {
+    if (taskDialog.open && (pendingSaveId.current || newSubText.trim() || Object.keys(taskDraftChanges(draftFields(), initialTaskRef.current)).length)) {
       const current = editingTask ? `「${editingTask.title}」` : '新任务';
       const save = await store.requestConfirm({
         title: `${current}有未保存的修改`,
