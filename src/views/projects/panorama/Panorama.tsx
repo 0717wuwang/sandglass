@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { FolderKanban, SearchX } from 'lucide-react';
 import { EmptyState } from '../../../components/EmptyState';
 import { buildPanorama, deliveryKey, filterPanorama, initialBranches, type MapFilter, type MapLayout, type PanoramaReturn } from '../../../domain/panorama';
@@ -17,7 +17,8 @@ import './panorama.css';
 
 const isMapLayout = (v: unknown): v is MapLayout => v === 'down' || v === 'side' || v === 'outline' || v === 'across';
 
-export default function Panorama({ project, restore, milestoneFilter, pendingDelivery, clearDelivery, ...editors }: Editors & {
+export default function Panorama({ ref, project, restore, milestoneFilter, pendingDelivery, clearDelivery, ...editors }: Editors & {
+  ref: React.Ref<() => PanoramaReturn>;
   project: Project; restore?: PanoramaReturn; milestoneFilter: string; pendingDelivery?: string; clearDelivery: () => void;
 }) {
   const tasks = useSandglassStore(s => s.tasks);
@@ -57,7 +58,7 @@ export default function Panorama({ project, restore, milestoneFilter, pendingDel
   const resetTop = useRef(false);
   const firstView = useRef(!restore);
   const keep = useRef<{ key: string; x: number; y: number } | null>(null);
-  const beforeSearch = useRef<{ top: number; left: number } | null>(null);
+  const beforeSearch = useRef(restore?.beforeSearch);
   const source = useRef<HTMLElement | null>(null);
   const store = useSandglassStore.getState;
 
@@ -68,7 +69,7 @@ export default function Panorama({ project, restore, milestoneFilter, pendingDel
     if (back) {
       el.scrollLeft = back.left;
       el.scrollTop = back.top;
-      canvas.focusNode(back.source);
+      if (back.source) canvas.focusNode(back.source);
       scrollBack.current = undefined;
     } else if (keep.current) {
       const { key, x, y } = keep.current;
@@ -131,12 +132,18 @@ export default function Panorama({ project, restore, milestoneFilter, pendingDel
     if (nearest) keep.current = { ...nearest, y: Math.max(0, Math.min(nearest.y, el.clientHeight - 60)) };
   }
 
-  function origin(key: string): NavigationOrigin {
+  // 只在离开全景时读取滚动位置，切换列表和跨项目跳转共用同一份视角。
+  function snapshot(source?: string): PanoramaReturn {
     const el = canvas.viewport.current!;
-    return { label: '全景', projectTarget: { kind: 'tab', tab: 'milestones', phase: milestoneFilter, panorama: {
+    return {
       layout, expanded: [...expanded], filteredOpen: filteredOpen && [...filteredOpen], filter, query,
-      zoom: canvas.zoom, left: el.scrollLeft, top: el.scrollTop, source: key,
-    } } };
+      zoom: canvas.zoom, left: el.scrollLeft, top: el.scrollTop, source,
+      beforeSearch: filtering ? beforeSearch.current : undefined,
+    };
+  }
+  useImperativeHandle(ref, () => snapshot);
+  function origin(key: string): NavigationOrigin {
+    return { label: '全景', projectTarget: { kind: 'tab', tab: 'milestones', phase: milestoneFilter, panorama: snapshot(key) } };
   }
   function showDetails(key: string, trigger: HTMLButtonElement) {
     source.current = trigger;
@@ -183,6 +190,7 @@ export default function Panorama({ project, restore, milestoneFilter, pendingDel
       preserve();
       setLayout(next); saveLayout(next);
     }} filter={filter} setFilter={f => search(f, query)} query={query} setQuery={q => search(filter, q)} jump={jump}
+      ready={ready.length} showReady={trigger => showDetails('ready', trigger)}
       current={current && (() => {
         search('all', '');
         resetTop.current = false;
@@ -219,8 +227,7 @@ export default function Panorama({ project, restore, milestoneFilter, pendingDel
       </div>}
     </div>
     <MapFoot zoom={zoom} scale={canvas.scale} fit={() => canvas.fit(graph.width, graph.height)}
-      branches={shown.filter(p => p.children.length && open.has(p.key)).length} total={shown.length}
-      ready={ready.length} showReady={trigger => showDetails('ready', trigger)}/>
+      branches={shown.filter(p => p.children.length && open.has(p.key)).length} total={shown.length}/>
     {detail && (selected || detail === 'ready') && <MapDetails {...editors} project={project} item={selected || undefined}
       ready={detail === 'ready' ? ready : undefined} origin={origin(detail)} close={close}/>}
   </section>;

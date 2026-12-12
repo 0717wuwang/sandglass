@@ -9,13 +9,14 @@ const layouts: { key: MapLayout; label: string }[] = [
   { key: 'outline', label: '大纲' }, { key: 'across', label: '横排' },
 ];
 
-export function MapTools({ layout, setLayout, filter, setFilter, query, setQuery, jump, current, level }: {
+export function MapTools({ layout, setLayout, filter, setFilter, query, setQuery, jump, current, level, ready, showReady }: {
   layout: MapLayout; setLayout: (v: MapLayout) => void;
   filter: MapFilter; setFilter: (v: MapFilter) => void;
   query: string; setQuery: (v: string) => void; jump: () => void;
   current?: () => void; level: (n: string) => void;
+  ready: number; showReady: (trigger: HTMLButtonElement) => void;
 }) {
-  return <div className="sg-map-tools">
+  return <div className="sg-map-tools" role="group" aria-label="全景工具栏">
     <div className="sg-map-wide">
       <Segmented label="全景排布" value={layout} onChange={setLayout} options={layouts} />
     </div>
@@ -34,6 +35,8 @@ export function MapTools({ layout, setLayout, filter, setFilter, query, setQuery
       { value: 'all', label: '全部' }, { value: 'review', label: '待验收' },
       { value: 'waiting', label: '受阻任务' }, { value: 'impact', label: '有任务在等' },
     ]} />
+    {!!ready && <button type="button" className="sg-map-icon bg-[var(--accent-soft)] font-semibold text-[var(--accent-ink)]" onClick={e => showReady(e.currentTarget)}>
+      现在可继续 {ready} 项 <ChevronDown size={12}/></button>}
     <div className="ml-auto flex h-7 min-w-28 flex-1 items-center gap-1 rounded-[var(--radius-sm)] border border-[var(--field-border)] bg-[var(--bg-field)] px-2 focus-within:border-[var(--accent)]" style={{ maxWidth: 222 }}>
       <Search size={13} className="shrink-0 text-[var(--ink-muted)]"/>
       <input type="search" className="sg-bare min-w-0 flex-1 appearance-none bg-transparent text-xs outline-none [&::-webkit-search-cancel-button]:appearance-none"
@@ -48,14 +51,12 @@ export function MapTools({ layout, setLayout, filter, setFilter, query, setQuery
   </div>;
 }
 
-export function MapFoot({ zoom, scale, fit, branches, total, ready, showReady }: {
+export function MapFoot({ zoom, scale, fit, branches, total }: {
   zoom: number; scale: (level: number) => void; fit: () => void;
-  branches: number; total: number; ready: number; showReady: (trigger: HTMLButtonElement) => void;
+  branches: number; total: number;
 }) {
   return <div className="sg-map-foot">
     <span className="sg-map-count text-[11px] text-[var(--ink-muted)]">展开 {branches} / {total} 个阶段</span>
-    {!!ready && <button type="button" className="sg-map-icon font-semibold text-[var(--accent-ink)]" onClick={e => showReady(e.currentTarget)}>
-      现在可继续 {ready} 项 <ChevronDown size={12}/></button>}
     <div className="ml-auto flex items-center gap-1">
       <button type="button" className="sg-map-icon" aria-label="缩小全景" disabled={zoom <= 0.35} onClick={() => scale(zoom - 0.1)}><Minus size={14}/></button>
       <button type="button" className="sg-map-icon font-mono-num" title="恢复原始大小" onClick={() => scale(1)}>{Math.round(zoom * 100)}%</button>

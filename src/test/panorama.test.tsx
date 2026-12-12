@@ -168,6 +168,8 @@ it('全景一键打开材料，关闭回原处。交付详情复用同一组验�
 
 it('追踪跨项目等待的交付物并返回全景，保留展开、查找、缩放与滚动位置', async () => {
   const graph = await enter();
+  graph.scrollTop = 620;
+  graph.scrollLeft = 120;
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: blocked.title } });
   click('放大全景');
   graph.scrollTop = 87;
@@ -179,6 +181,30 @@ it('追踪跨项目等待的交付物并返回全景，保留展开、查找、�
   expect(screen.getByText('110%')).toBeInTheDocument();
   expect(screen.getByRole('region', { name: '全景画布' }).scrollTop).toBe(87);
   expect(screen.getByText(blocked.title)).toHaveFocus();
+  click('清除查找');
+  expect(screen.getByRole('region', { name: '全景画布' })).toMatchObject({ scrollTop: 620, scrollLeft: 120 });
+});
+
+it('跨项目返回后改动视角，再去列表核对，回到全景使用最新视角', async () => {
+  await enter();
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: blocked.title } });
+  click('查看等待项：数据集');
+  act(() => store().goBack());
+  click('清除查找');
+  click('展开：汇报');
+  click('横排');
+  click('放大全景');
+  const graph = screen.getByRole('region', { name: '全景画布' });
+  graph.scrollLeft = 160;
+  graph.scrollTop = 45;
+  click('列表');
+  expect(screen.queryByRole('region', { name: '全景画布' })).toBeNull();
+  click('全景');
+  expect(screen.getByRole('searchbox')).toHaveValue('');
+  expect(screen.getByRole('button', { name: '横排' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByText('110%')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '收起：汇报' })).toBeInTheDocument();
+  expect(screen.getByRole('region', { name: '全景画布' })).toMatchObject({ scrollTop: 45, scrollLeft: 160 });
 });
 
 it('完成前可见影响，完成后由用户主动排到今天，保持截止日期', async () => {
@@ -190,7 +216,8 @@ it('完成前可见影响，完成后由用户主动排到今天，保持截止�
   expect(screen.getByRole('button', { name: task.title + ' 的影响范围' })).toHaveFocus();
   await act(async () => { fireEvent.click(within(graph).getByRole('checkbox', { name: task.title })); });
   expect(store().tasks[2]).toMatchObject({ waitingOn: null, scheduledDate: '2030-01-01' });
-  click('现在可继续 1 项');
+  const tools = screen.getByRole('group', { name: '全景工具栏' });
+  fireEvent.click(within(tools).getByRole('button', { name: '现在可继续 1 项' }));
   click('排到今天');
   expect(store().tasks[2]).toMatchObject({ scheduledDate: todayIso(), dueDate: downstream.dueDate });
 });

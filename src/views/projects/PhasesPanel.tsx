@@ -37,6 +37,8 @@ export function PhasesPanel({ project, projectTasks, focusedTarget, restore, mil
   // 外部深链仍定位原列表的指定控件。返回全景时不改用户的视图偏好。
   const target = focusedTarget ?? restore;
   const [handled, setHandled] = useState<typeof target>();
+  const captureMap = useRef<() => PanoramaReturn>(null);
+  const [lastMap, setLastMap] = useState<PanoramaReturn>();
   const showMap = target && target !== handled ? !!restore : mode === 'map';
   const tasks = useSandglassStore(s => s.tasks);
   const allNotes = useSandglassStore(s => s.notes);
@@ -94,7 +96,11 @@ export function PhasesPanel({ project, projectTasks, focusedTarget, restore, mil
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-3">
             <Segmented<Mode> label="阶段视图" options={[...modes]} value={showMap ? 'map' : 'list'}
-              onChange={value => { setHandled(target); saveMode(value); }} />
+              onChange={value => {
+                if (showMap && value === 'list') setLastMap(captureMap.current?.());
+                setHandled(target);
+                saveMode(value);
+              }} />
             <span className="hidden text-xs text-[var(--ink-muted)] xl:inline">
               {project.milestones.length} 个阶段 · {project.deliverables.length} 个交付物
             </span>
@@ -177,7 +183,8 @@ export function PhasesPanel({ project, projectTasks, focusedTarget, restore, mil
         </div>
 
         {showMap ? <Suspense fallback={<p role="status" className="sg-label">正在载入全景…</p>}>
-          <Panorama project={project} restore={restore} editPhase={editPhase} milestoneFilter={milestoneFilter}
+          <Panorama ref={captureMap} project={project} restore={target !== handled ? restore : lastMap}
+            editPhase={editPhase} milestoneFilter={milestoneFilter}
             pendingDelivery={pendingDelivery} clearDelivery={() => setPendingDelivery(undefined)}
             editDelivery={(id, section, trigger) => setEditor({ id, section, trigger })} />
         </Suspense> : <>

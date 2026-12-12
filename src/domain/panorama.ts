@@ -7,7 +7,8 @@ export type MapLayout = 'down' | 'side' | 'outline' | 'across';
 export type MapFilter = 'all' | 'review' | 'waiting' | 'impact';
 export type PanoramaReturn = {
   layout: MapLayout; expanded: string[]; filteredOpen?: string[]; filter: MapFilter; query: string;
-  zoom: number; left: number; top: number; source: string;
+  zoom: number; left: number; top: number; source?: string;
+  beforeSearch?: { left: number; top: number };
 };
 
 type Named = { key: string; title: string };
