@@ -1,10 +1,12 @@
+import { useDialogEscape } from '../../hooks/useDialogKeyboard';
+import { LocalMaterial } from './LocalMaterial';
 import { MaterialReuse } from './MaterialReuse';
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { projectMaterialCount } from '../../domain/deliverables';
 import type { NavigationOrigin } from '../../store/types';
 import { DeliverableResources } from './DeliverableResources';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Archive, ChevronDown, CircleAlert, Copy, ExternalLink, FileCode2, Flag, FolderOpen, PanelLeft, Plus, X } from 'lucide-react';
+import { Archive, ChevronDown, CircleAlert, Copy, ExternalLink, Flag, FolderOpen, PanelLeft, Plus, X } from 'lucide-react';
 import { PhaseReportButton } from '../../components/PhaseReportButton';
 import { Dialog } from '../../components/Dialog';
 import { useToday } from '../../hooks/useToday';
@@ -20,7 +22,7 @@ import type { Project, ProjectStatus } from '../../domain/types';
 import { desktopBridge } from '../../platform/desktop';
 import { useSandglassStore } from '../../store/useSandglassStore';
 import { formatHoursShort, isoDateOfTs } from '../../utils/date';
-import { displayUrl, openLocalResource } from './shared';
+import { displayUrl } from './shared';
 import { ResumeRow } from './ResumeRow';
 
 export type StudioTab = 'board' | 'milestones' | 'notes' | 'context';
@@ -34,8 +36,7 @@ const STATUS_HINT: Record<ProjectStatus, string> = {
 
 const Sep = () => <span style={{ color: 'var(--ink-faint, var(--ink-muted))' }}>·</span>;
 
-/** 链接只显示域名，路径原样 */
-/** 「资料 N」：本地路径和外部链接收进一个下拉，点一项直接打开 */
+/** 「资料 N」：本地路径和外部链接收进一个下拉，目录原位查看，链接在外部打开 */
 export function ResourceMenu({ project, onBind, origin }: { project: Project; onBind: () => void; origin?: NavigationOrigin }) {
   const [open, setOpen] = useState(false);
   const [alignRight, setAlignRight] = useState(false);
@@ -45,17 +46,22 @@ export function ResourceMenu({ project, onBind, origin }: { project: Project; on
     setOpen(false);
     fn();
   };
+  useDialogEscape(open, () => { setOpen(false); trigger.current?.focus(); });
+  useLayoutEffect(() => {
+    if (!open) return;
+    const align = () => {
+      if (trigger.current) setAlignRight(trigger.current.getBoundingClientRect().left + 368 > window.innerWidth);
+    };
+    align();
+    window.addEventListener('resize', align);
+    return () => window.removeEventListener('resize', align);
+  }, [open]);
   return (
-    <div
-      className="relative"
-      onKeyDown={(e) => {
-        if (e.key === 'Escape' && open) { setOpen(false); trigger.current?.focus(); }
-      }}
-    >
+    <div className="relative">
       <button
         type="button"
         ref={trigger} tabIndex={0}
-        onClick={e => { setAlignRight(e.currentTarget.getBoundingClientRect().left + 320 > window.innerWidth); setOpen(v => !v); }}
+        onClick={() => setOpen(v => !v)}
         aria-expanded={open}
         title="本地路径和外部链接"
         className="flex h-7 items-center gap-1 rounded-[var(--radius-sm)] px-2 text-xs font-medium transition-colors hover:bg-[var(--bg-hover)]"
@@ -76,27 +82,13 @@ export function ResourceMenu({ project, onBind, origin }: { project: Project; on
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -3, scale: 0.98, transition: { duration: 0.1 } }}
               transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
-              className={`sg-menu absolute ${alignRight ? 'right-0' : 'left-0'} top-9 z-40 max-h-[60vh] w-[min(320px,90vw)] overflow-y-auto p-1`}
+              className={`sg-menu absolute ${alignRight ? 'right-0' : 'left-0'} top-9 z-40 max-h-[60vh] w-[min(360px,90vw)] overflow-y-auto p-1`}
             >
               {count === 0 && <p className="px-2 py-2 text-xs text-[var(--ink-muted)]">还没有绑定路径或链接</p>}
               {project.localPaths.filter(lp => !lp.deliverableOnly && !project.deliverables.some(d => d.materialRefs.some(r => r.id === lp.id))).map((lp) => (
-                <button
-                  key={lp.id}
-                  type="button"
-                  role="menuitem"
-                  onClick={() => run(() => void openLocalResource(project.id, lp))}
-                  title={`点击打开：${lp.path}`}
-                  className="sg-menu-item flex w-full items-center gap-2 text-left"
-                >
-                  {lp.kind === 'folder' ? (
-                    <FolderOpen size={13} className="shrink-0" style={{ color: 'var(--accent)' }} />
-                  ) : (
-                    <FileCode2 size={13} className="shrink-0" style={{ color: 'var(--accent)' }} />
-                  )}
-                  <span className="min-w-0 flex-1 truncate">{lp.label}</span>
+                <LocalMaterial key={lp.id} projectId={project.id} item={lp} menu>
                   <MaterialReuse projectId={project.id} kind={lp.kind} value={lp.path} />
-                  <span className="font-mono-num max-w-[45%] shrink-0 truncate text-[10.5px] text-[var(--ink-muted)]">{lp.path}</span>
-                </button>
+                </LocalMaterial>
               ))}
               {project.links.filter(l => !l.deliverableOnly && !project.deliverables.some(d => d.materialRefs.some(r => r.id === l.id))).map((lnk) => (
                 <button

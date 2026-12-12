@@ -1,0 +1,270 @@
+//! 资料只从已保存的绑定进入。外部打开、预览和下钻共用路径检查。
+mod directory;
+mod media;
+#[cfg(target_os = "macos")]
+mod pdf;
+
+pub use media::{stream, Media};
+use serde::{Deserialize, Serialize};
+use sqlx::{Connection, SqliteConnection};
+use std::{
+    fs,
+    io::{self, Read},
+    path::{Component, Path, PathBuf},
+};
+use tauri::{Manager, WebviewWindow};
+
+#[derive(Debug, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub enum Failure {
+    Missing,
+    Denied,
+    Outside,
+    Changed,
+    TooLarge,
+    Unreadable,
+    Unsupported,
+}
+impl From<io::Error> for Failure {
+    fn from(err: io::Error) -> Self {
+        match err.kind() {
+            io::ErrorKind::NotFound => Self::Missing,
+            io::ErrorKind::PermissionDenied => Self::Denied,
+            _ => Self::Unreadable,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Target {
+    project_id: String,
+    id: String,
+    root: String,
+    relative: String,
+}
+
+impl Target {
+    async fn binding(&self, db: &str) -> Result<String, Failure> {
+        let mut conn = SqliteConnection::connect(db)
+            .await
+            .map_err(|_| Failure::Unreadable)?;
+        sqlx::query_scalar(
+            "SELECT json_extract(r.value, '$.kind') FROM sandglass_kv k,
+             json_each(k.value,'$.projects') p, json_each(p.value,'$.localPaths') r
+             WHERE k.key='snapshot' AND json_extract(p.value,'$.id')=?
+             AND json_extract(r.value,'$.id')=? AND json_extract(r.value,'$.path')=? LIMIT 1",
+        )
+        .bind(&self.project_id)
+        .bind(&self.id)
+        .bind(&self.root)
+        .fetch_optional(&mut conn)
+        .await
+        .map_err(|_| Failure::Unreadable)?
+        .ok_or(Failure::Changed)
+    }
+
+    async fn resolve(&self, window: &WebviewWindow) -> Result<PathBuf, Failure> {
+        if window.label() != "main" {
+            return Err(Failure::Outside);
+        }
+        let db =
+            crate::database::database_url(window.app_handle()).map_err(|_| Failure::Unreadable)?;
+        let kind = self.binding(&db).await?;
+        let raw = self.root.trim();
+        let path = if raw == "~" || raw.starts_with("~/") {
+            let home = std::env::var_os("HOME").ok_or(Failure::Missing)?;
+            PathBuf::from(home).join(raw.strip_prefix("~/").unwrap_or(""))
+        } else {
+            PathBuf::from(raw)
+        };
+        let relative = self.relative.clone();
+        blocking(move || checked_path(&path, &relative, &kind)).await
+    }
+}
+
+fn checked_path(bound: &Path, relative: &str, kind: &str) -> Result<PathBuf, Failure> {
+    if !bound.is_absolute() {
+        return Err(Failure::Outside);
+    }
+    let root = bound.canonicalize()?;
+    let meta = fs::metadata(&root)?;
+    if (kind == "folder" && !meta.is_dir()) || (kind == "file" && !meta.is_file()) {
+        return Err(Failure::Changed);
+    }
+    let mut path = root.clone();
+    for part in Path::new(relative).components() {
+        let Component::Normal(name) = part else {
+            return Err(Failure::Outside);
+        };
+        if !meta.is_dir() || name.to_string_lossy().starts_with('.') {
+            return Err(Failure::Outside);
+        }
+        path.push(name);
+        if fs::symlink_metadata(&path)?.is_symlink() {
+            return Err(Failure::Outside);
+        }
+    }
+    let path = path.canonicalize()?;
+    if !path.starts_with(root) {
+        return Err(Failure::Outside);
+    }
+    let meta = fs::metadata(&path)?;
+    if !meta.is_dir() && !meta.is_file() {
+        return Err(Failure::Unsupported);
+    }
+    Ok(path)
+}
+
+async fn blocking<T: Send + 'static>(
+    f: impl FnOnce() -> Result<T, Failure> + Send + 'static,
+) -> Result<T, Failure> {
+    tauri::async_runtime::spawn_blocking(f)
+        .await
+        .map_err(|_| Failure::Unreadable)?
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Action {
+    Inspect,
+    Recent,
+    Open,
+    Reveal,
+}
+
+#[derive(Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum ResultView {
+    Directory(directory::Listing),
+    File { format: &'static str, size: u64 },
+    Text { text: String, truncated: bool },
+    Video { token: String },
+    Opened,
+}
+
+fn format(path: &Path) -> &'static str {
+    match path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "pdf" => "pdf",
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "webp" => "image/webp",
+        "gif" => "image/gif",
+        "mp4" | "m4v" | "mov" => "video",
+        "md" | "markdown" | "txt" | "csv" | "tsv" | "json" | "log" | "py" | "rs" | "swift"
+        | "js" | "ts" | "tsx" | "jsx" | "sh" | "html" | "css" | "toml" | "yaml" | "yml" | "tex"
+        | "sql" => "text",
+        _ => "unsupported",
+    }
+}
+
+fn text_preview(path: &Path) -> Result<ResultView, Failure> {
+    const LIMIT: usize = 128 * 1024;
+    let mut bytes = Vec::new();
+    fs::File::open(path)?
+        .take(LIMIT as u64 + 1)
+        .read_to_end(&mut bytes)?;
+    if bytes.contains(&0) {
+        return Err(Failure::Unsupported);
+    }
+    let truncated = bytes.len() > LIMIT;
+    bytes.truncate(LIMIT);
+    let text = match std::str::from_utf8(&bytes) {
+        Ok(s) => s,
+        Err(err) if truncated && err.error_len().is_none() => {
+            std::str::from_utf8(&bytes[..err.valid_up_to()]).map_err(|_| Failure::Unsupported)?
+        }
+        Err(_) => return Err(Failure::Unsupported),
+    };
+    Ok(ResultView::Text {
+        text: text.into(),
+        truncated,
+    })
+}
+
+#[tauri::command]
+pub async fn inspect_material(
+    window: WebviewWindow,
+    target: Target,
+    action: Action,
+    offset: usize,
+) -> Result<ResultView, Failure> {
+    let path = target.resolve(&window).await?;
+    blocking(move || {
+        if matches!(action, Action::Open | Action::Reveal) {
+            let mut cmd = std::process::Command::new("/usr/bin/open");
+            if matches!(action, Action::Reveal) {
+                cmd.arg("-R");
+            }
+            return if cmd.arg(path).status()?.success() {
+                Ok(ResultView::Opened)
+            } else {
+                Err(Failure::Unreadable)
+            };
+        }
+        let meta = fs::metadata(&path)?;
+        if meta.is_dir() {
+            let list = match action {
+                Action::Recent => directory::recent(&path)?,
+                _ => directory::list(&path, offset)?,
+            };
+            return Ok(ResultView::Directory(list));
+        }
+        if matches!(action, Action::Recent) {
+            return Err(Failure::Changed);
+        }
+        match format(&path) {
+            "text" => text_preview(&path),
+            "video" => Ok(ResultView::Video {
+                token: window.state::<Media>().open(&path)?,
+            }),
+            format => Ok(ResultView::File {
+                format,
+                size: meta.len(),
+            }),
+        }
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn material_content(
+    window: WebviewWindow,
+    target: Target,
+    page: usize,
+) -> Result<tauri::ipc::Response, Failure> {
+    let path = target.resolve(&window).await?;
+    blocking(move || match format(&path) {
+        #[cfg(target_os = "macos")]
+        "pdf" => pdf::render(&path, page).map(tauri::ipc::Response::new),
+        mime if mime.starts_with("image/") => {
+            const MAX: u64 = 24 * 1024 * 1024;
+            let file = fs::File::open(path)?;
+            if file.metadata()?.len() > MAX {
+                return Err(Failure::TooLarge);
+            }
+            let mut buf = Vec::new();
+            file.take(MAX + 1).read_to_end(&mut buf)?;
+            if buf.len() as u64 > MAX {
+                return Err(Failure::TooLarge);
+            }
+            Ok(tauri::ipc::Response::new(buf))
+        }
+        _ => Err(Failure::Unsupported),
+    })
+    .await
+}
+
+#[tauri::command]
+pub fn release_video(media: tauri::State<'_, Media>, token: String) {
+    media.close(&token);
+}
+
+#[cfg(test)]
+mod tests;

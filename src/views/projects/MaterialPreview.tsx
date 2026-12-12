@@ -1,0 +1,94 @@
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { ChevronLeft, ChevronRight, ExternalLink, FolderOpen, Minus, Plus, X } from 'lucide-react';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+import rehypeSanitize from 'rehype-sanitize';
+import { Dialog } from '../../components/Dialog';
+import { inspectMaterial, loadMaterialImage, materialMessage, type MaterialTarget, type Preview } from '../../platform/materials';
+import { MaterialVideo } from './MaterialVideo';
+
+function MaterialImage({ target, format, name }: { target: MaterialTarget; format: string; name: string }) {
+  const [page, setPage] = useState(1);
+  const [image, setImage] = useState<{ url: string; page: number; pages: number }>();
+  const [zoom, setZoom] = useState(1);
+  const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    let url: string | undefined;
+    loadMaterialImage(target, format, page).then(result => {
+      if (!active) return;
+      url = URL.createObjectURL(result.blob);
+      setImage({ url, page, pages: result.pages });
+    }).catch(err => { if (active) setError(materialMessage(err)); });
+    return () => { active = false; if (url) URL.revokeObjectURL(url); };
+  }, [format, page, target, attempt]);
+
+  const loading = !error && image?.page !== page;
+  const turn = (n: number) => { setError(''); setPage(n); };
+  return <>
+    <div key={page} className="flex min-h-0 flex-1 overflow-auto bg-[var(--badge-bg)]">
+      {error ? <p className="m-auto p-5" role="alert">{error}
+        <button type="button" className="sg-link ml-2" onClick={() => { setError(''); setImage(undefined); setAttempt(n => n + 1); }}>重试</button>
+      </p> : loading ? <p className="m-auto" role="status">正在读取…</p> :
+        <img src={image?.url} alt={name} className="m-auto max-w-none shrink-0 object-contain" draggable={false}
+          style={{ width: zoom * 100 + '%', height: zoom * 100 + '%' }} onError={() => setError('无法显示图片')} />}
+    </div>
+    <div className="flex items-center justify-center gap-2 border-t border-[var(--hairline)] py-1.5 text-xs">
+      {format === 'pdf' && <>
+        <button type="button" aria-label="上一页" className="sg-menu-item" disabled={loading || page <= 1} onClick={() => turn(page - 1)}><ChevronLeft size={14}/></button>
+        <span className="font-mono-num" aria-live="polite">{page} / {image?.pages ?? '…'}</span>
+        <button type="button" aria-label="下一页" className="sg-menu-item mr-4" disabled={loading || page >= (image?.pages ?? 1)} onClick={() => turn(page + 1)}><ChevronRight size={14}/></button>
+      </>}
+      <button type="button" className="sg-menu-item" aria-label="缩小" disabled={zoom <= 1} onClick={() => setZoom(zoom - 0.5)}><Minus size={14}/></button>
+      <button type="button" className="sg-link font-mono-num" title="适应窗口" onClick={() => setZoom(1)}>{zoom * 100}%</button>
+      <button type="button" className="sg-menu-item" aria-label="放大" disabled={zoom >= 4} onClick={() => setZoom(zoom + 0.5)}><Plus size={14}/></button>
+    </div>
+  </>;
+}
+
+function PreviewBody({ preview, target, name }: { preview: Preview; target: MaterialTarget; name: string }) {
+  if (preview.kind === 'video') return <MaterialVideo token={preview.token} />;
+  if (preview.kind === 'file') {
+    if (preview.format === 'unsupported') return <p className="m-auto p-5">{materialMessage('unsupported')}</p>;
+    return <MaterialImage format={preview.format} target={target} name={name} />;
+  }
+  const markdown = /\.(md|markdown)$/i.test(name) && preview.text.length <= 32768;
+  return <div className="min-h-0 flex-1 select-text overflow-auto px-6 py-5">
+    {markdown ? <div className="sg-prose">
+      <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeSanitize]} skipHtml
+        components={{ a: ({ children }) => <span>{children}</span>, img: ({ alt }) => <span>{alt}</span>,
+          input: ({ checked }) => <span>{checked ? '[x] ' : '[ ] '}</span> }}>{preview.text}</ReactMarkdown>
+    </div> : <pre className="font-mono text-[12.5px] leading-relaxed">{preview.text}</pre>}
+    {preview.truncated && <p className="mt-3 text-xs text-[var(--ink-muted)]">仅显示前 128 KB，查看全文请用默认应用打开</p>}
+  </div>;
+}
+
+export function MaterialPreview({ selection, onClose }: {
+  selection: { target: MaterialTarget; preview: Preview }; onClose: () => void;
+}) {
+  const { target, preview } = selection;
+  const name = (target.relative || target.root).split('/').pop()!;
+  const close = useRef<HTMLButtonElement>(null);
+  const [error, setError] = useState('');
+  useEffect(() => { close.current?.focus({ preventScroll: true }); }, []);
+  const external = (action: 'open' | 'reveal') => {
+    setError('');
+    void inspectMaterial(target, action).catch(err => setError(materialMessage(err)));
+  };
+  return createPortal(<Dialog open size="xl" containFocus ariaLabel={'预览 ' + name} onClose={onClose}>
+    <div className="flex items-center gap-2 border-b border-[var(--hairline)] px-4 py-2">
+      <div className="min-w-0 flex-1">
+        <h3 className="truncate text-sm font-semibold">{name}</h3>
+        <p className="truncate text-[11px] text-[var(--ink-muted)]">{[target.root, target.relative].filter(Boolean).join('/')}</p>
+      </div>
+      <button type="button" className="sg-menu-item shrink-0" title="在访达中显示" aria-label="在访达中显示" onClick={() => external('reveal')}><FolderOpen size={14}/></button>
+      <button type="button" className="sg-menu-item shrink-0" onClick={() => external('open')}><ExternalLink size={14}/>用默认应用打开</button>
+      <button type="button" ref={close} className="sg-menu-item shrink-0" aria-label="关闭预览" onClick={onClose}><X size={15}/></button>
+    </div>
+    {error && <p role="alert" className="px-4 py-2 text-xs text-[var(--danger)]">{error}</p>}
+    <PreviewBody target={target} preview={preview} name={name} />
+  </Dialog>, document.body);
+}

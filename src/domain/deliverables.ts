@@ -260,6 +260,7 @@ export interface CrossProjectMaterial {
   kind: 'project-material' | 'deliverable-material';
   deliverableId?: string;
   deliverableTitle?: string;
+  evidence?: boolean;
   materialId: string;
 }
 
@@ -274,8 +275,9 @@ export function alsoUsedIn(projects: Project[], currentProjectId: string, kind: 
       const common = { projectId: p.id, projectTitle: p.title, materialId: material.id };
       if (!material.deliverableOnly) matches.push({ ...common, kind: 'project-material' });
       for (const d of p.deliverables) {
-        if (d.materialRefs.some(r => r.id === material.id)) {
-          matches.push({ ...common, kind: 'deliverable-material', deliverableId: d.id, deliverableTitle: d.title });
+        const ref = d.materialRefs.find(r => r.id === material.id);
+        if (ref) {
+          matches.push({ ...common, kind: 'deliverable-material', deliverableId: d.id, deliverableTitle: d.title, evidence: ref.evidence });
         }
       }
     }

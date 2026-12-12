@@ -3698,7 +3698,10 @@ version = "2.15.0"
 dependencies = [
  "objc2",
  "objc2-app-kit",
+ "objc2-core-foundation",
+ "objc2-core-graphics",
  "objc2-foundation",
+ "png",
  "serde",
  "serde_json",
  "sqlx",
@@ -3711,6 +3714,7 @@ dependencies = [
  "tauri-plugin-shell",
  "tauri-plugin-sql",
  "toml 1.2.3+spec-1.1.0",
+ "uuid",
 ]
 
 [[package]]

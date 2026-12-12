@@ -297,7 +297,7 @@ export interface ProjectActions {
   addProjectLink: (projectId: string, link: Omit<ProjectLink, 'id'>) => Promise<void>;
   removeProjectLink: (projectId: string, linkId: string) => Promise<void>;
   addLocalResource: (projectId: string, res: Omit<LocalResource, 'id'>) => Promise<void>;
-  removeLocalResource: (projectId: string, resId: string) => Promise<void>;
+  removeLocalResource: (projectId: string, resId: string, scope?: 'projectAndCards') => Promise<void>;
 }
 
 export interface FocusActions {

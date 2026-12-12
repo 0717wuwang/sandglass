@@ -3,6 +3,7 @@ mod agent_env;
 mod backup;
 mod database;
 mod desktop;
+mod materials;
 mod orb;
 mod reminders;
 mod timer;
@@ -15,6 +16,8 @@ pub fn run() {
         .manage(timer::TimerStore::default())
         .manage(reminders::ReminderStore::default())
         .manage(agent::AgentState::default())
+        .manage(materials::Media::default())
+        .register_asynchronous_uri_scheme_protocol("sgvideo", materials::stream)
         .plugin(tauri_plugin_sql::Builder::default().build())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
@@ -45,6 +48,9 @@ pub fn run() {
             orb::orb_hide_cmd,
             desktop::open_data_directory,
             desktop::open_local_path_cmd,
+            materials::inspect_material,
+            materials::material_content,
+            materials::release_video,
             desktop::set_tray_labels,
             timer::timer_get,
             timer::timer_start,

@@ -1,0 +1,226 @@
+use super::*;
+
+struct Scratch(PathBuf);
+impl Scratch {
+    fn new() -> Self {
+        let path = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        fs::create_dir(&path).unwrap();
+        Self(path.canonicalize().unwrap())
+    }
+}
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+#[test]
+fn only_current_binding_of_the_selected_project_is_accepted() {
+    let d = Scratch::new();
+    let url = format!("sqlite:{}?mode=rwc", d.0.join("test.db").display());
+    tauri::async_runtime::block_on(async {
+        let mut db = SqliteConnection::connect(&url).await.unwrap();
+        sqlx::query("CREATE TABLE sandglass_kv (key TEXT, value TEXT)")
+            .execute(&mut db)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO sandglass_kv VALUES('snapshot', ?)")
+            .bind(r#"{"projects":[{"id":"p","localPaths":[{"id":"m","kind":"folder","path":"/old"}]}]}"#)
+            .execute(&mut db).await.unwrap();
+        let mut target = Target {
+            project_id: "p".into(),
+            id: "m".into(),
+            root: "/old".into(),
+            relative: String::new(),
+        };
+        assert_eq!(target.binding(&url).await.unwrap(), "folder");
+        target.project_id = "other".into();
+        assert_eq!(target.binding(&url).await, Err(Failure::Changed));
+        target.project_id = "p".into();
+        target.root = "/new".into();
+        assert_eq!(target.binding(&url).await, Err(Failure::Changed));
+    });
+}
+
+#[test]
+fn browse_only_visible_descendants_of_bound_directory() {
+    let d = Scratch::new();
+    let root = d.0.join("资料");
+    fs::create_dir(&root).unwrap();
+    assert!(directory::list(&root, 0).unwrap().entries.is_empty());
+    fs::write(root.join("论文.md"), "abc").unwrap();
+    fs::write(root.join(".hidden"), "abc").unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&d.0, root.join("link")).unwrap();
+    assert_eq!(directory::list(&root, 0).unwrap().entries.len(), 1);
+    for path in ["/", "../资料", ".hidden", "./论文.md"] {
+        assert_eq!(checked_path(&root, path, "folder"), Err(Failure::Outside));
+    }
+    #[cfg(unix)]
+    assert_eq!(checked_path(&root, "link", "folder"), Err(Failure::Outside));
+    assert_eq!(
+        checked_path(&root, "论文.md", "path").unwrap(),
+        root.join("论文.md")
+    );
+    assert_eq!(checked_path(&root, "", "file"), Err(Failure::Changed));
+    assert_eq!(checked_path(&root, "gone", "folder"), Err(Failure::Missing));
+    assert_eq!(
+        Failure::from(io::Error::from(io::ErrorKind::PermissionDenied)),
+        Failure::Denied
+    );
+}
+
+#[test]
+fn folder_first_and_bounded_pages() {
+    let d = Scratch::new();
+    fs::create_dir(d.0.join("z")).unwrap();
+    for i in 0..400 {
+        fs::write(d.0.join(i.to_string()), []).unwrap();
+    }
+    let list = directory::list(&d.0, 0).unwrap();
+    assert!(list.more && list.entries[0].folder);
+    assert_eq!(list.entries.len(), 200);
+    let middle = directory::list(&d.0, 200).unwrap();
+    assert!(middle.more);
+    assert_eq!(middle.entries.len(), 200);
+    let tail = directory::list(&d.0, 400).unwrap();
+    assert!(!tail.more);
+    assert_eq!(tail.entries.len(), 1);
+    let names: std::collections::HashSet<_> = list
+        .entries
+        .iter()
+        .chain(&middle.entries)
+        .chain(&tail.entries)
+        .map(|row| &row.relative)
+        .collect();
+    assert_eq!(names.len(), 401);
+    assert!(directory::list(&d.0, usize::MAX)
+        .unwrap()
+        .entries
+        .is_empty());
+    assert!(!list
+        .entries
+        .iter()
+        .any(|e| e.relative == tail.entries[0].relative));
+}
+
+#[test]
+fn five_latest_files_have_distinct_paths_and_ignore_builds() {
+    let d = Scratch::new();
+    for (i, name) in [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "a/x",
+        "b/y/x",
+        "node_modules/x",
+        ".git/x",
+        "a/b/c/x",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let path = d.0.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::File::create(path)
+            .unwrap()
+            .set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1000 + i as u64))
+            .unwrap();
+    }
+    let list = directory::recent(&d.0).unwrap();
+    assert_eq!(
+        list.entries
+            .iter()
+            .map(|e| e.relative.as_str())
+            .collect::<Vec<_>>(),
+        ["b/y/x", "a/x", "4", "3", "2"]
+    );
+}
+
+#[test]
+fn text_is_bounded_and_utf8_safe() {
+    let d = Scratch::new();
+    let path = d.0.join("note.md");
+    fs::write(&path, "文".repeat(50000)).unwrap();
+    let ResultView::Text { text, truncated } = text_preview(&path).unwrap() else {
+        panic!()
+    };
+    assert!(truncated && text.len() == 131070);
+    fs::write(&path, b"a\0b").unwrap();
+    assert!(matches!(text_preview(&path), Err(Failure::Unsupported)));
+}
+
+#[test]
+fn video_seek_suffix_and_bad_range() {
+    let d = Scratch::new();
+    let path = d.0.join("clip.mp4");
+    fs::write(&path, b"0123456789").unwrap();
+    let file = fs::File::open(&path).unwrap();
+    let get = |range: &str| {
+        media::chunk(
+            &file,
+            &tauri::http::Request::builder()
+                .header("Range", range)
+                .body(vec![])
+                .unwrap(),
+        )
+        .unwrap()
+    };
+    let r = get("bytes=3-5");
+    assert_eq!(r.status(), 206);
+    assert_eq!(r.headers()["content-range"], "bytes 3-5/10");
+    assert_eq!(r.body(), b"345");
+    assert_eq!(get("bytes=-2").body(), b"89");
+    assert_eq!(get("bytes=10-").status(), 416);
+    fs::OpenOptions::new()
+        .write(true)
+        .open(&path)
+        .unwrap()
+        .set_len(10_000_000)
+        .unwrap();
+    assert_eq!(get("bytes=0-").body().len(), 2 * 1024 * 1024);
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn pdf_renders_only_requested_page_with_count() {
+    let d = Scratch::new();
+    let path = d.0.join("论文.pdf");
+    let mut data = String::from("%PDF-1.4\n");
+    let mut xref = String::from("xref\n0 6\n0000000000 65535 f \n");
+    for (i, obj) in [
+        "Type /Catalog /Pages 2 0 R",
+        "Type /Pages /Kids [3 0 R 4 0 R] /Count 2",
+        "Type /Page /Parent 2 0 R /Resources << >> /Contents 5 0 R /MediaBox [0 0 180 240]",
+        "Type /Page /Parent 2 0 R /Resources << >> /Contents 5 0 R /MediaBox [0 0 240 180]",
+    ]
+    .iter()
+    .enumerate()
+    {
+        xref.push_str(&format!("{:010} 00000 n \n", data.len()));
+        data.push_str(&format!("{} 0 obj\n<< /{} >>\nendobj\n", i + 1, obj));
+    }
+    xref.push_str(&format!("{:010} 00000 n \n", data.len()));
+    let rect = "1 0 0 rg 20 30 60 90 re f\n";
+    data.push_str(&format!(
+        "5 0 obj\n<< /Length {} >>\nstream\n{rect}endstream\nendobj\n",
+        rect.len()
+    ));
+    let offset = data.len();
+    fs::write(
+        &path,
+        format!("{data}{xref}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n{offset}\n%%EOF\n"),
+    )
+    .unwrap();
+    let page = pdf::render(&path, 2).unwrap();
+    assert_eq!(&page[..12], b"\x02\0\0\0\x89PNG\r\n\x1a\n");
+    let mut reader = png::Decoder::new(std::io::Cursor::new(&page[4..]))
+        .read_info()
+        .unwrap();
+    let mut rgba = vec![0; reader.output_buffer_size().unwrap()];
+    reader.next_frame(&mut rgba).unwrap();
+    assert!(rgba.chunks_exact(4).any(|pixel| pixel == [255, 0, 0, 255]));
+    assert_eq!(pdf::render(&path, 3), Err(Failure::Changed));
+}

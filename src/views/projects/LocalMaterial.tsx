@@ -1,0 +1,75 @@
+import { useRef, type ReactNode } from 'react';
+import { ChevronRight, FileText, FolderOpen, LoaderCircle } from 'lucide-react';
+import type { LocalResource } from '../../domain/types';
+import { useDialogEscape } from '../../hooks/useDialogKeyboard';
+import { materialMessage } from '../../platform/materials';
+import { useSandglassStore } from '../../store/useSandglassStore';
+import { MaterialActions, MaterialFolder } from './MaterialFolder';
+import { MaterialPreview } from './MaterialPreview';
+import { relocateLocalResource } from './shared';
+import { useMaterialBrowser } from './useMaterialBrowser';
+
+type Props = { projectId: string; item: LocalResource; menu?: boolean; settings?: boolean; children?: ReactNode };
+
+export function LocalMaterial(props: Props) {
+  return <BoundMaterial key={JSON.stringify([props.projectId, props.item.id, props.item.path])} {...props} />;
+}
+
+function BoundMaterial({ projectId, item, menu, settings, children }: Props) {
+  const { folder, pending, failure, selection, read, collapse, closePreview } =
+    useMaterialBrowser({ projectId, id: item.id, root: item.path });
+  const trigger = useRef<HTMLButtonElement>(null);
+  const expanded = !!(folder || failure || pending);
+  const isFolder = item.kind === 'folder' || !!folder;
+  function close() {
+    collapse();
+    trigger.current?.focus({ preventScroll: true });
+  }
+  useDialogEscape(expanded && !selection, close);
+  const missing = failure?.error === 'missing' && !failure.request.relative;
+  const evidence = missing && useSandglassStore.getState().projects.find(p => p.id === projectId)
+    ?.deliverables.some(d => d.materialRefs.some(r => r.id === item.id && r.evidence));
+  const retry = () => {
+    if (!failure) return;
+    const { relative, source, action, offset } = failure.request;
+    void read(source, relative, action, offset);
+  };
+  return <div className="min-w-0 text-[12.5px]">
+    <div className="flex min-w-0 items-center gap-1.5 rounded-[var(--radius-sm)] hover:bg-[var(--bg-hover)]">
+      <button type="button" ref={trigger} role={menu ? 'menuitem' : undefined} title={item.path}
+        id={settings ? 'project-material-' + item.id : undefined} data-source={item.id}
+        aria-expanded={isFolder ? expanded : undefined} aria-busy={!!pending}
+        className={'flex min-h-7 min-w-0 flex-1 items-center gap-2 text-left hover:text-[var(--accent-ink)]' + (menu ? ' sg-menu-item' : '')}
+        onClick={e => expanded ? close() : void read(e.currentTarget, '')}>
+        {isFolder ? <FolderOpen size={14} className="shrink-0 text-[var(--accent)]"/> : <FileText size={14} className="shrink-0 text-[var(--ink-muted)]"/>}
+        <span className="min-w-0 flex-1">
+          <span className="block truncate">{item.label}</span>
+          {settings && <span className="font-mono-num block truncate text-[11px] text-[var(--ink-muted)]">{item.path}</span>}
+        </span>
+        {pending ? <LoaderCircle size={13} className="shrink-0 motion-safe:animate-spin"/> :
+          isFolder && <ChevronRight size={12} className={'shrink-0 motion-safe:transition-transform ' + (expanded ? 'rotate-90' : '')}/>}
+      </button>
+      {children}
+      <MaterialActions name={item.label} relative="" read={read}/>
+    </div>
+    {failure && <div role="alert" className="space-y-1 rounded-[var(--radius-sm)] bg-[var(--badge-bg)] px-2 py-2 text-xs">
+      <p>{materialMessage(failure.error)}</p>
+      <p className="font-mono-num break-all text-[11px] text-[var(--ink-muted)]">{failure.request.relative || item.path}</p>
+      {evidence && <p>这是验收依据。重新选择位置会更新本项目中的引用，原交付状态和日期会保留</p>}
+      <div className="flex flex-wrap gap-3">
+        {missing && <>
+          <button type="button" className="sg-link" onClick={() => void relocateLocalResource(projectId, item)}>
+            {item.kind === 'path' ? '重新选择文件' : '重新选择位置'}
+          </button>
+          {item.kind === 'path' && <button type="button" className="sg-link"
+            onClick={() => void relocateLocalResource(projectId, { id: item.id, kind: 'folder' })}>重新选择文件夹</button>}
+          <button type="button" className="text-[var(--danger)]" onClick={() => void useSandglassStore.getState().removeLocalResource(projectId, item.id, 'projectAndCards')}>解除绑定</button>
+        </>}
+        {failure.error !== 'desktop' && <button type="button" className="sg-link" onClick={retry}>重试</button>}
+        <button type="button" className="sg-link" onClick={close}>收起</button>
+      </div>
+    </div>}
+    {folder && <MaterialFolder folder={folder} read={read}/>}
+    {selection && <MaterialPreview selection={selection} onClose={closePreview}/>}
+  </div>;
+}

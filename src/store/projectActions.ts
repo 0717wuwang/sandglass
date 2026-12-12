@@ -1,3 +1,4 @@
+import { planLocalRemoval } from '../domain/localMaterials';
 import { removeNoteRef, unlinkNote } from '../domain/noteLinks';
 import { orphanWaiters, patchWaiters, releaseWaiters, releasedMessage } from '../domain/waiting';
 import { externalUrl, LINK_HINT, materialKey, moveSharedMaterials, sharedMaterialMoves, type DeliverableInput, needsDeliveryCheck, pruneMaterials, writeDeliverable } from '../domain/deliverables';
@@ -27,8 +28,10 @@ export function createProjectActions(set: SetStore, get: GetStore): ProjectActio
     for (const move of moves) {
       const destinations = new Map(move.matches.map(m => [m.projectId, m.projectTitle]));
       const names = [...destinations.values()].join('、');
+      const evidence = move.matches.filter(m => m.evidence);
+      const warning = evidence.length ? ` 其中 ${evidence.length} 张交付卡把它作为验收依据。一起改会更新依据的位置，保留原交付状态和日期。` : '';
       if (await get().requestConfirm({
-        title: names + ' 也绑定了原来的位置', message: `「${move.old.name}」从 ${move.old.value} 改为 ${move.next.value}，要一起更新吗？`,
+        title: names + ' 也绑定了原来的位置', message: `「${move.old.name}」从 ${move.old.value} 改为 ${move.next.value}，要一起更新吗？` + warning,
         confirmLabel: '一起改', cancelLabel: '只改这里',
       })) confirmed.push(move);
     }
@@ -557,15 +560,14 @@ export function createProjectActions(set: SetStore, get: GetStore): ProjectActio
       get().showToast('已绑定本地路径');
     },
 
-    removeLocalResource: async (projectId, resId) => {
-      set((s) => ({
-        projects: s.projects.map((p) =>
-          p.id === projectId
-            ? { ...p, localPaths: p.deliverables.some(d => d.materialRefs.some(r => r.id === resId))
-              ? p.localPaths.map(l => l.id === resId ? { ...l, deliverableOnly: true } : l) : p.localPaths.filter(l => l.id !== resId), updatedAt: Date.now() }
-            : p,
-        ),
-      }));
+    removeLocalResource: async (projectId, resId, scope) => {
+      const project = get().projects.find(p => p.id === projectId);
+      if (!project) return;
+      const removal = planLocalRemoval(project, resId, scope === 'projectAndCards');
+      if (!removal) return;
+      if (removal.confirm && !await get().requestConfirm(removal.confirm)) return;
+      if (!get().projects.includes(project)) return get().showToast('项目资料已变更，请重新确认');
+      set(s => ({ projects: s.projects.map(p => p === project ? removal.apply() : p) }));
       await get().persist();
     },
   };

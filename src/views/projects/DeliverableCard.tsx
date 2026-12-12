@@ -1,6 +1,7 @@
+import { LocalMaterial } from './LocalMaterial';
 import { MaterialReuse } from './MaterialReuse';
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { ChevronDown, ChevronRight, FileText, FolderOpen, Link2, NotebookPen, Pencil, SquareCheck, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronRight, Link2, NotebookPen, Pencil, SquareCheck, Trash2 } from 'lucide-react';
 import { waitersOf } from '../../domain/waiting';
 import { Select } from '../../components/Select';
 import { DELIVERABLE_OPTIONS } from '../../components/statusOptions';
@@ -100,14 +101,19 @@ export function DeliverableCard({ project, item: d, tasks, target, edit }: {
           </Part>
 
           <Part label="交付材料" action={editLink('materials', !materials.length)}>
-            {materials.map(m => (
+            {materials.map(m => m.kind !== 'link' ? (
+              <LocalMaterial key={m.id} projectId={project.id} item={{ id: m.id, kind: m.kind, label: m.name, path: m.value }}>
+                {m.evidence && <EvidenceTag />}
+                <MaterialReuse projectId={project.id} kind={m.kind} value={m.value} origin={origin(m.id)} />
+              </LocalMaterial>
+            ) : (
               <div key={m.id} className={item}>
                 <button type="button" className={itemButton} data-source={m.id} title={m.value} onClick={() => void openMaterial(project.id, m)}>
                   <span className="shrink-0 text-[var(--ink-muted)]">
-                    {m.kind === 'link' ? <Link2 size={14} /> : m.kind === 'folder' ? <FolderOpen size={14} /> : <FileText size={14} />}
+                    <Link2 size={14} />
                   </span>
                   <span className="min-w-0 truncate">{m.name}</span>
-                  {m.kind === 'link' && <span className="font-mono-num min-w-0 truncate text-[11px] text-[var(--ink-muted)]">{displayUrl(m.value)}</span>}
+                  <span className="font-mono-num min-w-0 truncate text-[11px] text-[var(--ink-muted)]">{displayUrl(m.value)}</span>
                 </button>
                 {m.evidence && <EvidenceTag />}
                 <MaterialReuse projectId={project.id} kind={m.kind} value={m.value} origin={origin(m.id)} />

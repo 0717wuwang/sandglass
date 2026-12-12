@@ -28,6 +28,7 @@ it.each([true, false])('改位置后按选择同步引用并保留对方的名�
   const next = { ...source.localPaths[0], path: '~/v2', label: '新名称' };
   await store().updateProject(source.id, { localPaths: [next] });
   expect(confirm).toHaveBeenCalledTimes(1);
+  expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('1 张交付卡把它作为验收依据') }));
   expect(store().projects[0].localPaths).toEqual([next]);
   expect(store().projects[1].localPaths[0]).toEqual({ ...other.localPaths[0], path: sync ? '~/v2' : other.localPaths[0].path });
   expect(store().projects[1].deliverables).toEqual(other.deliverables);

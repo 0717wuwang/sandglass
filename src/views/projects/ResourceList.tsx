@@ -1,3 +1,4 @@
+import { LocalMaterial } from './LocalMaterial';
 import { MaterialReuse } from './MaterialReuse';
 import { useState } from 'react';
 import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
@@ -9,7 +10,7 @@ import { LINK_KIND_LABEL, type LocalResource, type Project, type ProjectLink } f
 import { desktopBridge } from '../../platform/desktop';
 import { useSandglassStore } from '../../store/useSandglassStore';
 import { isImeKey } from '../../utils/ime';
-import { displayUrl, openLocalResource } from './shared';
+import { displayUrl } from './shared';
 
 type Resource = LocalResource | ProjectLink;
 const isLink = (r: Resource): r is ProjectLink => 'url' in r;
@@ -95,9 +96,11 @@ function Row({ project, item, editing, onEdit, onSave, onCancel, onRemove }: {
             className={iconBtn + ' cursor-grab hover:bg-[var(--bg-hover)] active:cursor-grabbing'} style={{ color: 'var(--ink-muted)' }}>
             <GripVertical size={13} />
           </button>
-          <button
+          {!isLink(item) ? <div className="min-w-0 flex-1">
+            <LocalMaterial projectId={project.id} item={item} settings />
+          </div> : <button
             type="button"
-            onClick={() => void (link ? desktopBridge.openExternal(link.url) : openLocalResource(project.id, item as LocalResource))}
+            onClick={() => void desktopBridge.openExternal(item.url)}
             id={'project-material-' + item.id}
             title={value}
             className="min-w-0 flex-1 text-left hover:text-[var(--accent-ink)]"
@@ -113,7 +116,7 @@ function Row({ project, item, editing, onEdit, onSave, onCancel, onRemove }: {
             <span className="font-mono-num block truncate text-[11px]" style={{ color: 'var(--ink-muted)' }}>
               {link ? displayUrl(link.url) : value}
             </span>
-          </button>
+          </button>}
           <MaterialReuse projectId={project.id} kind={isLink(item) ? 'link' : item.kind} value={value}
             origin={{ label: project.title, projectTarget: { kind: 'context', sourceId: item.id } }} />
           <button type="button" onClick={onEdit} aria-label={`编辑：${item.label}`} title={link ? '改名称和网址' : '改名称和位置'}
