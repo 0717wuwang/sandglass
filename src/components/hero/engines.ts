@@ -26,7 +26,7 @@ export interface MeridianPalette {
   star: string;
   trail: string;
 }
-interface InkPalette { solid: string; draft: string }
+export interface InkPalette { solid: string; draft: string }
 export type HeroPalette = SandPalette | TidePalette | MeridianPalette | InkPalette;
 
 export interface Satellite {
@@ -509,8 +509,8 @@ export const HERO_PALETTES: Record<MotifKey, Record<'light' | 'dark', HeroPalett
     dark: { water: ['#174a52', '#1f6b70', '#2b9893', '#45cbbf', '#9be9de'], foam: '#e2fffb', rim: 'rgba(150,220,215,0.25)', mist: 'rgba(150,220,215,0.09)' },
   },
   ink: {
-    light: { solid: '#181a1a', draft: '#828681' },
-    dark: { solid: '#f4f5ee', draft: '#969a96' },
+    light: { solid: '#40585b', draft: '#899893' },
+    dark: { solid: '#bccfc8', draft: '#839592' },
   },
   meridian: {
     light: { planet: ['#c9cbe8', '#9aa0d6', '#6b71c0', '#3b3fb4', '#23266f'], orbit: 'rgba(30,34,90,0.30)', star: 'rgba(30,34,90,0.35)', trail: '#3b3fb4' },

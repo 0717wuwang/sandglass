@@ -731,7 +731,7 @@ export default function App() {
             data-tauri-drag-region
             className="flex h-14 shrink-0 items-center justify-between gap-4 px-6"
           >
-            <div className="flex min-w-0 items-baseline gap-3">
+            <div className={`flex min-w-0 items-baseline gap-3 ${view === 'projects' ? 'flex-1' : ''}`}>
               <button
                 type="button"
                 onClick={() => toggleNav(!navCollapsed)}
@@ -753,11 +753,11 @@ export default function App() {
                 >
                   <ArrowLeft size={13} className="shrink-0" />
                   回到
-                  <span className="hidden max-w-[10rem] truncate lg:inline">{backEntry.label}</span>
+                  <span className={view === 'projects' ? 'hidden max-w-28 truncate xl:inline' : 'hidden max-w-[10rem] truncate lg:inline'}>{backEntry.label}</span>
                 </button>
               )}
               {/* 页面自己给了标题（PageTitle）就不显示默认的页面名 */}
-              <div ref={setTitleSlot} className="peer flex min-w-0 items-baseline gap-3 empty:hidden" />
+              <div ref={setTitleSlot} className={`peer flex min-w-0 items-baseline empty:hidden ${view === 'projects' ? '@container flex-1 gap-1.5 xl:gap-3' : 'gap-3'}`} />
               <h1 className="shrink-0 text-lg font-bold tracking-tight peer-[:not(:empty)]:hidden">{pageMeta[view][0]}</h1>
               {pageMeta[view][1] && (
                 <span className="font-mono-num hidden truncate text-xs sm:inline" style={{ color: 'var(--ink-muted)' }}>
@@ -767,7 +767,7 @@ export default function App() {
               <span ref={setStatusSlot} className="hidden min-w-0 overflow-hidden whitespace-nowrap text-xs sm:flex" style={{ color: 'var(--ink-muted)' }} />
             </div>
 
-            <div className={`flex shrink-0 items-center gap-2 ${view === 'projects' ? 'max-w-[50%] [&>:first-child]:min-w-0 [&>:not(:first-child)]:shrink-0' : ''}`}>
+            <div className={`flex shrink-0 items-center gap-2 ${view === 'projects' ? 'max-w-[48%] xl:max-w-[50%] [&>:first-child]:min-w-0 [&>:not(:first-child)]:shrink-0' : ''}`}>
               {/* Live Elastic Status Bar Pill（独立组件，计时刷新不牵动整棵树） */}
               <StatusBarPreviewPill
                 active={popoverPreviewOpen}

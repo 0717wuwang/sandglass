@@ -98,7 +98,7 @@ export const MOTIFS: Record<MotifKey, MotifCopy> = {
     key: 'ink',
     name: '墨稿',
     english: 'Ink',
-    subtitle: '黑白纸面 · 点阵山景 · 宋体标题',
+    subtitle: '青灰纸面 · 点阵山景 · 宋体标题',
     kicker: '写 下 今 天 的 第 一 笔',
     statHours: '今日专注',
     statStreak: '连续天数',

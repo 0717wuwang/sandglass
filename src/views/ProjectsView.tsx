@@ -1,6 +1,6 @@
 import { lazy, Suspense, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Plus, FolderKanban, PanelsTopLeft } from 'lucide-react';
+import { Plus, FolderKanban, PanelsTopLeft, Waypoints } from 'lucide-react';
 import { computeProjectHealth } from '../domain/telemetry';
 import { useLocalPref } from '../hooks/useLocalPref';
 import { useSandglassStore } from '../store/useSandglassStore';
@@ -21,6 +21,10 @@ import { PageAction, PageActionButton, PageTitle } from '../components/PageHeade
 import { projectHeaderStatus } from '../domain/pageStatus';
 import { todayIso } from '../utils/date';
 
+const overviewModes = [
+  { mode: 'grid', label: '总览', icon: PanelsTopLeft },
+  { mode: 'relations', label: '关系图', icon: Waypoints },
+] as const;
 const ProjectOverview = lazy(() => import('./projects/ProjectOverview'));
 const isLayout = (v: unknown): v is ProjectListLayout => v === 'tabs' || v === 'sidebar';
 const isWidth = isWidthIn(PROJECT_SIDEBAR);
@@ -182,9 +186,9 @@ export function ProjectsView() {
     <motion.div className={(sidebarMode ? 'flex items-start gap-5' : 'flex flex-col gap-4') + boardHeight}>
       {activeHealth && (
         <PageTitle>
-          {/* 窄窗先给项目名和新建入口留位置，阶段进度在下方项目头也能看见 */}
+          {/* 窄窗保留总览与关系图的文字，阶段进度在下方项目头也能看见 */}
           <h1 className="flex min-w-0 items-baseline gap-2">
-            <span className="hidden shrink-0 text-sm xl:inline" style={{ color: 'var(--ink-muted)' }}>
+            <span className="hidden shrink-0 text-sm @xl:inline" style={{ color: 'var(--ink-muted)' }}>
               项目 ›
             </span>
             <ProjectSwitcherMenu
@@ -198,19 +202,26 @@ export function ProjectsView() {
           </h1>
           {!sidebarMode && (
             <button type="button" aria-label="新建项目" title="新建项目" onClick={() => setShowCreateProject(true)}
-              className="flex h-7 shrink-0 items-center gap-1 rounded-[var(--radius-btn)] px-2 text-xs text-[var(--ink-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink-primary)]">
-              <Plus size={13} /><span className="hidden xl:inline">新建项目</span>
+              className="-mx-1 flex h-7 shrink-0 items-center gap-1 rounded-[var(--radius-btn)] px-2 text-xs text-[var(--ink-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink-primary)] @sm:mx-0">
+              <Plus size={13} /><span className="hidden @lg:inline">新建项目</span>
             </button>
           )}
-          {openHealth.length > 1 && (
-            <button type="button" ref={overviewButton} aria-label="多项目" title="多项目总览与项目关系" onClick={() => setOverview({
-              center: activeProject?.status !== 'done' ? activeHealth.project.id : openHealth[0].project.id, mode: 'grid', filter: 'all',
-            })} className="flex h-7 shrink-0 items-center gap-1 rounded-[var(--radius-btn)] px-2 text-xs text-[var(--ink-secondary)] hover:bg-[var(--bg-hover)]">
-              <PanelsTopLeft size={14} /><span className="hidden lg:inline">多项目</span>
-            </button>
+          {openHealth.length > 0 && (
+            <div className="flex h-7 shrink-0 items-stretch divide-x divide-[var(--hairline)] overflow-hidden rounded-[var(--radius-btn)] border border-[var(--hairline-strong)] bg-[var(--bg-surface)] text-xs text-[var(--ink-secondary)]">
+              {overviewModes.map(({ mode, label, icon: Icon }) => (
+                <button key={mode} type="button" aria-label={'项目' + label} aria-haspopup="dialog"
+                  className="flex items-center gap-1 px-2 hover:bg-[var(--bg-hover)] focus-visible:-outline-offset-2"
+                  onClick={e => {
+                    overviewButton.current = e.currentTarget;
+                    setOverview({ center: activeHealth.project.status === 'done' ? openHealth[0].project.id : activeHealth.project.id, mode, filter: 'all' });
+                  }}>
+                  <Icon size={14} className="hidden @sm:block" /><span><span className="hidden @sm:inline">项目</span>{label}</span>
+                </button>
+              ))}
+            </div>
           )}
           {headerStatus && (
-            <span className="hidden truncate text-xs xl:inline" title={headerStatus} style={{ color: 'var(--ink-muted)' }}>
+            <span className="hidden shrink-0 text-xs @2xl:inline" title={headerStatus} style={{ color: 'var(--ink-muted)' }}>
               {headerStatus}
             </span>
           )}

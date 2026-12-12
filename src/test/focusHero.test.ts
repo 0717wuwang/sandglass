@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createEngine, DotCanvas, HERO_PALETTES, type HeroEngine, type SandPalette, type TidePalette } from '../components/hero/engines';
+import { createEngine, DotCanvas, HERO_PALETTES, type HeroEngine, type InkPalette, type SandPalette, type TidePalette } from '../components/hero/engines';
 import type { MotifKey } from '../domain/types';
 
 function draw(engine: HeroEngine, motif: MotifKey, time: number, progress: number, running = false, paused = false, reducedMotion = false) {
@@ -22,7 +22,8 @@ describe('专注主视觉', () => {
 
   it('墨稿按专注进度加深，减少动态效果时直接落到当前进度', () => {
     const page = createEngine('ink');
-    const ink = (dots: ReturnType<typeof draw>) => dots.filter(d => d.color === '#f4f5ee').length;
+    const { solid } = HERO_PALETTES.ink.dark as InkPalette;
+    const ink = (dots: ReturnType<typeof draw>) => dots.filter(d => d.color === solid).length;
     const start = ink(draw(page, 'ink', 1, 0));
     const half = ink(draw(page, 'ink', 2, 0.5, true));
     expect(half).toBeGreaterThan(start);

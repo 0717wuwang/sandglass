@@ -124,7 +124,7 @@ export default function ProjectOverview({ initial, health, tasks, origin, onProj
       <button ref={close} type="button" aria-label="关闭多项目总览" onClick={onClose} className="rounded-[var(--radius-sm)] p-1 hover:bg-[var(--bg-hover)]"><X size={16}/></button>
     </div>
     <div ref={scroll} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5 text-xs" style={{ background: 'var(--ground), var(--bg-window)' }}>
-      {grid ? <div className="grid grid-cols-2 gap-3">
+      {grid ? <div className={health.length === 1 ? '' : 'grid grid-cols-2 gap-3'}>
         {cards.map(item => <section key={item.project.id} className="sg-l1 min-w-0 p-4">
           <Summary item={item} open={() => onProject(item.project.id, source())} />
           <button type="button" className="sg-link mt-3 flex items-center gap-1" onClick={() => choose(item.project.id)}
@@ -138,7 +138,8 @@ export default function ProjectOverview({ initial, health, tasks, origin, onProj
         </div>
         <div className="min-w-0">
           {!peers.length && <EmptyState icon={Waypoints} className="py-12">
-            {links.length ? '没有这类关系' : '与其他未归档项目暂无等待关系或共用资料'}
+            {health.length === 1 ? '目前只有一个未归档项目。添加另一个项目后，可查看跨项目等待和共用资料。'
+              : links.length ? '没有这类关系' : '与其他未归档项目暂无等待关系或共用资料'}
           </EmptyState>}
           {peers.map(peer => {
             const other = peer.project;

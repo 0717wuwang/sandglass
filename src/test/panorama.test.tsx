@@ -145,12 +145,32 @@ it('项目关系只收直接关联，区分双向等待，去掉归档、无效�
   expect(projectRelations(a, [a, b], [task, { ...blocked, done: true }])).toHaveLength(0);
 });
 
+it('只剩一个未归档项目时仍能直接打开关系图，关闭后焦点回到入口', async () => {
+  useSandglassStore.setState({ projects: [a, { ...b, status: 'done' }] });
+  const title = document.createElement('div');
+  document.body.appendChild(title);
+  try {
+    render(<PageHeaderSlotsContext.Provider value={{ title, status: null, action: null }}><ProjectsView /></PageHeaderSlotsContext.Provider>);
+    const entry = within(title).getByRole('button', { name: '项目关系图' });
+    expect(entry).toHaveTextContent('关系图');
+    expect(within(title).getByRole('button', { name: '项目总览' })).toHaveTextContent('总览');
+    fireEvent.click(entry);
+    const dialog = within(await screen.findByRole('dialog', { name: '多项目总览' }));
+    expect(dialog.getByRole('button', { name: '项目关系' })).toHaveAttribute('aria-pressed', 'true');
+    expect(dialog.getByText(/只有一个未归档项目/)).toBeInTheDocument();
+    fireEvent.click(dialog.getByRole('button', { name: '关闭多项目总览' }));
+    expect(entry).toHaveFocus();
+  } finally {
+    title.remove();
+  }
+});
+
 it('多项目支持并排查找，查看任务和交付后都能回到原关系', async () => {
   const title = document.createElement('div');
   document.body.appendChild(title);
   try {
     render(<PageHeaderSlotsContext.Provider value={{ title, status: null, action: null }}><ProjectsView /></PageHeaderSlotsContext.Provider>);
-    click('多项目');
+    click('项目总览');
     const dialog = () => screen.findByRole('dialog', { name: '多项目总览' });
     const root = within(await dialog());
     fireEvent.change(root.getByLabelText('查找项目'), { target: { value: '主项目' } });
