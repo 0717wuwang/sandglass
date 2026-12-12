@@ -1,8 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Check, Plus, X } from 'lucide-react';
 import type { NoteItem, NoteRef } from '../domain/types';
-import { phaseCode, phaseName } from '../domain/phase';
-import { resolveNoteRef, sameRef } from '../domain/noteRefs';
+import { noteRefGroups, resolveNoteRef, sameRef } from '../domain/noteRefs';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { DeliverableChip, MilestoneChip, TaskChip } from './EntityChip';
 import { Select, type SelectOption } from './Select';
@@ -19,6 +18,7 @@ export function NoteRefsBar({ note, onOpenDeliverable, returnId, returnButton }:
   const updateNote = useSandglassStore((s) => s.updateNote);
   const project = projects.find((p) => p.id === note.projectId);
   const [open, setOpen] = useState(false);
+  const [expanded, setExpanded] = useState(!!returnId);
   const [query, setQuery] = useState('');
   // 按钮靠右时弹层改为右对齐，避免溢出容器
   const [alignRight, setAlignRight] = useState(false);
@@ -77,15 +77,15 @@ export function NoteRefsBar({ note, onOpenDeliverable, returnId, returnButton }:
         className="h-6 max-w-[240px] px-2 text-[11.5px]"
         onChange={(id) => {
           // 关联只在同一项目内有意义：换项目时清掉旧项目的关联
-          const hadRefs = note.refs.length > 0;
-          void updateNote(note.id, { projectId: id || null, refs: [] });
-          if (hadRefs) showToast('已换项目，原项目里的关联已清除');
+          const hadRefs = note.refs.length > 0 || note.content.includes('](#sg/');
+          void updateNote(note.id, { projectId: id || null });
+          if (hadRefs) showToast('已换项目，原来的关联已清除');
         }}
       />
     </>
   );
 
-  if (!project) {
+  if (!project && !resolved.length) {
     return (
       <div className="mb-3 flex flex-wrap items-center gap-1.5 text-[11.5px]" style={{ color: 'var(--ink-muted)' }}>
         {projectPicker}
@@ -98,28 +98,11 @@ export function NoteRefsBar({ note, onOpenDeliverable, returnId, returnButton }:
   const toggle = (ref: NoteRef) =>
     void updateNote(note.id, { refs: has(ref) ? note.refs.filter((r) => !sameRef(r, ref)) : [...note.refs, ref] });
 
-  const q = query.trim().toLowerCase();
-  const match = (text: string) => !q || text.toLowerCase().includes(q);
-  const phaseOptions = project.milestones
-    .map((m, idx) => ({ ref: { kind: 'milestone', id: m.id } as NoteRef, label: `${phaseCode(idx)} · ${phaseName(m.title)}`, done: m.done }))
-    .filter((o) => match(o.label));
-  const deliverableOptions = project.deliverables
-    .map((d) => ({ ref: { kind: 'deliverable', id: d.id } as NoteRef, label: d.title, done: d.status === 'delivered' }))
-    .filter((o) => match(o.label));
-  const taskOptions = tasks
-    .filter((t) => t.projectId === project.id)
-    .sort((a, b) => Number(a.done) - Number(b.done) || b.updatedAt - a.updatedAt)
-    .map((t) => ({ ref: { kind: 'task', id: t.id } as NoteRef, label: t.title, done: t.done }))
-    .filter((o) => match(o.label));
-
-  const groups = [
-    { title: '阶段', items: phaseOptions },
-    { title: '交付物', items: deliverableOptions },
-    { title: '任务', items: taskOptions },
-  ];
+  const groups = project && open ? noteRefGroups(project, tasks, query) : [];
+  const visible = expanded || resolved.length <= 2 ? resolved : [resolved[0], resolved[resolved.length - 1]];
 
   return (
-    <div className="mb-3 flex flex-wrap items-center gap-1.5">
+    <div className="mb-3 flex max-h-36 flex-wrap items-center gap-1.5" style={{ overflowY: expanded && !open ? 'auto' : undefined }}>
       {projectPicker}
       <span aria-hidden="true" className="mx-1.5 h-3.5 w-px" style={{ background: 'var(--hairline-strong)' }} />
       <span className="sg-label mr-1">关联</span>
@@ -128,14 +111,14 @@ export function NoteRefsBar({ note, onOpenDeliverable, returnId, returnButton }:
           还没关联——挂到阶段 / 任务 / 交付物上，复盘和阶段汇报会自动带上它
         </span>
       )}
-      {resolved.map(({ ref, label }) => (
-        <span key={`${ref.kind}:${ref.id}`} className="group inline-flex min-w-0 max-w-[260px] items-center">
+      {visible.map(({ ref, label }) => (
+        <span key={`${ref.kind}:${ref.id}`} className="group inline-flex min-w-0 max-w-[min(220px,42%)] items-center">
           {ref.kind === 'milestone' ? (
-            <MilestoneChip label={label} color={project.color} />
+            <MilestoneChip label={label} color={project?.color ?? 'var(--accent)'} />
           ) : ref.kind === 'deliverable' ? (
             <button type="button" tabIndex={0} className="inline-flex min-w-0 items-center gap-1 text-xs text-[var(--accent-ink)]"
               ref={returnId === ref.id ? returnButton : undefined} onClick={() => onOpenDeliverable(ref.id)}>
-              服务于 <DeliverableChip label={label} />{ref.evidence && <span className="shrink-0">· 验收依据</span>}
+              <span className="shrink-0">服务于</span> <DeliverableChip label={label} />{ref.evidence && <span className="shrink-0">· 验收依据</span>}
             </button>
           ) : (
             <TaskChip label={label} />
@@ -152,7 +135,14 @@ export function NoteRefsBar({ note, onOpenDeliverable, returnId, returnButton }:
         </span>
       ))}
 
-      <div ref={panelRef} className="relative">
+      {resolved.length > 2 && (
+        <button type="button" className="sg-link h-6 px-1 text-xs" aria-expanded={expanded}
+          aria-label={expanded ? '收起关联' : '显示其余 ' + (resolved.length - 2) + ' 项关联'}
+          onClick={() => setExpanded(!expanded)}>
+          {expanded ? '收起' : '+' + (resolved.length - 2)}
+        </button>
+      )}
+      {project && <div ref={panelRef} className="relative">
         <button
           type="button"
           ref={buttonRef}
@@ -218,7 +208,7 @@ export function NoteRefsBar({ note, onOpenDeliverable, returnId, returnButton }:
             </div>
           </div>
         )}
-      </div>
+      </div>}
     </div>
   );
 }

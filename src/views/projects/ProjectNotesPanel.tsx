@@ -1,7 +1,4 @@
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
-import remarkBreaks from 'remark-breaks';
-import rehypeSanitize from 'rehype-sanitize';
+import { NotePreview } from '../../components/NotePreview';
 import { BookOpen, FileText, FlaskConical, NotebookPen, PenLine, Users } from 'lucide-react';
 import { EmptyState } from '../../components/EmptyState';
 import { NOTE_TEMPLATE_LABEL, type NoteItem, type NoteTemplate } from '../../domain/types';
@@ -20,7 +17,7 @@ const ICON: Record<NoteTemplate, typeof FileText> = {
  * 项目里的笔记：左边列表，右边只读预览；要改点「去编辑」到笔记页，页头能「← 回到」这里（S3）。
  * 选中哪篇换页再回来还在。
  */
-export function ProjectNotesPanel({ projectId, notes }: { projectId: string; notes: NoteItem[] }) {
+export function ProjectNotesPanel({ projectId, notes, phase = 'all' }: { projectId: string; notes: NoteItem[]; phase?: string }) {
   const openNote = useSandglassStore((s) => s.openNote);
   const [selectedId, setSelectedId] = useSessionState<string | null>(`projects.note.${projectId}`, notes[0]?.id ?? null);
   const active = notes.find((n) => n.id === selectedId) ?? notes[0] ?? null;
@@ -83,11 +80,8 @@ export function ProjectNotesPanel({ projectId, notes }: { projectId: string; not
             去编辑
           </button>
         </header>
-        <div className="sg-prose text-sm">
-          <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]} rehypePlugins={[rehypeSanitize]}>
-            {active.content || '*暂无正文内容*'}
-          </ReactMarkdown>
-        </div>
+        <NotePreview key={active.id} note={active}
+          origin={{ label: active.title || '项目笔记', projectTarget: { kind: 'tab', tab: 'notes', phase } }} />
       </article>
     </div>
   );

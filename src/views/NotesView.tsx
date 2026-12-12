@@ -1,9 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
-import remarkBreaks from 'remark-breaks';
-import rehypeSanitize from 'rehype-sanitize';
+import { NotePreview } from '../components/NotePreview';
+import { NoteEditor } from '../components/NoteEditor';
 import { Plus, Trash2, ExternalLink, BookOpen, FlaskConical, FileText, Users, ChevronDown, NotebookPen, SearchX } from 'lucide-react';
 import {
   NOTE_TEMPLATE_LABEL,
@@ -106,7 +104,8 @@ export function NotesView() {
     setFilter(pendingNoteReturn?.filter ?? 'all');
     setQuery(pendingNoteReturn?.query ?? '');
     if (pendingNoteReturn && selectedId !== id) return;
-    serviceButton.current?.focus();
+    if (pendingNoteReturn?.sourceId) document.getElementById(pendingNoteReturn.sourceId)?.focus({ preventScroll: true });
+    else serviceButton.current?.focus();
     consumePendingNote();
   }, [consumePendingNote, pendingNoteId, pendingNoteReturn, selectedId, setFilter, setQuery, setSelectedId]);
 
@@ -366,7 +365,7 @@ export function NotesView() {
               </div>
             </div>
 
-            <NoteRefsBar note={activeNote} returnId={pendingNoteReturn?.deliverableId} returnButton={serviceButton}
+            <NoteRefsBar key={activeNote.id} note={activeNote} returnId={pendingNoteReturn?.deliverableId} returnButton={serviceButton}
               onOpenDeliverable={deliverableId => activeNote.projectId && openDeliverable(activeNote.projectId, deliverableId, {
                 label: activeNote.title || '笔记', noteReturn: { noteId: activeNote.id, deliverableId, filter, query },
               })} />
@@ -453,28 +452,14 @@ export function NotesView() {
             )}
 
             {/* Split / Edit / Preview */}
-            <div className={`grid flex-1 gap-4 overflow-hidden ${editorMode === 'split' ? 'grid-cols-2' : 'grid-cols-1'}`}>
+            <div className={`grid min-h-0 flex-1 grid-rows-1 gap-4 overflow-hidden ${editorMode === 'split' ? 'grid-cols-2' : 'grid-cols-1'}`}>
               {editorMode !== 'preview' && (
-                <textarea
-                  value={activeNote.content}
-                  onChange={(e) => editActive({ content: e.target.value })}
-                  placeholder="支持完整 GFM Markdown 语法：标题、表格、代码块、清单与引用…"
-                  className="h-full min-h-[400px] w-full resize-none bg-transparent p-1 font-mono text-[13px] leading-relaxed outline-none"
-                  style={{ color: 'var(--ink-primary)' }}
-                />
+                <NoteEditor key={activeNote.id} note={activeNote} edit={editActive}
+                  project={activeNote.projectId ? projectById.get(activeNote.projectId) : undefined} />
               )}
               {editorMode !== 'edit' && (
-                <div
-                  className="sg-prose h-full min-h-[400px] overflow-y-auto px-4 py-1 text-sm"
-                  style={{ borderLeft: editorMode === 'split' ? '1px solid var(--hairline)' : undefined }}
-                >
-                  <ReactMarkdown
-                    remarkPlugins={[remarkGfm, remarkBreaks]}
-                    rehypePlugins={[rehypeSanitize]}
-                  >
-                    {activeNote.content || '*暂无正文内容*'}
-                  </ReactMarkdown>
-                </div>
+                <NotePreview key={'preview-' + activeNote.id} note={activeNote} split={editorMode === 'split'} edit={editActive}
+                  origin={{ label: activeNote.title || '笔记', noteReturn: { noteId: activeNote.id, filter, query } }} />
               )}
             </div>
           </>

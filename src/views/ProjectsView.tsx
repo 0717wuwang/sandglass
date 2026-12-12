@@ -86,7 +86,8 @@ export function ProjectsView() {
   );
 
   // 当前项目记住的视角和阶段筛选；阶段删掉了就回到全部
-  const memo = activeProject ? projectViews[activeProject.id] : undefined;
+  // 返回来源时先挂载目标页签，布局阶段才能把焦点还给原来的链接。
+  const memo = pendingTarget?.kind === 'tab' ? pendingTarget : activeProject ? projectViews[activeProject.id] : undefined;
   const studioTab: StudioTab = STUDIO_TABS.includes(memo?.tab as StudioTab) ? (memo!.tab as StudioTab) : 'board';
   const milestoneFilter =
     typeof memo?.phase === 'string' && activeProject?.milestones.some((m) => m.id === memo.phase) ? memo.phase : 'all';
@@ -157,7 +158,7 @@ export function ProjectsView() {
           {studioTab === 'milestones' && (
             <PhasesPanel key={activeProject.id} project={activeProject} projectTasks={projectTasks} focusedTarget={focusedTarget?.kind === 'context' ? null : focusedTarget} />
           )}
-          {studioTab === 'notes' && <ProjectNotesPanel key={activeProject.id} projectId={activeProject.id} notes={projectNotes} />}
+          {studioTab === 'notes' && <ProjectNotesPanel key={activeProject.id} projectId={activeProject.id} notes={projectNotes} phase={milestoneFilter} />}
           {studioTab === 'context' && <ProjectSettingsPanel key={activeProject.id} project={activeProject} focusSource={focusedTarget?.kind === 'context' ? focusedTarget : null} />}
         </>
       )}

@@ -1,0 +1,212 @@
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { createSeedSnapshot } from '../data/seed';
+import { noteLink, parseNoteLink, todoLine, unlinkNote } from '../domain/noteLinks';
+import type { NoteItem, NoteRef } from '../domain/types';
+import { useSandglassStore as store } from '../store/useSandglassStore';
+import { NotesView } from '../views/NotesView';
+import { ProjectsView } from '../views/ProjectsView';
+import { ProjectNotesPanel } from '../views/projects/ProjectNotesPanel';
+
+const initial = store.getState();
+const seed = createSeedSnapshot();
+const base = seed.notes.find((n) => n.id === 'note-1')!;
+const project = seed.projects.find((p) => p.id === base.projectId)!;
+const phase: NoteRef = { kind: 'milestone', id: 'ms-aigc-2' };
+const task: NoteRef = { kind: 'task', id: 'task-a2' };
+const delivery: NoteRef = { kind: 'deliverable', id: 'del-a2' };
+const current = () => store.getState().notes[0];
+const editor = () => screen.getByLabelText('笔记正文') as HTMLTextAreaElement;
+const type = (value: string) => fireEvent.change(editor(), { target: { value } });
+const key = (key: string) => fireEvent.keyDown(editor(), { key });
+const btn = (name: string | RegExp) => screen.getByRole('button', { name });
+const preview = () => within(document.querySelector<HTMLElement>('.sg-prose')!);
+const setNote = (content: string, patch: Partial<NoteItem> = {}) =>
+  store.setState({ notes: [{ ...base, content, refs: [phase], ...patch }] });
+
+beforeEach(() => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+  store.setState({ ...seed, phase: 'ready', view: 'notes', persist: vi.fn(async () => {}), requestConfirm: async () => true });
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  store.setState(initial, true);
+});
+
+describe('从笔记生成任务', () => {
+  it('转成任务后补充说明和子项，仍同步勾选，保留说明且不能重复转换', async () => {
+    setNote('- [ ] 写结论');
+    const receipt = store.getState().convertNoteTodo(current(), 0)!;
+    const annotated = receipt.converted + '，见 **附表**';
+    setNote(annotated, { refs: current().refs });
+    expect(store.getState().convertNoteTodo(current(), 0)).toBeNull();
+    render(<NotesView />);
+    expect(preview().getByText('附表')).toBeInTheDocument();
+    expect(preview().queryByText('转成任务')).toBeNull();
+    type(annotated + '\n  - [ ] 核对数据');
+    await act(() => store.getState().toggleTaskDone(receipt.task.id));
+    expect(preview().getByRole('checkbox', { name: '写结论' })).toHaveAttribute('aria-checked', 'true');
+    expect(preview().getByRole('checkbox', { name: '核对数据' })).toHaveAttribute('aria-checked', 'false');
+    expect(preview().getByText('附表')).toBeInTheDocument();
+  });
+
+  it('同名行只改点中的那行，继承唯一有效阶段，同一次操作只保存一次，撤销逐字还原', () => {
+    const original = '- [ ] **核对** 结果\r\n- [ ] **核对** 结果  \r\n下一段';
+    setNote(original, { refs: [phase, { kind: 'milestone', id: 'gone' }] });
+    const note = current();
+    const { convertNoteTodo, undoNoteConversion, persist } = store.getState();
+    const offset = original.lastIndexOf('- [ ]');
+    const receipt = convertNoteTodo(note, offset)!;
+    expect(convertNoteTodo(note, offset)).toBeNull();
+    expect(convertNoteTodo(current(), offset)).toBeNull();
+    expect(persist).toHaveBeenCalledTimes(1);
+    expect(receipt.task).toMatchObject({ projectId: project.id, milestoneId: phase.id, title: '核对 结果' });
+    expect(current().refs).toContainEqual({ kind: 'task', id: receipt.task.id });
+    expect(current().content).toBe(original.slice(0, offset) + receipt.converted + '\r\n下一段');
+    expect(undoNoteConversion(receipt)).toBe(true);
+    expect(current().content).toBe(original);
+    expect(current().refs).toEqual(note.refs);
+    expect(store.getState().tasks).toEqual(seed.tasks);
+  });
+
+  it('多个阶段不猜归属，任务被编辑后撤销不能删掉它', async () => {
+    setNote('- [ ] 画表', { refs: [phase, { kind: 'milestone', id: project.milestones[0].id }] });
+    const receipt = store.getState().convertNoteTodo(current(), 0)!;
+    expect(receipt.task.milestoneId).toBeNull();
+    await store.getState().updateTask(receipt.task.id, { title: '已改名' });
+    expect(store.getState().undoNoteConversion(receipt)).toBe(false);
+    expect(store.getState().tasks.at(-1)?.title).toBe('已改名');
+  });
+
+  it('另一篇笔记只保留正文链接时，撤销也不能删除被引用的任务', () => {
+    setNote('- [ ] 核对实验');
+    const receipt = store.getState().convertNoteTodo(current(), 0)!;
+    const other = { ...base, id: 'another', content: '详见 ' + noteLink({ kind: 'task', id: receipt.task.id }, '实验'), refs: [] };
+    store.setState({ notes: [current(), other] });
+    expect(store.getState().undoNoteConversion(receipt)).toBe(false);
+    expect(store.getState().tasks).toContain(receipt.task);
+  });
+
+  it('只有真实的未勾选清单能转，返回笔记后可撤销，任务改名和完成即时同步，删除后保留原文', async () => {
+    const source = '- [ ] 写结论\n- [x] 读完了\n\n~~~md\n- [ ] 示例\n~~~';
+    setNote(source);
+    render(<NotesView />);
+    fireEvent.click(btn('转成任务'));
+    const link = preview().getByRole('button', { name: /写结论.*待开始/ });
+    expect(link).toHaveFocus();
+    fireEvent.click(link);
+    const id = store.getState().taskDialog.taskId!;
+    expect(id).toBe(store.getState().tasks.at(-1)?.id);
+    act(() => store.getState().closeTaskDialog());
+    expect(link).toHaveFocus();
+    fireEvent.click(btn('撤销'));
+    expect(editor().value).toBe(source);
+    expect(btn('转成任务')).toHaveFocus();
+    fireEvent.click(btn('转成任务'));
+    const next = store.getState().tasks.at(-1)!;
+    await act(() => store.getState().updateTask(next.id, { title: '新的结论', boardStatus: 'done' }));
+    expect(preview().getByRole('checkbox', { name: '新的结论' })).toHaveAttribute('aria-checked', 'true');
+    await act(async () => { await store.getState().deleteTask(next.id); });
+    expect(editor().value).toBe(source);
+    expect(current().refs).toEqual([phase]);
+    expect(btn('转成任务')).toBeInTheDocument();
+  });
+
+  it('未选项目时进入今天的临时待办，且标题下可以取消关联', () => {
+    setNote('- [ ] 回复邮件', { projectId: null, refs: [] });
+    render(<NotesView />);
+    fireEvent.click(btn('转成临时待办'));
+    expect(store.getState().tasks[0]).toMatchObject({ projectId: null, personalTodoLane: 'today', title: '回复邮件' });
+    fireEvent.click(btn('取消关联：回复邮件'));
+    expect(current().refs).toEqual([]);
+    expect(preview().getByRole('button', { name: /回复邮件.*待开始/ })).toBeInTheDocument();
+  });
+
+  it('项目预览允许转换，普通清单仍只读，返回记录保留项目笔记页和阶段筛选', () => {
+    setNote('- [ ] 后续行动\n\n' + noteLink(phase, '阶段'));
+    store.setState({ view: 'projects', selectedProjectId: project.id });
+    render(<ProjectNotesPanel projectId={project.id} notes={[current()]} phase={phase.id} />);
+    expect(screen.getByRole('checkbox', { name: '后续行动' })).toBeDisabled();
+    fireEvent.click(btn('转成任务'));
+    expect(current().content).toContain('#sg/task/');
+    fireEvent.click(btn(/阶段2/));
+    expect(store.getState().pendingProjectTarget).toEqual({ kind: 'milestone', id: phase.id, tab: 'milestones' });
+    act(() => store.getState().goBack());
+    expect(store.getState().pendingProjectTarget).toMatchObject({ kind: 'tab', tab: 'notes', phase: phase.id });
+  });
+});
+
+describe('笔记正文关联', () => {
+  it('从项目笔记进入阶段再返回，焦点回到刚才的正文链接', () => {
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() });
+    onTestFinished(() => { Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView'); });
+    setNote('见 ' + noteLink(phase, '阶段'));
+    store.setState({ view: 'projects', selectedProjectId: project.id, pendingProjectTarget: { kind: 'tab', tab: 'notes', phase: 'all' } });
+    render(<ProjectsView />);
+    fireEvent.click(preview().getByRole('button'));
+    expect(screen.getByRole('tab', { name: /阶段与交付/ })).toHaveAttribute('aria-selected', 'true');
+    act(() => store.getState().goBack());
+    expect(preview().getByRole('button')).toHaveFocus();
+  });
+
+  it('特殊字符、改名和同名目标使用稳定 ID，取消链接不改外链、代码和临近正文', () => {
+    const ref = { kind: 'task' as const, id: '特殊/(id)#' };
+    const link = noteLink(ref, '核对 [A] *B*');
+    expect(todoLine('- [ ] ' + link, 0)?.taskId).toBe(ref.id);
+    expect(parseNoteLink('#sg/task/%xy')).toBeNull();
+    const rest = ' [网页](https://example.org)\n\n~~~\n' + link + '\n~~~\n`' + link + '`';
+    expect(unlinkNote('见' + link + rest)).toBe('见核对 \\[A\\] \\*B\\*' + rest);
+    expect(unlinkNote(link, task)).toBe(link);
+  });
+
+  it('过滤项目外对象，回车选中，避免中文选词误触，删除正文链接仍保留关联', () => {
+    setNote('开头');
+    const t = seed.tasks.find((t) => t.id === task.id)!;
+    store.setState({ tasks: [{ ...t, title: '排版检查' }, { ...t, title: '排版外部', id: 'other', projectId: 'other' }] });
+    render(<NotesView />);
+    type('开头@排版');
+    expect(screen.getAllByRole('option')).toHaveLength(1);
+    fireEvent.keyDown(editor(), { key: 'Enter', keyCode: 229 });
+    expect(current().content).toBe('开头@排版');
+    key('Enter');
+    expect(current().content).toBe('开头' + noteLink(task, '排版检查'));
+    type(current().content + '＠排版');
+    fireEvent.click(screen.getByRole('option', { name: /已关联/ }));
+    expect(current().refs).toEqual([phase, task]);
+    type('删除正文链接');
+    expect(current().refs).toEqual([phase, task]);
+  });
+
+  it('支持方向键、Esc 和中间插入，邮件地址不弹出候选', () => {
+    setNote('标题');
+    render(<NotesView />);
+    type('a@b.com');
+    expect(screen.queryByRole('listbox')).toBeNull();
+    type('前文@');
+    key('Escape');
+    expect(screen.queryByRole('listbox')).toBeNull();
+    fireEvent.change(editor(), { target: { value: '前文@ 后文', selectionStart: 3, selectionEnd: 3 } });
+    key('ArrowDown');
+    expect(screen.getAllByRole('option')[1]).toHaveAttribute('aria-selected', 'true');
+    key('Enter');
+    expect(editor().value).toMatch(/^前文\[.+\]\(#sg\/.+\) 后文$/);
+    expect(editor().selectionStart).toBe(editor().value.indexOf(' 后文'));
+  });
+
+  it('从正文打开交付物后可以回到原筛选和焦点，换项目后清空关联并保留普通链接', async () => {
+    setNote('查找 ' + noteLink(delivery, '报告') + ' [站点](https://example.org)', { refs: [delivery] });
+    render(<NotesView />);
+    fireEvent.change(screen.getByLabelText('搜索笔记'), { target: { value: '查找' } });
+    const link = preview().getByRole('button');
+    fireEvent.click(link);
+    expect(store.getState().pendingProjectTarget).toMatchObject({ kind: 'deliverable', id: delivery.id });
+    act(() => store.getState().goBack());
+    expect(screen.getByLabelText('搜索笔记')).toHaveValue('查找');
+    expect(link).toHaveFocus();
+    await act(() => store.getState().updateNote(base.id, { projectId: null }));
+    expect(current().refs).toEqual([]);
+    expect(editor().value).toBe('查找 报告 [站点](https://example.org)');
+    expect(preview().getByRole('link')).toHaveAttribute('href', 'https://example.org');
+  });
+});

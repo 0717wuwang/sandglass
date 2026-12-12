@@ -1,3 +1,4 @@
+import { removeNoteRef, unlinkNote } from '../domain/noteLinks';
 import { orphanWaiters, patchWaiters, releaseWaiters, releasedMessage } from '../domain/waiting';
 import { externalUrl, LINK_HINT, materialKey, moveSharedMaterials, sharedMaterialMoves, type DeliverableInput, needsDeliveryCheck, pruneMaterials, writeDeliverable } from '../domain/deliverables';
 import { countsForProgress } from '../domain/telemetry';
@@ -345,7 +346,7 @@ export function createProjectActions(set: SetStore, get: GetStore): ProjectActio
             t.projectId === id ? { ...t, projectId: null, milestoneId: null, deliverableId: null } : t,
           ),
           // 笔记保留，但不再挂在已删除的项目上；关联的阶段 / 任务 / 交付物都属于这个项目，一并清掉
-          notes: s.notes.map((n) => (n.projectId === id ? { ...n, projectId: null, refs: [] } : n)),
+          notes: s.notes.map((n) => (n.projectId === id ? { ...n, projectId: null, refs: [], content: unlinkNote(n.content) } : n)),
           settings:
             statusBar.pinnedDdlProjectId === id
               ? { ...s.settings, statusBar: { ...statusBar, pinnedDdlProjectId: null } }
@@ -433,6 +434,7 @@ export function createProjectActions(set: SetStore, get: GetStore): ProjectActio
               }
             : p,
         ),
+        notes: s.notes.map(n => n.projectId === projectId ? removeNoteRef(n, { kind: 'milestone', id: milestoneId }) : n),
         tasks: s.tasks.map((t) => (t.milestoneId === milestoneId ? { ...t, milestoneId: null } : t)),
       }));
       await get().persist();
@@ -494,8 +496,7 @@ export function createProjectActions(set: SetStore, get: GetStore): ProjectActio
               })
             : p,
         ),
-        notes: s.notes.map(n => n.projectId === projectId && n.refs.some(r => r.kind === 'deliverable' && r.id === deliverableId)
-          ? { ...n, refs: n.refs.filter(r => r.kind !== 'deliverable' || r.id !== deliverableId) } : n),
+        notes: s.notes.map(n => n.projectId === projectId ? removeNoteRef(n, { kind: 'deliverable', id: deliverableId }) : n),
         tasks: patchWaiters(s.tasks, orphanWaiters('deliverable', deliverableId, s.tasks, projectId)).map((t) =>
           t.projectId === projectId && t.deliverableId === deliverableId ? { ...t, deliverableId: null } : t,
         ),

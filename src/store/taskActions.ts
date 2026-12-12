@@ -1,6 +1,7 @@
 import { blockedWaitTargets, currentWaitFields, orphanWaiters, patchWaiters, releasedMessage } from '../domain/waiting';
 import { arrangeEndOfDay, deferCountAfter, rescheduleTaskList } from '../domain/reschedule';
 import { applyTaskPatch, buildTask, uid } from '../domain/taskPatch';
+import { noteLink, removeNoteRef, todoLine, todoTitle } from '../domain/noteLinks';
 import type { WindowOpBody } from '../domain/windowOps';
 import { timerIsActive, timerService } from '../platform/timerService';
 import { shiftIso, todayIso } from '../utils/date';
@@ -9,6 +10,51 @@ import type { Persistence } from './persistence';
 
 export function createTaskActions(set: SetStore, get: GetStore, commitOp: Persistence['commitOp']): TaskActions {
   return {
+    convertNoteTodo: (note, offset) => {
+      // 位置只对本次渲染的原文有效。同步写入两边，再统一保存，连点也只会建一次。
+      const { notes, projects, tasks } = get();
+      if (!notes.includes(note)) return null;
+      const row = todoLine(note.content, offset);
+      if (!row || row.checked || row.taskId) return null;
+      const title = todoTitle(row.text);
+      const project = projects.find((p) => p.id === note.projectId);
+      if (!title || (note.projectId && !project)) return null;
+      const phases = project?.milestones.filter((m) => note.refs.some((r) => r.kind === 'milestone' && r.id === m.id));
+      const now = Date.now();
+      const task = buildTask({
+        title, projectId: note.projectId, milestoneId: phases?.length === 1 ? phases[0].id : null,
+        personalTodoLane: project ? undefined : 'today',
+      }, uid('task'), now);
+      const ref = { kind: 'task' as const, id: task.id };
+      const converted = '- [ ] ' + noteLink(ref, title);
+      const content = note.content.slice(0, offset) + converted + note.content.slice(offset + row.line.length);
+      set({
+        tasks: project ? [...tasks, task] : [task, ...tasks],
+        notes: notes.map((n) => n === note ? { ...n, content, refs: [...n.refs, ref], updatedAt: now } : n),
+      });
+      void get().persist();
+      return { task, noteId: note.id, original: row.line, converted, offset };
+    },
+
+    undoNoteConversion: ({ task, noteId, original, converted, offset }) => {
+      const { notes, tasks, timer, focusSessions, projects } = get();
+      const note = notes.find((n) => n.id === noteId);
+      const target = '#sg/task/' + task.id;
+      // 只回退原来那一行。任务一旦被编辑、计时或被其他内容使用，就不能悄悄删除。
+      if (!note || !tasks.includes(task) || note.projectId !== task.projectId ||
+        todoLine(note.content, offset)?.line !== converted || timer.taskId === task.id ||
+        focusSessions.some((f) => f.taskId === task.id) || projects.some((p) => p.resumeTaskId === task.id) ||
+        tasks.some((t) => t.waitingOn?.kind === 'task' && t.waitingOn.id === task.id) ||
+        notes.some((n) => n !== note && (n.content.includes(target) || n.refs.some((r) => r.kind === 'task' && r.id === task.id)))) return false;
+      const content = note.content.slice(0, offset) + original + note.content.slice(offset + converted.length);
+      if (content.includes(target)) return false;
+      const refs = note.refs.filter((r) => r.kind !== 'task' || r.id !== task.id);
+      set({ tasks: tasks.filter((t) => t !== task), notes: notes.map((n) =>
+        n === note ? { ...n, content, refs, updatedAt: Date.now() } : n) });
+      void get().persist();
+      return true;
+    },
+
     addTask: async (input) => {
       const fields = currentWaitFields(input.waitingOn, get().tasks, get().projects);
       const task = buildTask({ ...input, ...fields }, uid('task'), Date.now());
@@ -129,7 +175,10 @@ export function createTaskActions(set: SetStore, get: GetStore, commitOp: Persis
       }
       set((s) => {
         const deleted = s.tasks.find(t => t.id === id);
-        return { tasks: patchWaiters(s.tasks.filter(t => t.id !== id), orphanWaiters('task', id, s.tasks, deleted?.projectId ?? undefined)) };
+        return {
+          tasks: patchWaiters(s.tasks.filter(t => t.id !== id), orphanWaiters('task', id, s.tasks, deleted?.projectId ?? undefined)),
+          notes: s.notes.map((n) => removeNoteRef(n, { kind: 'task', id })),
+        };
       });
       await get().persist();
       return true;

@@ -4,6 +4,7 @@ import { buildStatusBarContext, computeTodayStats } from '../domain/telemetry';
 import { NAV_LABEL } from '../domain/nav';
 import { todayTodoCount } from '../domain/projectStatus';
 import { uid } from '../domain/taskPatch';
+import { unlinkNote } from '../domain/noteLinks';
 import type { NavView, NoteItem, NoteTemplate } from '../domain/types';
 import { currentWindowLabel, desktopBridge, type WindowLabel } from '../platform/desktop';
 import { IDLE_TIMER, timerService } from '../platform/timerService';
@@ -137,12 +138,12 @@ export const useSandglassStore = create<SandglassStore>((set, get) => {
     setCmdkOpen: (open) => set({ cmdkOpen: open, cmdkSwitch: false }),
     openTaskSwitch: () => set({ cmdkOpen: true, cmdkSwitch: true }),
     setSelectedProjectId: (id) => set({ selectedProjectId: id }),
-    openProject: (projectId, milestoneId = null, tab = 'board') =>
+    openProject: (projectId, milestoneId = null, tab = 'board', origin) =>
       set((s) => ({
         selectedProjectId: projectId,
         pendingProjectTarget: milestoneId ? { kind: 'milestone', id: milestoneId, tab } : null,
         view: 'projects',
-        backStack: pushBack(s, 'projects'),
+        backStack: pushBack(s, 'projects', origin),
       })),
     openProjectContext: (projectId, origin, sourceId) =>
       set((s) => ({
@@ -270,7 +271,11 @@ export const useSandglassStore = create<SandglassStore>((set, get) => {
 
     updateNote: async (id, patch) => {
       set((s) => ({
-        notes: s.notes.map((n) => (n.id === id ? { ...n, ...patch, updatedAt: Date.now() } : n)),
+        notes: s.notes.map((n) => {
+          if (n.id !== id) return n;
+          const next = { ...n, ...patch, updatedAt: Date.now() };
+          return next.projectId === n.projectId ? next : { ...next, refs: [], content: unlinkNote(next.content) };
+        }),
       }));
       await get().persist();
     },

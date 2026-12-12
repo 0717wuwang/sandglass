@@ -1,5 +1,6 @@
 import type { StoreApi } from 'zustand';
 import type { NewTaskInput } from '../domain/taskPatch';
+import type { NoteConversion } from '../domain/noteLinks';
 import type { DeliverableInput } from '../domain/deliverables';
 import type {
   DayGrade,
@@ -34,7 +35,8 @@ export type ProjectTarget = { kind: 'milestone'; id: string; tab?: 'board' | 'mi
   | { kind: 'tab'; tab: 'board' | 'milestones' | 'notes' | 'context'; phase: string; sourceId?: string };
 export interface NoteReturn {
   noteId: string;
-  deliverableId: string;
+  deliverableId?: string;
+  sourceId?: string;
   filter: 'all' | NoteTemplate;
   query: string;
 }
@@ -137,7 +139,7 @@ export interface SandglassStore extends TaskActions, ProjectActions, FocusAction
   setCmdkOpen: (open: boolean) => void;
   openTaskSwitch: () => void;
   setSelectedProjectId: (id: string | null) => void;
-  openProject: (projectId: string, milestoneId?: string | null, tab?: 'board' | 'milestones') => void;
+  openProject: (projectId: string, milestoneId?: string | null, tab?: 'board' | 'milestones', origin?: NavigationOrigin) => void;
   openProjectContext: (projectId: string, origin?: NavigationOrigin, sourceId?: string) => void;
   openDeliverable: (projectId: string, deliverableId: string, origin?: NavigationOrigin, sourceId?: string) => void;
   consumeProjectTarget: () => void;
@@ -193,6 +195,8 @@ export interface BackEntry extends NavigationOrigin {
 
 
 export interface TaskActions {
+  convertNoteTodo: (note: NoteItem, offset: number) => NoteConversion | null;
+  undoNoteConversion: (conversion: NoteConversion) => boolean;
   addTask: (input: NewTaskInput) => Promise<Task>;
   applyPersonalTodoAction: (action: PersonalTodoAction) => Promise<void>;
   /** 补记计划外产出：时长可以不填，不填只记成果，不记专注（R4） */

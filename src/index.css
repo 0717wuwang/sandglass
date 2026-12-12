@@ -376,6 +376,68 @@ button {
 .sg-prose li {
   margin: 0.25rem 0;
 }
+.sg-prose .sg-note-todo {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-height: 2.5rem;
+  margin: 0 -0.5rem 0 -1.85rem;
+  padding: 0.25rem 0.5rem;
+  border-radius: var(--radius-md);
+  transition: background-color 120ms ease;
+}
+.sg-note-todo > div > input[type='checkbox'],
+.sg-note-todo > div > p > input[type='checkbox'] {
+  display: none;
+}
+.sg-note-todo > div > p {
+  margin: 0;
+}
+.sg-note-todo > [role='checkbox'] {
+  color: var(--ink-muted);
+}
+.sg-note-todo:has(.sg-note-link) > [role='checkbox'] {
+  color: var(--accent-ink);
+}
+.sg-note-todo[data-done] > [role='checkbox'] {
+  color: var(--success);
+}
+.sg-note-link {
+  color: var(--accent-ink);
+  font-weight: 550;
+  text-align: left;
+  overflow-wrap: anywhere;
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-underline-offset: 3px;
+}
+.sg-note-link:hover, button:hover > .sg-note-link {
+  background: var(--accent-soft);
+}
+.sg-note-todo[data-done] > div:not(:has(ul, ol)), .sg-note-todo[data-done] > button > .sg-note-link {
+  color: var(--ink-muted);
+  text-decoration: line-through;
+}
+.sg-note-todo:has(.sg-note-convert):is(:hover, :focus-within) {
+  background: var(--accent-soft);
+}
+.sg-note-convert {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 0.25rem;
+  padding: 0.35rem 0.5rem;
+  background: var(--accent);
+  border-radius: var(--radius-md);
+  font-size: 12px;
+  font-weight: 600;
+}
+@media (hover: hover) and (pointer: fine) {
+  .sg-note-todo:not(:hover, :focus-within) .sg-note-convert {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
 .sg-prose code {
   font-family: var(--font-mono);
   font-size: 0.88em;
