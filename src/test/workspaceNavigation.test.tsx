@@ -538,15 +538,19 @@ it.each(['档案', '数据'])('原生查看今日沙层从已挂载的%s页签�
 it.each([false, true])('切换时落盘失败仍显示当前草稿，重试按最新输入保存（改回旧说明=%s）', async (revertNotes) => {
   const a = { ...snapshot.tasks[0], title: '待存任务' }, b = { ...snapshot.tasks[1], title: '准备打开的目标' };
   useSandglassStore.setState({ tasks: [a, b], persist: initialStore.persist });
-  const save = vi.spyOn(sandglassRepository, 'save').mockRejectedValueOnce(new Error('测试写入失败')).mockResolvedValue(undefined);
+  const save = vi.spyOn(sandglassRepository, 'save').mockResolvedValue(undefined);
   try {
     useSandglassStore.getState().openTaskDialog({ taskId: a.id });
     render(<App />);
     const notes = await screen.findByPlaceholderText(/补充参数设置/);
+    // 先完成启动时的日结保存，确保写入失败发生在本次任务编辑。
+    await act(async () => useSandglassStore.getState().flushPersist(true));
+    save.mockClear().mockRejectedValueOnce(new Error('测试写入失败'));
     fireEvent.change(notes, { target: { value: '待存草稿' } });
     chooseTaskDetails(b.title);
     fireEvent.click(await screen.findByRole('button', { name: `保存并打开「${b.title}」` }));
     await waitFor(() => expect(useSandglassStore.getState().toast).toContain('测试写入失败'));
+    expect(save.mock.calls[0][0].tasks.find(t => t.id === a.id)?.notes).toBe('待存草稿');
     expect(notes).toHaveValue('待存草稿');
     expect(useSandglassStore.getState().taskDialog.taskId).toBe(a.id);
     if (revertNotes) fireEvent.change(notes, { target: { value: a.notes } });
