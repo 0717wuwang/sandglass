@@ -7,7 +7,10 @@ import { PixelMeter } from '../../components/PixelMeter';
 import { ProjectLinkKind } from '../../components/ProjectLinkKind';
 import { Segmented } from '../../components/Segmented';
 import { Select } from '../../components/Select';
-import { phaseName } from '../../domain/phase';
+import { WorkSignals } from '../../components/WorkSignals';
+import { StatusMark } from '../../components/StatusMark';
+import { nextStep } from '../../domain/workProgress';
+import { phaseCode, phaseName } from '../../domain/phase';
 import { projectRelations, type ProjectRelation } from '../../domain/projectRelations';
 import type { ProjectHealthItem } from '../../domain/telemetry';
 import { PROJECT_STATUS_LABEL, type Task } from '../../domain/types';
@@ -24,33 +27,48 @@ type Props = {
 };
 
 function Summary({ item, open }: { item: ProjectHealthItem; open: () => void }) {
-  const { project, progress, progressPercent } = item;
+  const { project, progress, progressPercent, work } = item;
   const current = project.milestones.find(m => !m.done);
-  const delivered = project.deliverables.filter(d => d.status === 'delivered').length;
   const next = project.deliverables.find(d => d.status === 'review') ??
-    project.deliverables.find(d => d.status !== 'delivered' && d.milestoneId === current?.id);
+    project.deliverables.find(d => d.status === 'rework') ??
+    project.deliverables.find(d => d.status !== 'delivered' && d.milestoneId === (current?.id ?? null)) ??
+    project.deliverables.find(d => d.status !== 'delivered');
+  const pending = current && nextStep(work.phases.get(current.id)!) === '待收尾';
+  const action = project.status === 'blocked' ? project.blockedReason || '等待跟进' :
+    pending ? '待收尾 · ' + phaseName(current.title) :
+    next ? (next.status === 'review' ? '验收 · ' : next.status === 'rework' ? '返工 · ' : '待交付 · ') + next.title :
+    item.nextTask ? '下一项 · ' + item.nextTask.title : work.blocked ? '等待返工' :
+    work.waiting ? '在等 ' + work.waiting + ' 项' :
+    !current && nextStep(work) === '待收尾' ? '项目待收尾' : '暂无待推进事项';
   return <button type="button" onClick={open} title={project.title} aria-label={'查看项目：' + project.title}
     className="group block w-full min-w-0 space-y-2 text-left">
     <span className="flex items-center gap-2 font-semibold group-hover:text-[var(--accent-ink)]">
       <i className="size-2 shrink-0 rounded-[var(--radius-dot)]" style={{ background: project.color }} />
-      <span className="line-clamp-2 text-sm [overflow-wrap:anywhere]">{project.title}</span><ArrowUpRight size={13} className="ml-auto shrink-0" />
+      <span className="line-clamp-2 text-sm [overflow-wrap:anywhere]">{project.title}</span>
+      <span className="ml-auto inline-flex shrink-0 items-center gap-1 text-[11px] font-medium">
+        <StatusMark status={project.status} size={12} />{PROJECT_STATUS_LABEL[project.status]}
+      </span><ArrowUpRight size={13} className="shrink-0" />
     </span>
-    <span className="flex items-center gap-2">
-      <span className="truncate">{current ? '阶段' + progress.phaseIndex + ' · ' + phaseName(current.title)
-        : progress.phaseCount ? '阶段已全部完成' : PROJECT_STATUS_LABEL[project.status]}</span>
-      <span className="font-mono-num ml-auto shrink-0" title="阶段推进">{progressPercent}%</span>
-    </span>
-    <PixelMeter blocks={24} height={6} value={progressPercent} color={project.color} />
-    <span className="flex items-center justify-between gap-2 text-[var(--ink-secondary)]">
-      <span>已交付 {delivered}/{project.deliverables.length}</span>
+    {progress.phaseCount > 0 ? <>
+      <span className="flex items-center gap-2">
+        <span className="truncate">{current ? phaseCode(progress.phaseIndex - 1) + ' · ' + phaseName(current.title) : '阶段已全部收尾'}</span>
+        <span className="font-mono-num ml-auto shrink-0">收尾 {work.closed}/{progress.phaseCount}</span>
+      </span>
+      <span className="flex gap-0.5 overflow-hidden" aria-hidden>
+        {project.milestones.map((m, i) => <i key={m.id} title={phaseCode(i) + ' · ' + phaseName(m.title)}
+          className="h-1.5 min-w-0 flex-1 rounded-[var(--radius-bar)]"
+          style={{ background: m.done ? 'var(--success)' : m === current ? 'var(--progress)' : 'var(--hairline-strong)' }} />)}
+      </span>
+    </> : work.total > 0 && <PixelMeter blocks={20} height={6} value={progressPercent} color="var(--progress)" />}
+    <span className="flex flex-wrap items-center gap-2 text-[var(--ink-secondary)]">
+      {work.total > 0 && <span>任务 {work.done}/{work.total}</span>}
+      {work.deliveries > 0 && <span>已交付 {work.delivered}/{work.deliveries}</span>}
       <span className={item.daysLeft !== null && item.daysLeft < 0 ? 'text-[var(--danger)]' : ''}>
         {project.deadline ? project.deadline.slice(5) + ' 截止' : '未设截止日'}
       </span>
     </span>
-    <span className="line-clamp-2 text-[var(--ink-secondary)] [overflow-wrap:anywhere]" title={project.blockedReason || next?.title || item.nextTask?.title}>
-      {project.status === 'blocked' ? '受阻 · ' + (project.blockedReason || '等待跟进') : next ?
-        (next.status === 'review' ? '待验收 · ' : '待交付 · ') + next.title : item.nextTask ? '下一项 · ' + item.nextTask.title : '暂无待推进事项'}
-    </span>
+    <WorkSignals row={work} />
+    <span className="line-clamp-2 text-[var(--ink-secondary)] [overflow-wrap:anywhere]" title={action}>{action}</span>
   </button>;
 }
 

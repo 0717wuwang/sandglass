@@ -3,7 +3,9 @@ import { TaskCheck } from './TaskCheck';
 import { LocalMaterial } from './LocalMaterial';
 import { MaterialReuse } from './MaterialReuse';
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { ChevronDown, ChevronRight, NotebookPen, Pencil, SquareCheck, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronRight, NotebookPen, Pencil, Trash2 } from 'lucide-react';
+import { StatusMark } from '../../components/StatusMark';
+import { countsForProgress, type ProjectWork } from '../../domain/workProgress';
 import { waitersOf } from '../../domain/waiting';
 import { Select } from '../../components/Select';
 import { DELIVERABLE_OPTIONS } from '../../components/statusOptions';
@@ -35,7 +37,8 @@ function EvidenceTag() {
   return <span className="shrink-0 rounded-[var(--radius-sm)] bg-[var(--accent-soft)] px-1.5 text-[10.5px] leading-[18px] text-[var(--accent-ink)]">依据</span>;
 }
 
-export function DeliverableCard({ project, item: d, tasks, target, edit, panoramaOrigin }: {
+export function DeliverableCard({ project, item: d, tasks, work, waiting, target, edit, panoramaOrigin }: {
+  work?: ProjectWork; waiting?: Task[];
   project: Project; item: Deliverable; tasks: Task[]; target?: { sourceId?: string };
   panoramaOrigin?: NavigationOrigin;
   edit: (section: 'title' | 'materials' | 'criteria', origin: HTMLElement) => void;
@@ -48,8 +51,11 @@ export function DeliverableCard({ project, item: d, tasks, target, edit, panoram
   const region = useId();
   const materials = deliverableMaterials(project, d);
   const projects = useSandglassStore(s => s.projects);
-  const waiters = waitersOf('deliverable', d.id, tasks, project.id);
-  const relatedTasks = [...tasks.filter(t => t.projectId === project.id && t.deliverableId === d.id && !waiters.includes(t)), ...waiters];
+  const waiters = waiting ?? waitersOf('deliverable', d.id, tasks, project.id);
+  const own = work?.deliveriesById.get(d.id) ?? tasks.filter(t => t.projectId === project.id && t.deliverableId === d.id);
+  const counted = own.filter(countsForProgress);
+  const blocked = own.find(t => work?.blockedIds.has(t.id));
+  const relatedTasks = [...own.filter(t => !waiters.includes(t)), ...waiters];
   const relatedNotes = deliverableNotes(notes, project.id, d.id);
   const checked = d.criteria.filter(c => c.checkedOn).length;
   const evidence = materials.filter(m => m.evidence).length + relatedNotes.filter(n => isNoteEvidence(n, d.id)).length;
@@ -72,6 +78,7 @@ export function DeliverableCard({ project, item: d, tasks, target, edit, panoram
     <button type="button" className="sg-link text-[11px]" onClick={e => edit(part, e.currentTarget)}>{empty ? '添加' : '编辑'}</button>
   );
   const summary = [
+    counted.length ? `任务 ${counted.filter(t => t.done).length}/${counted.length}` : '',
     d.criteria.length ? `条件 ${checked}/${d.criteria.length}` : '',
     waiters.length ? `${waiters.length} 项在等` : '',
     materials.length ? `材料 ${materials.length}` : '',
@@ -79,17 +86,26 @@ export function DeliverableCard({ project, item: d, tasks, target, edit, panoram
   ].filter(Boolean).join(' · ');
 
   return (
-    <div ref={card} className="sg-row min-w-0 py-1.5">
-      <div className="flex items-center gap-2">
+    <div ref={card} className="sg-row @container min-w-0 py-1.5">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
         {panoramaOrigin ? <h3 className="min-w-0 flex-1 break-words text-sm font-semibold">{d.title}</h3> :
         <button type="button" aria-expanded={expanded} aria-controls={region} onClick={() => setExpanded(!expanded)}
-          className="flex min-w-0 flex-1 items-center gap-1.5 py-1 text-left text-[13px] font-semibold">
+          className="flex min-w-0 flex-[1_1_120px] items-center gap-1.5 py-1 text-left text-[13px] font-semibold">
           {expanded ? <ChevronDown size={14} className="shrink-0 text-[var(--ink-muted)]" /> : <ChevronRight size={14} className="shrink-0 text-[var(--ink-muted)]" />}
           <span className="min-w-0 break-words">{d.title}</span>
         </button>}
-        {summary && <span className="font-mono-num shrink-0 text-[11px] text-[var(--ink-muted)]">{summary}</span>}
+        {summary && <span className={'font-mono-num text-[11px] text-[var(--ink-muted)] @max-[540px]:order-last @max-[540px]:basis-full' +
+          (panoramaOrigin ? '' : ' @max-[540px]:pl-5')}>{summary}</span>}
+        {blocked?.waitingOn && <button type="button" className="inline-flex max-w-40 items-center gap-1 text-[11px] text-[var(--danger)] hover:underline @max-[540px]:order-last"
+          title={blocked.title + ' · 等返工 · ' + blocked.waitingFor} data-source={'blocked-' + blocked.id}
+          onClick={() => store().openDeliverable(blocked.waitingOn!.projectId, blocked.waitingOn!.id, origin('blocked-' + blocked.id))}>
+          <StatusMark status="blocked" size={12} /><span className="truncate">受阻 · {blocked.waitingFor}</span>
+        </button>}
         <Select ref={status} ariaLabel={'交付物验收状态：' + d.title} variant="chip" value={d.status} options={DELIVERABLE_OPTIONS}
           onChange={value => void store().chooseDeliverableStatus(project.id, d.id, value)} />
+        {d.status === 'review' && project.status !== 'done' && <button type="button"
+          aria-label={'验收交付物：' + d.title} className="sg-link text-xs"
+          onClick={() => store().openDeliveryCheck(project.id, d.id)}>验收</button>}
       </div>
 
       {expanded && (
@@ -132,7 +148,7 @@ export function DeliverableCard({ project, item: d, tasks, target, edit, panoram
                 <div key={t.id} className={item}>
                   {panoramaOrigin && !waiters.includes(t) && <TaskCheck task={t} />}
                   <button type="button" className={itemButton} data-source={t.id} onClick={() => store().openTaskDialog({ taskId: t.id, origin: origin(t.id) })}>
-                    {(!panoramaOrigin || waiters.includes(t)) && <SquareCheck size={14} className="shrink-0 text-[var(--ink-muted)]" />}
+                    {(!panoramaOrigin || waiters.includes(t)) && <StatusMark status={t.boardStatus} />}
                     <span className={'min-w-0 truncate' + (t.done ? ' text-[var(--ink-muted)] line-through' : '')}>{t.title}</span>
                     {waiters.includes(t) && <span className="sg-chip text-[10.5px]">在等它</span>}
                     {t.projectId !== project.id && <span className="text-[11px] text-[var(--ink-muted)]">{projects.find(p => p.id === t.projectId)?.title}</span>}

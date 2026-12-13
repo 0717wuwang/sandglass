@@ -3,6 +3,7 @@ import { FolderKanban, SearchX } from 'lucide-react';
 import { EmptyState } from '../../../components/EmptyState';
 import { buildPanorama, deliveryKey, filterPanorama, initialBranches, type MapFilter, type MapLayout, type PanoramaReturn } from '../../../domain/panorama';
 import type { Project } from '../../../domain/types';
+import type { ProjectWork } from '../../../domain/workProgress';
 import { waitTarget } from '../../../domain/waiting';
 import { useLocalPref } from '../../../hooks/useLocalPref';
 import { useToday } from '../../../hooks/useToday';
@@ -17,7 +18,8 @@ import './panorama.css';
 
 const isMapLayout = (v: unknown): v is MapLayout => v === 'down' || v === 'side' || v === 'outline' || v === 'across';
 
-export default function Panorama({ ref, project, restore, milestoneFilter, setMilestoneFilter, pendingDelivery, clearDelivery, ...editors }: Editors & {
+export default function Panorama({ ref, project, work, restore, milestoneFilter, setMilestoneFilter, pendingDelivery, clearDelivery, ...editors }: Editors & {
+  work: ProjectWork;
   ref: React.Ref<() => PanoramaReturn>;
   setMilestoneFilter?: (id: string) => void;
   project: Project; restore?: PanoramaReturn; milestoneFilter: string; pendingDelivery?: string; clearDelivery: () => void;
@@ -26,7 +28,7 @@ export default function Panorama({ ref, project, restore, milestoneFilter, setMi
   const projects = useSandglassStore(s => s.projects);
   const release = useSandglassStore(s => s.lastRelease);
   const today = useToday();
-  const allPhases = useMemo(() => buildPanorama(project, projects, tasks), [project, projects, tasks]);
+  const allPhases = useMemo(() => buildPanorama(project, projects, tasks, work), [project, projects, tasks, work]);
   const phases = useMemo(() => milestoneFilter === 'all' ? allPhases :
     allPhases.filter(p => p.phase?.id === milestoneFilter), [allPhases, milestoneFilter]);
   const ready = useMemo(() => {

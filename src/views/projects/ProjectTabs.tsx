@@ -6,6 +6,8 @@ import { ChevronDown, GripVertical, Plus, Search } from 'lucide-react';
 import type { ProjectHealthItem } from '../../domain/telemetry';
 import type { ProjectStatus } from '../../domain/types';
 import { PROJECT_STATUS_TONE } from '../../components/statusOptions';
+import { StatusMark } from '../../components/StatusMark';
+import { nextStep } from '../../domain/workProgress';
 import { isoDateOfTs } from '../../utils/date';
 import { isImeKey } from '../../utils/ime';
 
@@ -81,11 +83,14 @@ export function SwitcherRow({
 
 /** 未归档项目的右侧小字：推进中显示进度，其余显示状态 */
 function projectMeta(h: ProjectHealthItem): ReactNode {
-  return h.project.status === 'active' ? (
-    `${h.progressPercent}%`
-  ) : (
-    <span style={{ color: PROJECT_STATUS_TONE[h.project.status].fg }}>{STATUS_SHORT[h.project.status]}</span>
-  );
+  const status = h.project.status;
+  const step = h.progressPercent === 100 && nextStep(h.work);
+  const percent = status === 'active' && (h.progress.phaseCount > 0 || h.totalTasks > 0);
+  return <span className="inline-flex items-center gap-1" style={{ color: PROJECT_STATUS_TONE[status].fg }}
+    title={percent ? (h.progress.phaseCount ? '阶段推进 ' : '任务完成 ') + h.progressPercent + '%' : undefined}>
+    <StatusMark status={status} size={12} />
+    {percent ? step || `${h.progressPercent}%` : STATUS_SHORT[status]}
+  </span>;
 }
 
 /** 可上下拖动排序的未归档项目列表（页头切换菜单和竖排侧栏共用） */
@@ -241,7 +246,7 @@ export function ProjectSwitcherMenu({
                       }}
                     >
                       {f !== 'all' && (
-                        <span className="h-1.5 w-1.5 rounded-[var(--radius-dot)]" style={{ background: PROJECT_STATUS_TONE[f].fg }} />
+                        <StatusMark status={f} size={12} />
                       )}
                       {f === 'all' ? '全部' : STATUS_SHORT[f]}
                       <span className="font-mono-num opacity-70">{counts[f]}</span>

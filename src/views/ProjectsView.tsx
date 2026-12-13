@@ -8,6 +8,7 @@ import type { OverviewReturn, ProjectTarget } from '../store/types';
 import { isWidthIn } from '../utils/resizable';
 import { ProjectTemplateDialog } from './projects/ProjectTemplateDialog';
 import { PhasesPanel } from './projects/PhasesPanel';
+import { PhaseStrip } from './projects/PhaseStrip';
 import { ProjectHeader, ProjectToolbar, type StudioTab } from './projects/ProjectHeader';
 import { ProjectNotesPanel } from './projects/ProjectNotesPanel';
 import { ProjectSettingsPanel } from './projects/ProjectSettingsPanel';
@@ -162,12 +163,15 @@ export function ProjectsView() {
             onSidebarLayout={sidebarMode ? undefined : () => setLayout('sidebar')}
           />
 
+          {(studioTab === 'board' || studioTab === 'milestones') && (
+            <PhaseStrip health={activeHealth} board={studioTab === 'board'} value={milestoneFilter} onChange={setMilestoneFilter} />
+          )}
           {studioTab === 'board' && (
             <TaskBoard key={activeProject.id} project={activeProject} projectTasks={projectTasks} milestoneFilter={milestoneFilter} />
           )}
           {/* 按项目重置弹窗与表单的草稿 */}
           {studioTab === 'milestones' && (
-            <PhasesPanel key={activeProject.id} project={activeProject} projectTasks={projectTasks}
+            <PhasesPanel key={activeProject.id} project={activeProject} projectTasks={projectTasks} work={activeHealth.work}
               milestoneFilter={milestoneFilter} setMilestoneFilter={setMilestoneFilter}
               restore={focusedTarget?.kind === 'tab' && focusedTarget.phase === milestoneFilter ? focusedTarget.panorama : undefined}
               focusedTarget={focusedTarget?.kind === 'context' || focusedTarget?.kind === 'tab' ? null : focusedTarget} />

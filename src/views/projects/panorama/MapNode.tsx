@@ -1,8 +1,11 @@
 import { ProjectLinkKind } from '../../../components/ProjectLinkKind';
-import { Check, Layers, ListTodo, Minus, Package, Paperclip } from 'lucide-react';
+import { Layers, ListTodo, Minus, Package, Paperclip } from 'lucide-react';
+import { StatusMark } from '../../../components/StatusMark';
 import { DELIVERABLE_TONE } from '../../../components/statusOptions';
 import { WaitingChip } from '../../../components/WaitingChip';
-import { taskRatio, waiting, type MapItem } from '../../../domain/panorama';
+import { taskRatio } from '../../../domain/workProgress';
+import { WorkSignals } from '../../../components/WorkSignals';
+import { waiting, type MapItem } from '../../../domain/panorama';
 import { DELIVERABLE_STATUS_LABEL, type Project } from '../../../domain/types';
 import { LocalMaterial } from '../LocalMaterial';
 import { openMaterial } from '../shared';
@@ -28,14 +31,19 @@ export function MapNode({ box, projectId, projects, today, open, toggle, inspect
   const materials = delivery?.materialRefs.length ?? 0;
   const date = delivery?.targetDate;
   const compact = w < 238;
-  const number = phase && phase.index >= 0 ? String(phase.index + 1).padStart(2, '0') : '—';
+  const stats = phase?.stats;
+  const hasIssues = stats && !!(stats.blocked || stats.rework || stats.review);
   return <div className="sg-map-node" data-kind={item.kind} data-state={state} data-map-key={item.key}
     data-stacked={item.kind === 'task' && h > 30} style={style}>
-    {phase && <button {...common} className="sg-map-title" aria-label={'阶段详情：' + title}>
-      <span className="font-mono-num text-[11px]">{state === 'done' ? <Check size={14}/> : number}</span>
+    {phase && <button {...common} className="sg-map-title" aria-label={'阶段详情：' + title}
+      aria-current={phase.current ? 'step' : undefined} title={phase.phase ? '阶段' + (phase.index + 1) + ' · ' + title : title}>
+      <StatusMark status={state === 'current' ? 'doing' : state === 'done' ? 'done' : 'todo'} />
       <span className="min-w-0 flex-1">
         <strong className="block truncate">{title}</strong>
-        {phase.current && <span className="text-[10.5px] text-[var(--accent-ink)]">当前阶段</span>}
+        <span className="flex items-center gap-1.5 truncate text-[11px]">
+          {phase.current && !(compact && hasIssues) && <span className="text-[var(--progress)]">当前阶段</span>}
+          {stats && <WorkSignals row={stats} compact={compact || !!stats.rework} />}
+        </span>
       </span>
       {phase.progress && <span className="shrink-0 font-mono-num text-[11px]" title="已交付 / 交付物">交付 {phase.progress}</span>}
     </button>}
@@ -45,8 +53,9 @@ export function MapNode({ box, projectId, projects, today, open, toggle, inspect
         <strong className="truncate">{title}</strong>
       </span>
       <span className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[11px] text-[var(--ink-muted)]">
-        {tone && delivery && <span className="sg-chip" style={{ background: tone.bg, color: tone.fg }}>{DELIVERABLE_STATUS_LABEL[delivery.status]}</span>}
-        {pending ? <span className="text-[var(--warning)]">在等 {pending}</span> :
+        {tone && delivery && <span className="sg-chip" style={{ background: tone.bg, color: tone.fg }}><StatusMark status={delivery.status} size={11} />{DELIVERABLE_STATUS_LABEL[delivery.status]}</span>}
+        {group.blocked ? <span className="text-[var(--danger)]">受阻 {group.blocked}</span> :
+          pending ? <span>在等 {pending}</span> :
           group.waiters.length ? <span className="text-[var(--accent-ink)]">{group.waiters.length} 项等它</span> :
             !open && materials && date && compact ? null : group.tasks.length ? <span>任务 {taskRatio(group.tasks)}</span> :
               delivery?.criteria.length ? <span>条件 {delivery.criteria.filter(c => c.checkedOn).length}/{delivery.criteria.length}</span> : null}

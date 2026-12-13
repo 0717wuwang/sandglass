@@ -9,6 +9,7 @@ import {
   todayIso,
 } from '../utils/date';
 import { gradeDay } from './grade';
+import { countsForProgress, projectWork, type ProjectWork } from './workProgress';
 import { MOTIFS } from './motifs';
 import { archivedProjectIds, inArchivedProject, isArchived, isOverdue, isTodayTodo, onHomeTracks } from './projectStatus';
 import type { TrayContext } from '../platform/timerService';
@@ -430,10 +431,7 @@ export interface ProjectProgress {
   label: string;
 }
 
-/** 重复任务（每天 / 每周…）每次勾掉都会生成下一次，不计入进度 */
-export function countsForProgress(t: Task): boolean {
-  return t.recurrence === 'none';
-}
+export { countsForProgress };
 
 /** 某个阶段里计入进度的任务：完成数 / 总数（重复任务不算） */
 export function phaseTaskCounts(tasks: Task[], milestoneId: string): { done: number; total: number } {
@@ -442,49 +440,53 @@ export function phaseTaskCounts(tasks: Task[], milestoneId: string): { done: num
 }
 
 export function computeProjectProgress(project: Project, tasks: Task[]): ProjectProgress {
-  const projTasks = tasks.filter((t) => t.projectId === project.id && countsForProgress(t));
+  return progressFromWork(project, projectWork(project, tasks, []));
+}
+
+function progressFromWork(project: Project, work: ProjectWork): ProjectProgress {
   // 阶段在存储时已按 sortPhases 排好，这里直接按数组顺序，和界面编号一致
   const phases = project.milestones;
-  const ratio = (list: Task[]) => (list.length === 0 ? 0 : list.filter((t) => t.done).length / list.length);
+  const ratio = (done: number, total: number) => total ? done / total : 0;
 
   if (phases.length === 0) {
-    const done = projTasks.filter((t) => t.done).length;
-    const percent = project.status === 'done' ? 100 : Math.round(ratio(projTasks) * 100);
+    const { done, total } = work;
+    const percent = project.status === 'done' ? 100 : Math.round(ratio(done, total) * 100);
     return {
       percent,
       phaseIndex: 0,
       phaseCount: 0,
       phaseTasksDone: done,
-      phaseTasksTotal: projTasks.length,
-      label: project.status === 'done' ? '已完成' : projTasks.length > 0 ? `任务 ${done}/${projTasks.length}` : '还没有任务',
+      phaseTasksTotal: total,
+      label: project.status === 'done' ? '已完成' : total > 0 ? `任务 ${done}/${total}` : '还没有任务',
     };
   }
 
-  const doneCount = phases.filter((ph) => ph.done).length;
-  const current = phases.find((ph) => !ph.done) ?? null;
-  const currentTasks = current ? projTasks.filter((t) => t.milestoneId === current.id) : [];
-  const currentDone = currentTasks.filter((t) => t.done).length;
-  const raw = project.status === 'done' ? 1 : (doneCount + (current ? ratio(currentTasks) : 0)) / phases.length;
+  const current = phases.find((ph) => !ph.done);
+  const row = current && work.phases.get(current.id);
+  const currentDone = row?.done ?? 0;
+  const currentTotal = row?.total ?? 0;
+  const raw = project.status === 'done' ? 1 : (work.closed + ratio(currentDone, currentTotal)) / phases.length;
   const percent = Math.min(100, Math.round(raw * 100));
   const phaseIndex = current ? phases.indexOf(current) + 1 : phases.length;
   const label =
     project.status === 'done'
       ? '已完成'
       : current
-        ? `阶段 ${phaseIndex}/${phases.length}` + (currentTasks.length > 0 ? ` · 任务 ${currentDone}/${currentTasks.length}` : '')
+        ? `阶段 ${phaseIndex}/${phases.length}` + (currentTotal > 0 ? ` · 任务 ${currentDone}/${currentTotal}` : '')
         : `${phases.length} 个阶段全部完成`;
   return {
     percent,
     phaseIndex,
     phaseCount: phases.length,
     phaseTasksDone: currentDone,
-    phaseTasksTotal: currentTasks.length,
+    phaseTasksTotal: currentTotal,
     label,
   };
 }
 
 export interface ProjectHealthItem {
   project: Project;
+  work: ProjectWork;
   /** 非重复任务的总数 / 完成数 */
   totalTasks: number;
   doneTasks: number;
@@ -508,12 +510,12 @@ export function computeProjectHealth(
   const today = todayIso(now);
   const nowTs = now.getTime();
 
+  const byProject = new Map(projects.map(p => [p.id, [] as Task[]]));
+  for (const task of tasks) if (task.projectId) byProject.get(task.projectId)?.push(task);
   return projects.map((project) => {
-    const projTasks = tasks.filter((t) => t.projectId === project.id);
-    const counted = projTasks.filter(countsForProgress);
-    const doneTasks = counted.filter((t) => t.done).length;
-    const totalTasks = counted.length;
-    const progress = computeProjectProgress(project, tasks);
+    const projTasks = byProject.get(project.id)!;
+    const work = projectWork(project, projTasks, projects);
+    const progress = progressFromWork(project, work);
     const progressPercent = progress.percent;
 
     const projSessions = sessions.filter((s) => s.projectId === project.id);
@@ -541,8 +543,9 @@ export function computeProjectHealth(
 
     return {
       project,
-      totalTasks,
-      doneTasks,
+      work,
+      totalTasks: work.total,
+      doneTasks: work.done,
       progressPercent,
       progress,
       totalFocusMinutes,

@@ -19,6 +19,7 @@ export interface SelectOption<V extends string = string> {
   label: string;
   /** 选项前的小圆点（项目色、状态色） */
   dot?: string;
+  icon?: ReactNode;
   /** 右侧的弱化说明（日期、百分比） */
   hint?: string;
   /** 分组标题：与上一项不同时插入一行组名 */
@@ -229,9 +230,9 @@ function SelectInner<V extends string>(
         className={`${base} ${variantClass[variant]} ${className}`}
         style={{ ...variantStyle[variant], ...style }}
       >
-        {selected?.dot && variant !== 'chip' && (
+        {(display == null && selected?.icon) || (selected?.dot && variant !== 'chip' && (
           <span className="h-2 w-2 shrink-0 rounded-[var(--radius-dot)]" style={{ background: selected.dot }} />
-        )}
+        ))}
         <span className={`min-w-0 flex-1 truncate ${selected ? '' : 'text-[var(--ink-muted)]'}`}>
           {display ?? selected?.label ?? placeholder}
         </span>
@@ -284,9 +285,9 @@ function SelectInner<V extends string>(
                         className={`sg-menu-item ${o.disabled ? 'opacity-40' : 'cursor-pointer'}`}
                         data-active={i === active || undefined}
                       >
-                        {o.dot ? (
+                        {o.icon ?? (o.dot ? (
                           <span className="h-2 w-2 shrink-0 rounded-[var(--radius-dot)]" style={{ background: o.dot }} />
-                        ) : null}
+                        ) : null)}
                         <span className={`min-w-0 flex-1 truncate ${isSel ? 'font-semibold' : ''}`}>{o.label}</span>
                         {o.hint && <span className="font-mono-num shrink-0 text-[11px] text-[var(--ink-muted)]">{o.hint}</span>}
                         <Check

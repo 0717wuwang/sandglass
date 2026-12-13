@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>流沙 · Sandglass — 长期项目，一粒一粒推到交付</title>
-  <meta name="description" content="流沙 3.0 是本地优先的 macOS 多项目工作台。按阶段查看任务与交付物，追踪跨项目等待关系，在原处预览文件。支持专注计时、甘特时间轴、笔记和复盘。免费开源。">
+  <meta name="description" content="流沙 3.1 是本地优先的 macOS 多项目工作台。按阶段查看任务与交付物，追踪跨项目等待关系，在原处预览文件。支持专注计时、甘特时间轴、笔记和复盘。免费开源。">
   <meta property="og:title" content="流沙 · Sandglass — 长期项目，一粒一粒推到交付">
   <meta property="og:description" content="专注计时、阶段推进、交付验收与每日复盘，都在你的 Mac 本地。免费开源。">
   <meta property="og:image" content="https://sandglass.moclab.top/assets/readme/themes.webp">
@@ -17,7 +17,7 @@
     <div class="wrap">
       <a class="brand" href="#top"><img src="img/app-icon.png" alt="">流沙 · Sandglass</a>
       <nav>
-        <a href="#prelude">3.0 全景</a>
+        <a href="#prelude">项目全景</a>
         <a href="#spotlight-work">推进与项目</a>
         <a href="#spotlight-insight">甘特与复盘</a>
         <a href="#install">下载</a>
@@ -38,9 +38,9 @@
     <!-- ==================== 第一幕：时间流逝特写（Hero） ==================== -->
     <div class="wrap h-hero">
       <div>
-        <div class="h-eyebrow"><span class="h-eyebrow-dot" aria-hidden="true"></span>Sandglass 3.0 · macOS 本地项目工作台</div>
+        <div class="h-eyebrow"><span class="h-eyebrow-dot" aria-hidden="true"></span>Sandglass 3.1 · macOS 本地项目工作台</div>
         <h1 class="h-title">长期项目，<br>一粒一粒推到交付</h1>
-        <p class="h-lead">从阶段全景找到今天要交的成果，点开任务和本地资料。几个项目同时推进时，沿着关系图看清谁在等谁。</p>
+        <p class="h-lead">点阶段条，看任务做了多少、哪些成果还没验收。几个项目同时推进时，沿着关系图看清谁在等谁。</p>
         <div class="h-cta">
           <a class="btn btn-primary" href="https://github.com/Zhong0118/sandglass/releases/latest">下载 macOS 版</a>
           <a class="btn btn-ghost" href="#prelude">看项目全景</a>
@@ -86,13 +86,13 @@
       <div class="wrap" data-reveal>
         <div class="prelude-head">
           <div>
-            <div class="kicker">01 · 3.0 新增</div>
+            <div class="kicker">01 · 项目全景</div>
             <h2>从一份交付物，看到几个项目的联系</h2>
             <p id="view-intro">沿着阶段展开交付物，点进对应的任务、验收依据和本地资料。收起其他分支，只看手头的工作。</p>
           </div>
           <div class="cam-tabs" role="group" aria-label="切换项目视图">
             <button type="button" class="cam-tab" aria-pressed="true" data-preview="panorama">阶段全景</button>
-            <button type="button" class="cam-tab" aria-pressed="false" data-preview="grid" data-intro="把项目并排放在一起，比较当前阶段、已交付数量和截止日期。点项目名就能回到工作台。">项目总览</button>
+            <button type="button" class="cam-tab" aria-pressed="false" data-preview="grid" data-intro="把项目并排放在一起，比较当前阶段、任务完成和交付验收情况。点项目名就能回到工作台。">项目总览</button>
             <button type="button" class="cam-tab" aria-pressed="false" data-preview="relations" data-intro="选择一个中心项目，展开右侧项目看双向等待和共用资料。点开任务核对，再回到原来展开的位置。">项目关系图</button>
           </div>
         </div>
@@ -100,7 +100,7 @@
           <div class="mac-bar" aria-hidden="true">
             <span class="mac-dot"></span><span class="mac-dot"></span><span class="mac-dot"></span>
             <span class="mac-bar-title" id="view-title">项目工作台 · 阶段全景</span>
-            <span class="mac-bar-right">Sandglass 3.0</span>
+            <span class="mac-bar-right">Sandglass 3.1</span>
           </div>
           <img id="view-shot" src="img/shots/panorama-sandglass.webp" width="1600" height="1000" alt="项目工作台 · 阶段全景">
         </div>
@@ -184,7 +184,7 @@
               data-callout-desc="四种状态独立滚动，切换阶段只看有关的卡片">
               <span class="beat-kicker"><span>06 / 工作台 · 看板</span></span>
               <h3>长任务单也能随时验收</h3>
-              <p>从待办到已完成，卡片会标出所属阶段和支撑的交付物。就算待办积了几十条，待验收的工作也还在手边。</p>
+              <p>点阶段条切换查看范围，再点「交付」数字，按交付物展开任务、查看受阻原因或直接验收。</p>
             </button>
 
             <button type="button" class="beat"

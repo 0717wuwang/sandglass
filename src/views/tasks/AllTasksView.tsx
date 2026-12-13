@@ -2,6 +2,8 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useSessionScroll, useSessionState } from '../../hooks/useSessionState';
 import { Check, ChevronDown, ChevronRight, CircleAlert } from 'lucide-react';
 import { WaitingChip } from '../../components/WaitingChip';
+import { StatusMark } from '../../components/StatusMark';
+import { TASK_TONE } from '../../components/statusOptions';
 import { PageStatus } from '../../components/PageHeaderSlots';
 import { Segmented } from '../../components/Segmented';
 import { Select } from '../../components/Select';
@@ -21,12 +23,6 @@ const priorities = { high: '高', medium: '中', low: '低' };
 const colors = { high: 'var(--danger)', medium: 'var(--warning)', low: 'var(--ink-muted)' };
 const states = ['active', 'todo', 'doing', 'review', 'done'] as const;
 const STATE_LABEL = { active: '未完成', ...TASK_BOARD_LABEL };
-const STATUS_TAG = {
-  todo: { color: 'var(--ink-muted)', bg: 'var(--badge-bg)' },
-  doing: { color: 'var(--accent-ink)', bg: 'var(--accent-soft)' },
-  review: { color: 'var(--warning)', bg: 'var(--warning-soft)' },
-  done: { color: 'var(--success)', bg: 'var(--success-soft)' },
-};
 const risks = { high: '高优先', overdue: '已逾期', deferred: '顺延 3+' };
 type Layout = ReturnType<typeof useTaskColumns>;
 
@@ -56,15 +52,16 @@ function TaskRow({ task, project, today, layout, sort }: { sort: TaskOrder; task
     </div>,
     priority: <span style={{ color: colors[task.priority] }}>{priorities[task.priority]}</span>,
     due: <span className="num" style={{ color: overdue ? 'var(--danger)' : undefined }}>{overdue && '逾期 '}{task.dueDate?.slice(5) ?? '—'}</span>,
-    status: <span className="inline-flex w-fit items-center rounded-[var(--radius-sm)] px-1.5 py-0.5 text-[11px] font-medium"
-      style={{ color: STATUS_TAG[task.boardStatus].color, background: STATUS_TAG[task.boardStatus].bg }}>
+    status: <span className="inline-flex w-fit items-center gap-1 whitespace-nowrap rounded-[var(--radius-sm)] px-1 py-0.5 text-[11px] font-medium"
+      style={{ color: TASK_TONE[task.boardStatus].fg, background: TASK_TONE[task.boardStatus].bg }}>
+      <StatusMark status={task.boardStatus} size={12} />
       {TASK_BOARD_LABEL[task.boardStatus]}
     </span>,
   };
   return <div className="grid min-h-11 border-b border-[var(--hairline)] px-2 text-xs text-[var(--ink-muted)] transition-colors duration-100 last:border-b-0 hover:bg-[var(--bg-hover)] focus-within:bg-[var(--bg-hover)] motion-reduce:transition-none" style={{ gridTemplateColumns: layout.template }}>
     {layout.order.map((c) => <div key={c} style={{ transform: `var(--task-col-${c}, none)`, transition: `var(--task-col-${c}-transition, none)`,
       background: `var(--task-col-${c}-bg, transparent)`, zIndex: `var(--task-col-${c}-z, auto)` }}
-      className={`relative flex min-w-0 flex-col justify-center px-2 py-1.5 ${c === 'title' ? 'text-[13px]' : ''}`}>{cells[c]}</div>)}
+      className={`relative flex min-w-0 flex-col justify-center py-1.5 ${c === 'status' ? 'px-1' : 'px-2'} ${c === 'title' ? 'text-[13px]' : ''}`}>{cells[c]}</div>)}
   </div>;
 }
 

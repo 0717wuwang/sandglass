@@ -1,13 +1,12 @@
-import { Square, SquareCheck } from 'lucide-react';
-import type { Task } from '../../domain/types';
+import { StatusMark } from '../../components/StatusMark';
+import { TASK_BOARD_LABEL, type Task } from '../../domain/types';
 import { useSandglassStore } from '../../store/useSandglassStore';
 
 export function TaskCheck({ task }: { task: Task }) {
-  const Icon = task.done ? SquareCheck : Square;
   return <button type="button" role="checkbox" aria-checked={task.done} aria-label={task.title}
     className="flex size-6 shrink-0 items-center justify-center rounded-[var(--radius-sm)] hover:bg-[var(--bg-hover)]"
-    style={{ color: task.done ? 'var(--success)' : 'var(--ink-muted)' }}
+    title={TASK_BOARD_LABEL[task.boardStatus] + (task.done ? ' · 取消完成' : ' · 标为完成')}
     onClick={() => void useSandglassStore.getState().toggleTaskDone(task.id)}>
-    <Icon size={15} />
+    <StatusMark status={task.done ? 'done' : task.boardStatus} size={15} />
   </button>;
 }

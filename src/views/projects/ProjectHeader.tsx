@@ -134,7 +134,7 @@ export function ProjectHeader({ health, onOpenContext, resourceOrigin }: { healt
   const setProjectStatus = useSandglassStore((s) => s.setProjectStatus);
   // 「阻塞」原因输入框；带上项目 id
   const [blockDraft, setBlockDraft] = useState<{ projectId: string; reason: string; followUp: string } | null>(null);
-  const delivered = project.deliverables.filter((d) => d.status === 'delivered').length;
+  const { work } = health;
   const range = project.deadline ? dateRangeLabel(project.startDate, project.deadline) : `${project.startDate} 起`;
 
   return (
@@ -154,15 +154,21 @@ export function ProjectHeader({ health, onOpenContext, resourceOrigin }: { healt
             menuWidth={200}
           />
           <span className="font-mono-num" style={{ color: 'var(--ink-muted)' }}>{range}</span>
-          <Sep />
-          <span className="font-mono-num" title="进度按阶段算：已完成的阶段 + 当前阶段里任务的完成比例；重复任务不计入">
-            {project.milestones.length ? `阶段推进 ${health.progress.percent}%` : health.progress.label}
-          </span>
+          {project.milestones.length > 0 && <>
+            <Sep />
+            <span className="font-mono-num" title={`阶段推进 ${health.progress.percent}% · 已收尾阶段加当前阶段任务进度，交付单独验收`}>
+              阶段收尾 {work.closed}/{project.milestones.length}
+            </span>
+          </>}
+          {work.total > 0 && <>
+            <Sep />
+            <span className="font-mono-num" title="整个项目的任务完成数，不含重复任务">任务完成 {work.done}/{work.total}</span>
+          </>}
           {project.deliverables.length > 0 && (
             <>
               <Sep />
               <span className="font-mono-num" title="已交付 / 全部交付物">
-                交付验收 {delivered}/{project.deliverables.length}
+                交付验收 {work.delivered}/{work.deliveries}
               </span>
             </>
           )}

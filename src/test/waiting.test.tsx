@@ -88,7 +88,7 @@ it('首页把等待任务放在折叠组，两种日期状态可区分；阻塞�
   fireEvent.click(screen.getByText('在等 2'));
   expect(group.open).toBe(true);
   expect(group).toHaveTextContent('12-10 再问');
-  expect(group).toHaveTextContent('待跟进');
+  expect(group).toHaveTextContent('12-07 待跟进');
   const p = { ...project, status: 'blocked' as const, blockedReason: '等待测试账号', blockedFollowUpDate: today };
   const health = computeProjectHealth([p], [], []);
   expect(computeAttention(health, [], today, 3)).toHaveLength(0);

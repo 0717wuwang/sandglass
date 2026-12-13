@@ -4,6 +4,19 @@
 
 ## [未发布]
 
+## [3.1.0] - 2026-12-14
+
+### 项目推进与交付
+
+- 在工作台点阶段条切换查看范围，任务板、列表和全景同步。超过 7 个阶段时自动压缩，点「回到当前阶段」即可返回。
+- 项目头和总览分开显示阶段收尾、任务完成和交付验收。任务板点「交付」数字，可按交付物查看任务、追到需返工的原件或发起验收。
+- 状态图标和颜色在四套主题中保持一致。全景可分别筛选全部等待项和明确等返工的受阻任务，折叠分支和甘特时间轴也保留提醒。
+
+### 修复
+
+- 跨阶段关联的任务会出现在任务所属的阶段，全景筛选与阶段统计保持一致。重复引用只计一次。
+- 在窄窗口跨项目查看等待项后，返回原来的任务列和按钮。逾期跟进会保留日期，方便判断等了多久。
+
 ## [3.0.1] - 2026-12-13
 
 ### 应用内更新
@@ -417,6 +430,7 @@
 
 在 [Layman-art/Research-Workbench](https://github.com/Layman-art/Research-Workbench) 的基础上增加 Tauri macOS 支持、月历视图、合并笔记与项目工作台，发布于原 fork 仓库（v1.0.1）。
 
+[3.1.0]: https://github.com/Zhong0118/sandglass/releases/tag/v3.1.0
 [3.0.1]: https://github.com/Zhong0118/sandglass/releases/tag/v3.0.1
 [3.0.0]: https://github.com/Zhong0118/sandglass/releases/tag/v3.0.0
 [2.15.0]: https://github.com/Zhong0118/sandglass/releases/tag/v2.15.0

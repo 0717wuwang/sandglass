@@ -4,6 +4,8 @@ import { DndContext, DragOverlay, PointerSensor, useDndContext, useDraggable, us
 import { Flag, GripVertical, Play, Plus, Star } from 'lucide-react';
 import { Select } from '../../components/Select';
 import { Segmented } from '../../components/Segmented';
+import { StatusMark } from '../../components/StatusMark';
+import { TASK_TONE } from '../../components/statusOptions';
 import { DeliverableChip, PriorityMark } from '../../components/EntityChip';
 import { phaseCode, phaseName } from '../../domain/phase';
 import { canStartTaskFocus } from '../../domain/projectStatus';
@@ -15,7 +17,7 @@ import { useSandglassStore } from '../../store/useSandglassStore';
 
 const BOARD_COLS: TaskBoardStatus[] = ['todo', 'doing', 'review', 'done'];
 const RECENT_DONE_DAYS = 7;
-const statusOptions = BOARD_COLS.map(value => ({ value, label: TASK_BOARD_LABEL[value] }));
+const statusOptions = BOARD_COLS.map(value => ({ value, label: TASK_BOARD_LABEL[value], icon: <StatusMark status={value} /> }));
 const statusTabs = statusOptions.map(({ value, label }) => ({ key: value, label }));
 
 // 预览放在滚动列外，拖到另一列时不会被原列裁掉。
@@ -33,6 +35,7 @@ function BoardDragPreview() {
 function TaskBoardCard({
   task,
   milestoneLabel,
+  milestoneFilter,
   deliverableLabel,
   color,
   canMove,
@@ -43,6 +46,7 @@ function TaskBoardCard({
   today: string;
   task: Task;
   milestoneLabel: string | null;
+  milestoneFilter: string;
   deliverableLabel: string | null;
   color: string;
   canMove: boolean;
@@ -53,6 +57,8 @@ function TaskBoardCard({
     id: task.id, data: { title: task.title },
   });
   const projects = useSandglassStore(s => s.projects);
+  const upstream = task.waitingOn;
+  const wait = task.waitingFor && !task.done && <WaitingChip task={task} today={today} currentProjectId={task.projectId} projects={projects} />;
   const doneSubs = task.subtasks.filter((s) => s.done).length;
 
   const badges = milestoneLabel || (!task.done && (task.isFocus || task.priority === 'high'));
@@ -102,7 +108,13 @@ function TaskBoardCard({
         {!badges && handle}
       </div>
 
-      {task.waitingFor && <div className="mb-2"><WaitingChip task={task} today={today} currentProjectId={task.projectId} projects={projects} /></div>}
+      {wait && <div className="mb-2">
+        {upstream?.kind === 'deliverable' && projects.some(p => p.id === upstream.projectId && p.deliverables.some(d => d.id === upstream.id))
+          ? <button type="button" id={'board-wait-' + task.id} aria-label={'查看等待的交付物：' + task.waitingFor} className="flex max-w-full hover:underline"
+            onClick={() => useSandglassStore.getState().openDeliverable(upstream.projectId, upstream.id,
+              { label: task.title, projectTarget: { kind: 'tab', tab: 'board', phase: milestoneFilter, sourceId: 'board-wait-' + task.id } })}>{wait}</button>
+          : wait}
+      </div>}
       {deliverableLabel && (
         <div className="mb-1 flex min-w-0 @min-[930px]:mb-2">
           <DeliverableChip label={deliverableLabel} />
@@ -186,7 +198,8 @@ function TaskBoardColumn({
       }}
     >
       <div className="flex h-6 shrink-0 items-center justify-between border-b border-[var(--hairline-strong)] px-1 pb-1">
-        <span className="sg-label flex items-baseline gap-1.5" title={status === 'review' ? '待验收的是任务。核对后可移到已完成，关联交付物在「阶段与交付」里单独验收' : undefined}>
+        <span className="sg-label flex items-center gap-1.5" style={{ color: TASK_TONE[status].fg }} title={status === 'review' ? '待验收的是任务。核对后可移到已完成，关联交付物在「阶段与交付」里单独验收' : undefined}>
+          <StatusMark status={status} />
           {TASK_BOARD_LABEL[status]}
           <span className="font-mono-num">{tasks.length}</span>
         </span>
@@ -212,6 +225,7 @@ function TaskBoardColumn({
             key={t.id}
             task={t}
             today={today}
+            milestoneFilter={milestoneFilter}
             milestoneLabel={t.milestoneId ? milestoneMap.get(t.milestoneId) ?? null : null}
             deliverableLabel={t.deliverableId ? deliverableMap.get(t.deliverableId) ?? null : null}
             color={project.color}
@@ -270,7 +284,11 @@ export function TaskBoard({
     groups.done.sort((a, b) => (b.completedAt ?? 0) - (a.completedAt ?? 0));
     return groups;
   }, [milestoneFilter, projectTasks]);
-  const [selected, setSelected] = useState<TaskBoardStatus>();
+  const [selected, setSelected] = useState<TaskBoardStatus | undefined>(() => {
+    const target = useSandglassStore.getState().pendingProjectTarget;
+    if (target?.kind !== 'tab' || !target.sourceId) return;
+    return projectTasks.find(t => 'board-wait-' + t.id === target.sourceId)?.boardStatus;
+  });
   const active = selected ?? BOARD_COLS.find(status => columns[status].length) ?? 'todo';
   // 两列时整行都空，只给它留出标题和拖放区。
   const top = columns.todo.length + columns.doing.length;

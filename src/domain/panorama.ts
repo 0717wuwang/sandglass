@@ -1,10 +1,10 @@
 import { projectMaterials, type Material } from './deliverables';
 import { phaseName } from './phase';
-import { countsForProgress } from './telemetry';
+import { projectWork, type WorkCounts } from './workProgress';
 import type { Deliverable, Milestone, Project, Task } from './types';
 
 export type MapLayout = 'down' | 'side' | 'outline' | 'across';
-export type MapFilter = 'all' | 'review' | 'waiting' | 'impact';
+export type MapFilter = 'all' | 'review' | 'waiting' | 'blocked' | 'impact';
 export type PanoramaReturn = {
   layout: MapLayout; expanded: string[]; filteredOpen?: string[]; filter: MapFilter; query: string;
   zoom: number; left: number; top: number; source?: string;
@@ -12,23 +12,29 @@ export type PanoramaReturn = {
 };
 
 type Named = { key: string; title: string };
-export type Leaf = Named & ({ kind: 'task'; task: Task; waiters: Task[] } | { kind: 'material'; material: Material });
+export type Leaf = Named & ({ kind: 'task'; task: Task; waiters: Task[]; blocked: boolean } | { kind: 'material'; material: Material });
 export type DeliveryBranch = Named & {
-  kind: 'group'; delivery?: Deliverable; children: Leaf[]; waiters: Task[]; tasks: Task[];
+  kind: 'group'; delivery?: Deliverable; children: Leaf[]; waiters: Task[]; tasks: Task[]; blocked: number;
 };
 export type PhaseBranch = Named & {
   kind: 'phase'; phase?: Milestone; index: number; current: boolean; children: DeliveryBranch[];
   progress?: string;
+  stats?: WorkCounts;
 };
 export type MapItem = PhaseBranch | DeliveryBranch | Leaf;
 export const taskKey = (id: string) => 'task:' + id;
 export const deliveryKey = (id: string) => 'delivery:' + id;
 
-// 只建一次索引。交付物优先归组，缺失的阶段或交付物不应让任务从图上消失。
-export function buildPanorama(project: Project, projects: Project[], tasks: Task[]) {
+// 任务始终按自身阶段归组，跨阶段关联只保留交付物名称，不重复计算验收。
+export function buildPanorama(project: Project, projects: Project[], tasks: Task[], work = projectWork(project, tasks, projects)) {
   const active = new Set(projects.filter(p => p.status !== 'done').map(p => p.id));
   const impacts = new Map<string, Task[]>();
+  const seen = new Set<string>();
+  const own: Task[] = [];
   for (const task of tasks) {
+    if (seen.has(task.id)) continue;
+    seen.add(task.id);
+    if (task.projectId === project.id) own.push(task);
     const on = task.waitingOn;
     if (!on || task.done || on.projectId !== project.id || (task.projectId && !active.has(task.projectId))) continue;
     const key = on.kind === 'task' ? taskKey(on.id) : deliveryKey(on.id);
@@ -38,16 +44,16 @@ export function buildPanorama(project: Project, projects: Project[], tasks: Task
   const current = project.status === 'done' ? -1 : project.milestones.findIndex(m => !m.done);
   const phases: PhaseBranch[] = project.milestones.map((phase, index) => ({
     kind: 'phase', key: 'phase:' + phase.id, title: phaseName(phase.title), index, phase,
-    current: index === current, children: [],
+    current: index === current, children: [], stats: work.phases.get(phase.id),
   }));
   const loose: PhaseBranch = { kind: 'phase', key: 'loose', title: '未分阶段', index: -1, current: false, children: [] };
   const byPhase = new Map(phases.map(branch => [branch.phase!.id, branch]));
   const materials = new Map(projectMaterials(project).map(m => [m.id, m]));
   const groups = new Map<string, DeliveryBranch>();
-  function group(parent: PhaseBranch, key: string, delivery?: Deliverable) {
+  function group(parent: PhaseBranch, key: string, delivery?: Deliverable, title = delivery?.title ?? '未关联交付物') {
     const branch: DeliveryBranch = {
-      kind: 'group', key, title: delivery?.title ?? '未关联交付物', delivery, tasks: [],
-      children: [], waiters: impacts.get(key) ?? [],
+      kind: 'group', key, title, delivery, tasks: [],
+      children: [], waiters: impacts.get(key) ?? [], blocked: 0,
     };
     groups.set(key, branch);
     parent.children.push(branch);
@@ -62,14 +68,18 @@ export function buildPanorama(project: Project, projects: Project[], tasks: Task
         title: m.name, material: { ...m, evidence: ref.evidence } });
     }
   }
-  for (const task of tasks) {
-    if (task.projectId !== project.id) continue;
+  for (const task of own) {
     const parent = byPhase.get(task.milestoneId ?? '') ?? loose;
-    const free = 'free:' + parent.key;
-    const branch = (task.deliverableId && groups.get(deliveryKey(task.deliverableId))) || groups.get(free) || group(parent, free);
+    let branch = task.deliverableId ? groups.get(deliveryKey(task.deliverableId)) : undefined;
+    if (!branch || (byPhase.get(branch.delivery?.milestoneId ?? '') ?? loose) !== parent) {
+      const key = branch ? 'cross:' + JSON.stringify([parent.key, branch.key]) : 'free:' + parent.key;
+      branch = groups.get(key) ?? group(parent, key, undefined, branch && '关联 · ' + branch.title);
+    }
     branch.tasks.push(task);
     const key = taskKey(task.id);
-    branch.children.push({ kind: 'task', key, title: task.title, task, waiters: impacts.get(key) ?? [] });
+    const blocked = work.blockedIds.has(task.id);
+    if (blocked) branch.blocked++;
+    branch.children.push({ kind: 'task', key, title: task.title, task, waiters: impacts.get(key) ?? [], blocked });
   }
   if (loose.children.length) phases.push(loose);
   for (const phase of phases) {
@@ -77,11 +87,6 @@ export function buildPanorama(project: Project, projects: Project[], tasks: Task
     if (deliveries.length) phase.progress = deliveries.filter(g => g.delivery?.status === 'delivered').length + '/' + deliveries.length;
   }
   return phases;
-}
-
-export function taskRatio(tasks: Task[]) {
-  const list = tasks.filter(countsForProgress);
-  return list.length ? list.filter(t => t.done).length + '/' + list.length : '—';
 }
 
 export function initialBranches(phases: PhaseBranch[]) {
@@ -103,10 +108,11 @@ export function filterPanorama(phases: PhaseBranch[], filter: MapFilter, search:
       const whole = matches(phase.title) || matches(group.title);
       const leaves = group.children.filter(leaf => {
         if (filter === 'waiting' && !(leaf.kind === 'task' && waiting(leaf.task))) return false;
+        if (filter === 'blocked' && !(leaf.kind === 'task' && leaf.blocked)) return false;
         if (filter === 'impact' && !group.waiters.length && !(leaf.kind === 'task' && leaf.waiters.length)) return false;
         return whole || matches(leaf.title) || (leaf.kind === 'task' && matches(leaf.task.waitingFor ?? ''));
       });
-      if (!leaves.length && (!whole || filter === 'waiting' || (filter === 'impact' && !group.waiters.length))) return [];
+      if (!leaves.length && (!whole || filter === 'waiting' || filter === 'blocked' || (filter === 'impact' && !group.waiters.length))) return [];
       return [{ ...group, children: leaves }];
     });
     return children.length || (filter === 'all' && matches(phase.title)) ? [{ ...phase, children }] : [];

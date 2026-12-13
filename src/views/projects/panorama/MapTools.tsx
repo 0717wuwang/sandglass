@@ -33,7 +33,7 @@ export function MapTools({ layout, setLayout, filter, setFilter, query, setQuery
     ]} />
     <Select<MapFilter> ariaLabel="筛选全景" variant="ghost" value={filter} onChange={setFilter} options={[
       { value: 'all', label: '全部' }, { value: 'review', label: '待验收' },
-      { value: 'waiting', label: '受阻任务' }, { value: 'impact', label: '有任务在等' },
+      { value: 'waiting', label: '在等的任务' }, { value: 'blocked', label: '受阻任务' }, { value: 'impact', label: '有任务在等' },
     ]} />
     {!!ready && <button type="button" className="sg-map-icon bg-[var(--accent-soft)] font-semibold text-[var(--accent-ink)]" onClick={e => showReady(e.currentTarget)}>
       现在可继续 {ready} 项 <ChevronDown size={12}/></button>}

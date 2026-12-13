@@ -11,12 +11,13 @@ import {
   FolderOpen,
   ArrowUpRight,
   PackageCheck,
-  Flag,
   X,
   ListTodo,
   Package,
 } from 'lucide-react';
-import { computeProjectDailyPulse, computeProjectHealth, phaseTaskCounts } from '../../domain/telemetry';
+import { WorkSignals } from '../../components/WorkSignals';
+import { StatusMark } from '../../components/StatusMark';
+import { computeProjectDailyPulse, computeProjectHealth } from '../../domain/telemetry';
 import type { Milestone } from '../../domain/types';
 import { openLocalResource } from '../projects/shared';
 import { useSessionState } from '../../hooks/useSessionState';
@@ -358,9 +359,15 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
                             >
                               {p.title}
                             </button>
+                            <WorkSignals row={item.work} compact />
                           </div>
-                          <div className="font-mono-num mt-0.5 pl-6 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
-                            {p.tag ? `#${p.tag}` : '未分类'} · {p.status === 'blocked' ? '阻塞 · ' : p.status === 'planned' ? '规划中 · ' : ''}{item.progress.label} · {item.progressPercent}% · {formatHoursShort(item.totalFocusMinutes)}
+                          <div className="font-mono-num mt-0.5 flex flex-wrap gap-x-2 pl-6 text-[11px] text-[var(--ink-muted)]" title={item.progress.label}>
+                            <span>{p.tag ? `#${p.tag}` : '未分类'}</span>
+                            {p.status === 'blocked' && <span>阻塞</span>}
+                            {p.status === 'planned' && <span>规划中</span>}
+                            {item.progress.phaseCount > 0 && <span>收尾 {item.work.closed}/{item.progress.phaseCount}</span>}
+                            {item.work.total > 0 && <span>任务 {item.work.done}/{item.work.total}</span>}
+                            <span>{formatHoursShort(item.totalFocusMinutes)}</span>
                           </div>
                           {!p.deadline && <div className="pl-6 text-[11px] text-[var(--ink-muted)]">未设项目截止日</div>}
                         </div>
@@ -465,7 +472,8 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
                           const preview = drag?.projectId === p.id && drag.msId === ms.id ? dragDates(ms, drag) : null;
                           const bar = calcBarGeometry(preview?.startDate ?? ms.startDate, preview?.date ?? ms.date, !!preview);
                           const overdueDays = phaseOverdueDays(ms, today);
-                          const { done: msDone, total: msTotal } = phaseTaskCounts(tasks, ms.id);
+                          const row = item.work.phases.get(ms.id)!;
+                          const { done: msDone, total: msTotal } = row;
                           const msPct = ms.done ? 100 : msTotal === 0 ? 0 : Math.round((msDone / msTotal) * 100);
                           const isSelected =
                             inspectedStage?.projectId === p.id &&
@@ -497,12 +505,13 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
                                   className="font-mono-num flex shrink-0 items-center gap-0.5 font-bold"
                                   style={{ color: p.color }}
                                 >
-                                  {ms.done ? <Check size={11} strokeWidth={3} /> : <Flag size={10} strokeWidth={2.5} />}
+                                  <StatusMark size={12} status={ms.done ? 'done' : p.status !== 'done' && mIdx + 1 === item.progress.phaseIndex ? 'doing' : 'todo'} />
                                   {phaseCode(mIdx)}
                                 </span>
                                 <span className="truncate font-medium" style={{ color: 'var(--ink-secondary)' }}>
                                   {phaseName(ms.title)}
                                 </span>
+                                <WorkSignals row={row} compact />
                                 {ms.summary && (
                                   <span
                                     title="已写阶段性总结"
@@ -564,7 +573,7 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
                                     <span className="pointer-events-none relative z-10 truncate">
                                       {preview
                                         ? `${preview.startDate.slice(5)}–${preview.date.slice(5)}`
-                                        : `${overdueDays > 0 ? `超期 ${overdueDays} 天 · ` : ''}${ms.startDate.slice(5)}–${ms.date.slice(5)} · ${msDone}/${msTotal}`}
+                                        : `${overdueDays > 0 ? `超期 ${overdueDays} 天 · ` : ''}${ms.startDate.slice(5)}–${ms.date.slice(5)}${msTotal ? ` · 任务 ${msDone}/${msTotal}` : ''}`}
                                     </span>
                                     {/* 右端把手：只改截止日 */}
                                     <span

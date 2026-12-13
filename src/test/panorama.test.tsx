@@ -44,6 +44,38 @@ afterEach(() => {
   Reflect.deleteProperty(window, '__TAURI_INTERNALS__');
 });
 
+it('全景把普通等待与明确等返工分开，重新提交后解除受阻标记', () => {
+  const needsFix: Project = { ...b, deliverables: b.deliverables.map(d => ({ ...d, status: 'rework' })) };
+  const tasks = [blocked, { ...blocked, id: 'free', waitingOn: null }, { ...blocked, id: 'old', done: true }];
+  const phases = buildPanorama(a, [a, needsFix], tasks);
+  expect(filterPanorama(phases, 'waiting', '')[0].children[0].children).toHaveLength(2);
+  expect(filterPanorama(phases, 'blocked', '')[0].children[0].children).toMatchObject([{ task: blocked, blocked: true }]);
+  expect(phases[1].stats).toMatchObject({ blocked: 1, waiting: 1 });
+  const resubmitted = buildPanorama(a, [a, b], tasks);
+  expect(filterPanorama(resubmitted, 'blocked', '')).toEqual([]);
+  expect(resubmitted[1].stats).toMatchObject({ blocked: 0, waiting: 2 });
+});
+
+it('任务和它服务的交付物跨阶段时，受阻路径归任务所在阶段，验收仍归交付物所在阶段', () => {
+  const peer: Project = { ...b, deliverables: b.deliverables.map(d => ({ ...d, status: 'rework' })) };
+  const cross = { ...blocked, milestoneId: 'm2' };
+  const phases = buildPanorama(a, [a, peer], [cross]);
+  const hit = filterPanorama(phases, 'blocked', '');
+  expect(hit.map(p => p.phase?.id)).toEqual(['m2']);
+  expect(hit[0].stats?.blocked).toBe(1);
+  expect(hit[0].children[0].title).toContain('完整主表');
+  expect(hit[0].children[0].tasks).toEqual([cross]);
+  expect(filterPanorama(phases, 'review', '').map(p => p.phase?.id)).toEqual(['m1']);
+  expect(phases[2].progress).toBe('0/1');
+});
+
+it('重复出现的任务 ID 在节点和反向等待中都只出现一次', () => {
+  const phases = buildPanorama(a, [a, b], [task, task, downstream, downstream]);
+  const group = phases[1].children.find(g => g.delivery?.id === task.deliverableId)!;
+  expect(group.tasks).toEqual([task]);
+  expect(group.children.filter(l => l.kind === 'task')).toMatchObject([{ task, waiters: [downstream] }]);
+});
+
 it('优先展开当前阶段的待验收项，复用文件有独立位置，悬空引用归到独立任务', () => {
   const loose = { ...task, id: 'loose', milestoneId: 'gone', deliverableId: 'gone' };
   const phases = buildPanorama(a, [a, b], [task, loose, downstream]);
@@ -59,7 +91,7 @@ it('优先展开当前阶段的待验收项，复用文件有独立位置，悬�
 it.each(['down', 'side', 'outline', 'across'] as MapLayout[])('%s 全部展开 8 阶段 32 交付物时节点不相交，折叠隐藏依赖线', mode => {
   const project = { ...a, milestones: Array.from({ length: 8 }, (_, i) => ({ ...a.milestones[0], id: 'm' + i })),
     deliverables: Array.from({ length: 32 }, (_, i) => ({ ...a.deliverables[2], id: 'd' + i, milestoneId: 'm' + Math.floor(i / 4) })) };
-  const tasks = Array.from({ length: 96 }, (_, i) => ({ ...task, id: 't' + i, deliverableId: 'd' + Math.floor(i / 3) }));
+  const tasks = Array.from({ length: 96 }, (_, i) => ({ ...task, id: 't' + i, milestoneId: 'm' + Math.floor(i / 12), deliverableId: 'd' + Math.floor(i / 3) }));
   tasks[0].waitingOn = { kind: 'task', id: 't5', projectId: a.id };
   tasks[0].waitingFor = tasks[5].title;
   tasks[0].done = false;
@@ -233,7 +265,7 @@ it('从折叠处查到材料，清空后还原；跨排布保留父子折叠并�
   expect(screen.getByRole('button', { name: '横排' })).toHaveAttribute('aria-pressed', 'true');
 });
 
-it('批量展开保留当前阶段的位置，受阻筛选保留真实进度，退出筛选恢复滚动', async () => {
+it('批量展开保留当前阶段的位置，等待筛选保留真实进度，退出筛选恢复滚动', async () => {
   const graph = await enter();
   Object.defineProperties(graph, { clientHeight: { value: 320 }, clientWidth: { value: 900 } });
   const top = () => parseFloat(graph.querySelector<HTMLElement>('[data-state="current"]')!.style.top) - graph.scrollTop;
@@ -247,7 +279,7 @@ it('批量展开保留当前阶段的位置，受阻筛选保留真实进度，�
   expect(top()).toBe(previous);
   const scroll = graph.scrollTop;
   expect(scroll).toBeGreaterThan(66);
-  choose('筛选全景', '受阻任务');
+  choose('筛选全景', '在等的任务');
   expect(within(graph).getByText('交付 0/2')).toBeInTheDocument();
   expect(within(graph).getByText(/等 · 数据集 · 上游/)).toBeInTheDocument();
   expect(within(graph).queryByText(task.title)).toBeNull();
