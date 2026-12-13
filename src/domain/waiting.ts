@@ -1,6 +1,46 @@
-import type { Project, Task } from './types';
+import type { Deliverable, Project, Task } from './types';
 
 type Kind = NonNullable<Task['waitingOn']>['kind'];
+export type TraceStep = { key: string; direction: 'wait' | 'impact'; targetKey?: string };
+export type WaitNode = {
+  key: string; project: Project | undefined; waiters: WaitNode[]; target?: WaitNode;
+} & ({ kind: 'task'; item: Task } | { kind: 'deliverable'; item: Deliverable });
+
+export const waitKey = (kind: Kind, projectId: string | null, id: string) => JSON.stringify([kind, projectId, id]);
+export const taskWaitKey = (task: Task) => waitKey('task', task.projectId, task.id);
+
+// 删除或归档会把等待降为文字，仅在本次追查中保留原目标，避免把历史文字猜成断链。
+export function waitStep(task: Task): TraceStep {
+  const on = task.waitingOn;
+  return { key: taskWaitKey(task), direction: 'wait', targetKey: on ? waitKey(on.kind, on.projectId, on.id) : undefined };
+}
+
+/** 只索引明确的等待。项目、任务与交付物可同名，甚至可用同一个本地 ID。 */
+export function indexWaits(projects: Project[], tasks: Task[]) {
+  const live = new Map(projects.filter(p => p.status !== 'done').map(p => [p.id, p]));
+  const nodes = new Map<string, WaitNode>();
+  for (const project of live.values()) for (const item of project.deliverables) {
+    const key = waitKey('deliverable', project.id, item.id);
+    nodes.set(key, { kind: 'deliverable', key, project, item, waiters: [] });
+  }
+  for (const item of tasks) {
+    const project = item.projectId ? live.get(item.projectId) : undefined;
+    if (item.projectId && !project) continue;
+    const key = taskWaitKey(item);
+    if (!nodes.has(key)) nodes.set(key, { kind: 'task', key, project, item, waiters: [] });
+  }
+  for (const node of nodes.values()) {
+    if (node.kind !== 'task' || node.item.done) continue;
+    const on = node.item.waitingOn;
+    if (!on) continue;
+    const target = nodes.get(waitKey(on.kind, on.projectId, on.id));
+    if (!target || (target.kind === 'task' ? target.item.done : target.item.status === 'delivered')) continue;
+    node.target = target;
+    target.waiters.push(node);
+  }
+  return nodes;
+}
+
 export interface WaitCandidate {
   kind: Kind;
   id: string;

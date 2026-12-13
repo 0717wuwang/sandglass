@@ -11,6 +11,8 @@ import { WorkSignals } from '../../components/WorkSignals';
 import { StatusMark } from '../../components/StatusMark';
 import { nextStep } from '../../domain/workProgress';
 import { phaseCode, phaseName } from '../../domain/phase';
+import { indexWaits, taskWaitKey, waitStep, type TraceStep } from '../../domain/waiting';
+import { WaitPath } from './WaitPath';
 import { projectRelations, type ProjectRelation } from '../../domain/projectRelations';
 import type { ProjectHealthItem } from '../../domain/telemetry';
 import { PROJECT_STATUS_LABEL, type Task } from '../../domain/types';
@@ -72,7 +74,8 @@ function Summary({ item, open }: { item: ProjectHealthItem; open: () => void }) 
   </button>;
 }
 
-function Connections({ peer, filter, origin }: {
+function Connections({ peer, filter, origin, trace }: {
+  trace: (step: TraceStep) => void;
   peer: ProjectRelation; filter: OverviewReturn['filter']; origin: () => NavigationOrigin;
 }) {
   const store = useSandglassStore.getState;
@@ -96,7 +99,10 @@ function Connections({ peer, filter, origin }: {
           const Arrow = index ? ArrowLeft : ArrowRight;
           return <div key={task.id} className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 border-t border-[var(--hairline)]">
             {index ? targetButton : taskButton}
-            <Arrow aria-hidden size={15} className="text-[var(--accent-ink)]" />
+            <button type="button" className="sg-link inline-flex items-center gap-1 rounded-[var(--radius-sm)] px-1.5 py-1 hover:bg-[var(--accent-soft)]"
+              aria-label={'追查等待：' + task.title} title="在原图追查等待" data-trace={taskWaitKey(task)} onClick={() => trace(waitStep(task))}>
+              <Arrow aria-hidden size={15}/><span className="text-[11px]">追查</span>
+            </button>
             {index ? taskButton : targetButton}
           </div>;
         })}
@@ -126,25 +132,50 @@ export default function ProjectOverview({ initial, health, tasks, origin, onProj
   const scroll = useRef<HTMLDivElement>(null);
   const detail = useRef<HTMLDivElement>(null);
   const close = useRef<HTMLButtonElement>(null);
+  const traceBack = useRef<HTMLButtonElement>(null);
+  const restore = useRef<{ top: number; detail: number; key: string } | null>(null);
   useLayoutEffect(() => {
-    close.current?.focus({ preventScroll: true });
+    (scroll.current?.querySelector<HTMLElement>('[data-trace-source]') ?? traceBack.current ?? close.current)?.focus({ preventScroll: true });
     if (scroll.current) scroll.current.scrollTop = initial.scrollTop ?? 0;
     if (detail.current) detail.current.scrollTop = initial.detailTop ?? 0;
   }, [initial]);
   useLayoutEffect(() => {
-    if (view !== initial && view.peer) detail.current?.parentElement?.scrollIntoView({ block: 'nearest' });
+    if (view === initial) return;
+    const back = restore.current;
+    if (back) {
+      if (scroll.current) scroll.current.scrollTop = back.top;
+      if (detail.current) detail.current.scrollTop = back.detail;
+      const button = Array.from(detail.current?.querySelectorAll<HTMLElement>('[data-trace]') ?? []).find(el => el.dataset.trace === back.key);
+      (button ?? close.current)?.focus({ preventScroll: true });
+      restore.current = null;
+    } else if (view.trace) {
+      if (scroll.current) scroll.current.scrollTop = 0;
+      traceBack.current?.focus({ preventScroll: true });
+    } else if (view.peer) detail.current?.parentElement?.scrollIntoView({ block: 'nearest' });
   }, [view, initial]);
-  const source = () => origin({ ...view, scrollTop: scroll.current?.scrollTop, detailTop: detail.current?.scrollTop });
+  const source = (traceSource?: string) => origin({ ...view, traceSource, scrollTop: scroll.current?.scrollTop, detailTop: detail.current?.scrollTop });
   const change = (patch: Partial<OverviewReturn>) => {
-    setView({ ...view, peer: undefined, ...patch });
+    setView({ ...view, peer: undefined, trace: undefined, beforeTrace: undefined, ...patch });
     if (scroll.current) scroll.current.scrollTop = 0;
   };
-  const links = useMemo(() => grid ? [] : projectRelations(center.project, health.map(h => h.project), tasks), [grid, center, health, tasks]);
+  function follow(step: TraceStep) {
+    setView({ ...view, trace: [...(view.trace ?? []), step],
+      beforeTrace: view.beforeTrace ?? { top: scroll.current?.scrollTop ?? 0, detail: detail.current?.scrollTop ?? 0 } });
+  }
+  function back() {
+    if (!view.trace) return onClose();
+    if (view.trace.length > 1) return setView({ ...view, trace: view.trace.slice(0, -1) });
+    if (view.beforeTrace) restore.current = { ...view.beforeTrace, key: view.trace[0].key };
+    setView({ ...view, trace: undefined, beforeTrace: undefined });
+  }
+  const projects = useMemo(() => health.map(h => h.project), [health]);
+  const waits = useMemo(() => grid ? undefined : indexWaits(projects, tasks), [grid, projects, tasks]);
+  const links = useMemo(() => waits ? projectRelations(center.project, projects, tasks, waits) : [], [waits, center, projects, tasks]);
   const peers = links.filter(p => filter === 'all' || (filter === 'wait' ? p.needs.length + p.supplies.length : p.shared.length));
   const cards = health.filter(h => h.project.title.toLowerCase().includes(query.trim().toLowerCase()));
   const choose = (id: string) => change({ mode: 'relations', center: id, filter: 'all' });
-  return createPortal(<Dialog open onClose={onClose} size={health.length <= 4 ? 'wide' : 'xl'} containFocus ariaLabel="多项目总览">
-    <div className="flex items-center gap-4 border-b border-[var(--hairline)] px-5 py-3">
+  return createPortal(<Dialog open onClose={back} size={health.length <= 4 ? 'wide' : 'xl'} containFocus ariaLabel="多项目总览">
+    <div className="flex flex-wrap items-center gap-4 border-b border-[var(--hairline)] px-5 py-3">
       <h2 className="sg-section-title">多项目</h2>
       <Segmented label="多项目视图" value={mode} onChange={mode => change({ mode })}
         options={[{ key: 'grid', label: '并排看' }, { key: 'relations', label: '项目关系' }]} />
@@ -173,6 +204,15 @@ export default function ProjectOverview({ initial, health, tasks, origin, onProj
           <Summary item={center} open={() => onProject(center.project.id, source())} />
         </div>
         <div className="min-w-0">
+          {view.trace && waits ? <section className="relative before:absolute before:top-10 before:-left-10 before:w-10 before:border-t before:border-[var(--ink-muted)]">
+            <div className="mx-auto mb-2 flex max-w-[480px] items-center gap-2">
+              <button type="button" className="sg-link flex shrink-0 items-center gap-1 py-1" ref={traceBack} onClick={back} title="Esc 逐层返回">
+                <ArrowLeft size={14}/>{view.trace.length > 1 ? '返回上一步' : '返回关系图'}
+              </button>
+              <span className="truncate text-[var(--ink-secondary)]">{view.trace.slice(0, -1).map(s => waits.get(s.key)?.item.title ?? '原对象已移除').join(' / ')}</span>
+            </div>
+            <WaitPath traceSource={initial.traceSource} nodes={waits} steps={view.trace} advance={follow} origin={source}/>
+          </section> : <>
           {!peers.length && <EmptyState icon={Waypoints} className="py-12">
             {health.length === 1 ? '目前只有一个未归档项目。添加另一个项目后，可查看跨项目等待和共用资料。'
               : links.length ? '没有这类关系' : '与其他未归档项目暂无等待关系或共用资料'}
@@ -202,11 +242,12 @@ export default function ProjectOverview({ initial, health, tasks, origin, onProj
                 </div>
                 {expanded && <div ref={detail} role="region" aria-label={'关联内容：' + other.title} tabIndex={0}
                   className="mt-3 max-h-[36vh] overflow-y-auto rounded-[var(--radius-md)] bg-[var(--bg-elevated)] p-3">
-                  <Connections peer={peer} filter={filter} origin={source} />
+                  <Connections peer={peer} filter={filter} origin={source} trace={follow}/>
                 </div>}
               </section>
             </div>;
           })}
+          </>}
         </div>
       </div>}
     </div>

@@ -1,20 +1,21 @@
 import { ProjectLinkKind } from '../../../components/ProjectLinkKind';
-import { Layers, ListTodo, Minus, Package, Paperclip } from 'lucide-react';
+import { GitFork, Layers, ListTodo, Minus, Package, Paperclip } from 'lucide-react';
 import { StatusMark } from '../../../components/StatusMark';
 import { DELIVERABLE_TONE } from '../../../components/statusOptions';
 import { WaitingChip } from '../../../components/WaitingChip';
 import { taskRatio } from '../../../domain/workProgress';
 import { WorkSignals } from '../../../components/WorkSignals';
-import { waiting, type MapItem } from '../../../domain/panorama';
+import { waiting, type MapItem, type MapSignal } from '../../../domain/panorama';
 import { DELIVERABLE_STATUS_LABEL, type Project } from '../../../domain/types';
 import { LocalMaterial } from '../LocalMaterial';
 import { openMaterial } from '../shared';
 import { TaskCheck } from '../TaskCheck';
 import type { Box } from './layout';
 
-export type Inspect = (item: MapItem, trigger: HTMLButtonElement, action?: 'wait' | 'impact') => void;
+export type Inspect = (item: MapItem, trigger: HTMLButtonElement, action?: 'wait') => void;
 
-export function MapNode({ box, projectId, projects, today, open, toggle, inspect }: {
+export function MapNode({ box, projectId, projects, today, open, toggle, inspect, focus, focused }: {
+  focus: (key: string, signal?: MapSignal | 'impact') => void; focused: boolean;
   box: Box; projectId: string; projects: Project[]; today: string; open: boolean; toggle: () => void; inspect: Inspect;
 }) {
   const { x, y, w, h, item } = box;
@@ -32,39 +33,48 @@ export function MapNode({ box, projectId, projects, today, open, toggle, inspect
   const date = delivery?.targetDate;
   const compact = w < 238;
   const stats = phase?.stats;
-  const hasIssues = stats && !!(stats.blocked || stats.rework || stats.review);
+  const signals = stats && [stats.blocked, stats.rework, stats.review].filter(Boolean);
+  const signalWidth = signals?.reduce((sum, n) => sum + 58 + String(n).length * 7, 0) ?? 0;
   return <div className="sg-map-node" data-kind={item.kind} data-state={state} data-map-key={item.key}
     data-stacked={item.kind === 'task' && h > 30} style={style}>
-    {phase && <button {...common} className="sg-map-title" aria-label={'阶段详情：' + title}
-      aria-current={phase.current ? 'step' : undefined} title={phase.phase ? '阶段' + (phase.index + 1) + ' · ' + title : title}>
+    {phase && <div className="sg-map-title">
       <StatusMark status={state === 'current' ? 'doing' : state === 'done' ? 'done' : 'todo'} />
-      <span className="min-w-0 flex-1">
-        <strong className="block truncate">{title}</strong>
-        <span className="flex items-center gap-1.5 truncate text-[11px]">
-          {phase.current && !(compact && hasIssues) && <span className="text-[var(--progress)]">当前阶段</span>}
-          {stats && <WorkSignals row={stats} compact={compact || !!stats.rework} />}
+      <span className="sg-map-phase min-w-0 flex-1">
+        <button {...common} className="flex min-w-0 flex-1 items-center gap-1 text-left after:absolute after:inset-0"
+          aria-label={'阶段详情：' + title} aria-current={phase.current ? 'step' : undefined}
+          title={phase.phase ? '阶段' + (phase.index + 1) + ' · ' + title : title}>
+          <strong className="min-w-0 flex-1 truncate">{title}</strong>
+          {phase.progress && <span className="shrink-0 font-mono-num text-[11px]" title="已交付 / 交付物">交付 {phase.progress}</span>}
+        </button>
+        <span className="flex items-center gap-1.5 text-[11px]">
+          {phase.current && signalWidth + 116 <= w && <span className="text-[var(--progress)]">当前阶段</span>}
+          {stats && <WorkSignals row={stats} compact={signalWidth + 54 > w} onPick={signal => focus(phase.key, signal)} />}
         </span>
       </span>
-      {phase.progress && <span className="shrink-0 font-mono-num text-[11px]" title="已交付 / 交付物">交付 {phase.progress}</span>}
-    </button>}
-    {group && <button {...common} className="sg-map-title" aria-label={(delivery ? '交付详情：' : '任务组：') + title}>
+    </div>}
+    {group && <div className="sg-map-title">
       <span className="flex min-w-0 items-center gap-1.5">
-        {delivery ? <Package size={14} className="shrink-0 text-[var(--accent)]"/> : <ListTodo size={14} className="shrink-0"/>}
-        <strong className="truncate">{title}</strong>
+        <button {...common} aria-label={(delivery ? '交付详情：' : '任务组：') + title}
+          className="flex min-w-0 items-center gap-1.5 text-left after:absolute after:inset-0">
+          {delivery ? <Package size={14} className="shrink-0 text-[var(--accent)]"/> : <ListTodo size={14} className="shrink-0"/>}
+          <strong className="truncate">{title}</strong>
+        </button>
+        {!!group.waiters.length && !focused && <button type="button" data-signal="impact" className="sg-link relative ml-auto flex shrink-0 items-center gap-1 text-[11px]"
+          title={group.waiters.length + ' 项在等它'} aria-label={title + ' 的影响范围'} onClick={() => focus(group.key, 'impact')}>
+          <Layers size={12}/>{group.waiters.length} 项等它</button>}
       </span>
       <span className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[11px] text-[var(--ink-muted)]">
         {tone && delivery && <span className="sg-chip" style={{ background: tone.bg, color: tone.fg }}><StatusMark status={delivery.status} size={11} />{DELIVERABLE_STATUS_LABEL[delivery.status]}</span>}
         {group.blocked ? <span className="text-[var(--danger)]">受阻 {group.blocked}</span> :
           pending ? <span>在等 {pending}</span> :
-          group.waiters.length ? <span className="text-[var(--accent-ink)]">{group.waiters.length} 项等它</span> :
             !open && materials && date && compact ? null : group.tasks.length ? <span>任务 {taskRatio(group.tasks)}</span> :
               delivery?.criteria.length ? <span>条件 {delivery.criteria.filter(c => c.checkedOn).length}/{delivery.criteria.length}</span> : null}
         {!open && materials > 0 && <span title={'关联材料 ' + materials + ' 项'} className="inline-flex items-center gap-0.5">
           {compact ? <Paperclip size={11}/> : '材料 '}{materials}</span>}
         {!open && date && <time dateTime={date} title={'目标日 ' + date} className="ml-auto font-mono-num">{date.slice(5)}</time>}
       </span>
-    </button>}
-    {branch && branch.children.length > 0 && <button type="button" className="sg-map-fold" aria-expanded={open}
+    </div>}
+    {!focused && branch && branch.children.length > 0 && <button type="button" className="sg-map-fold" aria-expanded={open}
       aria-label={(open ? '收起：' : '展开：') + title} title={(open ? '收起' : '展开') + '「' + title + '」的 ' + branch.children.length + ' 项'} onClick={toggle}>
       {open ? <Minus size={13}/> : branch.children.length}
     </button>}
@@ -76,8 +86,10 @@ export function MapNode({ box, projectId, projects, today, open, toggle, inspect
         aria-label={'查看等待项：' + item.task.waitingFor} title={'在等 ' + item.task.waitingFor} onClick={e => inspect(item, e.currentTarget, 'wait')}>
         <WaitingChip task={item.task} today={today} projects={projects} currentProjectId={projectId}/>
       </button>}
+      {!focused && waiting(item.task) && <button type="button" data-signal="wait" className="sg-map-icon text-[var(--accent-ink)]"
+        aria-label={'追查等待：' + title} title="在原图追查等待" onClick={() => focus(item.key)}><GitFork size={13}/></button>}
       {!!item.waiters.length && <button type="button" className="sg-map-icon text-[var(--accent-ink)]" aria-label={title + ' 的影响范围'}
-        title={item.waiters.length + ' 项在等它'} onClick={e => inspect(item, e.currentTarget, 'impact')}><Layers size={12}/>{item.waiters.length}</button>}
+        title={item.waiters.length + ' 项在等它'} data-signal="impact" onClick={() => focus(item.key, 'impact')}><Layers size={12}/>{item.waiters.length}</button>}
     </>}
     {item.kind === 'material' && (item.material.kind === 'link'
       ? <button type="button" title={item.material.value} className="flex h-full w-full items-center gap-1.5 px-1 text-left"

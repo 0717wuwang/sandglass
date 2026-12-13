@@ -1,48 +1,14 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { PageHeaderSlotsContext } from '../components/pageHeaderSlotsContext';
 import { projectRelations } from '../domain/projectRelations';
-import { createSeedSnapshot } from '../data/seed';
 import { buildPanorama, filterPanorama, initialBranches, type MapLayout } from '../domain/panorama';
-import type { Project, Task } from '../domain/types';
+import type { Project } from '../domain/types';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { ProjectsView } from '../views/ProjectsView';
 import { arrange } from '../views/projects/panorama/layout';
 import { todayIso } from '../utils/date';
-
-const seed = createSeedSnapshot();
-const store = useSandglassStore.getState;
-const initial = store();
-const a: Project = { ...seed.projects[0], id: 'a', title: '主项目', status: 'active', links: [], resumeNote: '',
-  localPaths: [{ id: 'file', kind: 'file', label: '样本表', path: '/tmp/data.csv' }],
-  milestones: ['调研', '实验', '汇报'].map((title, i) => ({ ...seed.projects[0].milestones[0], id: 'm' + i, title, done: i === 0 })),
-  deliverables: ['调研记录', '实验记录', '完整主表', '答辩稿'].map((title, i) => ({
-    ...seed.projects[0].deliverables[0], title, id: 'd' + i, milestoneId: 'm' + [0, 1, 1, 2][i],
-    status: i === 0 ? 'delivered' : i === 2 ? 'review' : 'in_progress',
-    criteria: [{ id: 'c', title: '核对通过', checkedOn: null }], materialRefs: i > 1 ? [{ id: 'file', evidence: true }] : [],
-  })),
-};
-const b: Project = { ...a, id: 'b', title: '上游', localPaths: [], deliverables: [
-  { ...a.deliverables[0], id: 'upstream', status: 'review', title: '数据集', materialRefs: [] },
-] };
-const task: Task = { ...seed.tasks[0], id: 't', title: '发布表格', projectId: a.id, done: false, boardStatus: 'doing',
-  milestoneId: 'm1', deliverableId: 'd2', waitingFor: null, waitingOn: null, recurrence: 'none' };
-const blocked: Task = { ...task, id: 't2', title: '等另一组实验', waitingFor: '数据集',
-  waitingOn: { kind: 'deliverable', projectId: b.id, id: 'upstream' } };
-const downstream: Task = { ...task, id: 'other', title: '同步数据', projectId: b.id, deliverableId: null,
-  waitingFor: task.title, scheduledDate: '2030-01-01', waitingOn: { kind: 'task', projectId: a.id, id: task.id } };
-
-beforeEach(() => {
-  useSandglassStore.setState({ ...seed, phase: 'ready', projects: [a, b], notes: [], tasks: [task, blocked, downstream],
-    view: 'projects', selectedProjectId: a.id, persist: async () => {}, flushPersist: async () => {} });
-  Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() });
-});
-afterEach(() => {
-  cleanup();
-  useSandglassStore.setState(initial, true);
-  Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
-  Reflect.deleteProperty(window, '__TAURI_INTERNALS__');
-});
+import { a, b, blocked, click, downstream, enter, store, task } from './panoramaFixture';
 
 it('全景把普通等待与明确等返工分开，重新提交后解除受阻标记', () => {
   const needsFix: Project = { ...b, deliverables: b.deliverables.map(d => ({ ...d, status: 'rework' })) };
@@ -109,7 +75,6 @@ it.each(['down', 'side', 'outline', 'across'] as MapLayout[])('%s 全部展开 8
   expect(arrange(phases, open, mode, 700).edges.some(e => e.tone === 'wait')).toBe(false);
 });
 
-const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 const switchTab = (name: string) => fireEvent.click(screen.getByRole('tab', { name: new RegExp(name) }));
 function choosePhase(title: string) {
   fireEvent.click(screen.getByRole('combobox', { name: '按阶段筛选' }));
@@ -236,12 +201,6 @@ it('多项目支持并排查找，查看任务和交付后都能回到原关系'
   }
 });
 
-async function enter() {
-  render(<ProjectsView />);
-  fireEvent.click(screen.getByRole('tab', { name: /阶段与交付/ }));
-  click('全景');
-  return screen.findByRole('region', { name: '全景画布' }, { timeout: 4000 });
-}
 it('从折叠处查到材料，清空后还原；跨排布保留父子折叠并记住布局偏好', async () => {
   const graph = await enter();
   expect(screen.getByRole('button', { name: '向下导图' })).toHaveAttribute('aria-pressed', 'true');
@@ -372,7 +331,8 @@ it('完成前可见影响，完成后由用户主动排到今天，保持截止�
   graph.focus();
   click(task.title + ' 的影响范围');
   expect(screen.getByText('同步数据')).toBeInTheDocument();
-  click('关闭详情');
+  expect(screen.getByRole('region', { name: '等待路径' })).toHaveTextContent('同步数据');
+  click('返回全景');
   expect(screen.getByRole('button', { name: task.title + ' 的影响范围' })).toHaveFocus();
   await act(async () => { fireEvent.click(within(graph).getByRole('checkbox', { name: task.title })); });
   expect(store().tasks[2]).toMatchObject({ waitingOn: null, scheduledDate: '2030-01-01' });

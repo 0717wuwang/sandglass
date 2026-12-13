@@ -28,6 +28,7 @@ import type {
   TimerSnapshot,
 } from '../domain/types';
 import type { ResumeLinks } from '../domain/resume';
+import type { TraceStep } from '../domain/waiting';
 import type { PanoramaReturn } from '../domain/panorama';
 import type { AgentAccess } from '../platform/desktop';
 
@@ -36,6 +37,9 @@ export interface OverviewReturn {
   mode: 'grid' | 'relations';
   filter: 'all' | 'wait' | 'shared';
   peer?: string;
+  trace?: TraceStep[];
+  traceSource?: string;
+  beforeTrace?: { top: number; detail: number };
   detailTop?: number;
   scrollTop?: number;
   query?: string;

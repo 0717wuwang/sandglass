@@ -9,7 +9,8 @@ const layouts: { key: MapLayout; label: string }[] = [
   { key: 'outline', label: '大纲' }, { key: 'across', label: '横排' },
 ];
 
-export function MapTools({ layout, setLayout, filter, setFilter, query, setQuery, jump, current, level, ready, showReady }: {
+export function MapTools({ layout, setLayout, filter, setFilter, query, setQuery, jump, current, level, ready, showReady, focusTools }: {
+  focusTools?: React.ReactNode;
   layout: MapLayout; setLayout: (v: MapLayout) => void;
   filter: MapFilter; setFilter: (v: MapFilter) => void;
   query: string; setQuery: (v: string) => void; jump: () => void;
@@ -24,6 +25,7 @@ export function MapTools({ layout, setLayout, filter, setFilter, query, setQuery
       <Select variant="ghost" ariaLabel="全景排布" options={layouts.map(l => ({ value: l.key, label: l.label }))}
         value={layout} onChange={setLayout} />
     </div>
+    {focusTools ?? <>
     <button type="button" disabled={!current} className="sg-map-icon" onClick={current} aria-label="定位当前阶段" title="定位当前阶段">
       <LocateFixed size={14}/><span className="sg-map-wide">当前阶段</span>
     </button>
@@ -35,8 +37,6 @@ export function MapTools({ layout, setLayout, filter, setFilter, query, setQuery
       { value: 'all', label: '全部' }, { value: 'review', label: '待验收' },
       { value: 'waiting', label: '在等的任务' }, { value: 'blocked', label: '受阻任务' }, { value: 'impact', label: '有任务在等' },
     ]} />
-    {!!ready && <button type="button" className="sg-map-icon bg-[var(--accent-soft)] font-semibold text-[var(--accent-ink)]" onClick={e => showReady(e.currentTarget)}>
-      现在可继续 {ready} 项 <ChevronDown size={12}/></button>}
     <div className="ml-auto flex h-7 min-w-28 flex-1 items-center gap-1 rounded-[var(--radius-sm)] border border-[var(--field-border)] bg-[var(--bg-field)] px-2 focus-within:border-[var(--accent)]" style={{ maxWidth: 222 }}>
       <Search size={13} className="shrink-0 text-[var(--ink-muted)]"/>
       <input type="search" className="sg-field-hint sg-bare min-w-0 flex-1 appearance-none bg-transparent text-xs outline-none [&::-webkit-search-cancel-button]:appearance-none"
@@ -48,6 +48,9 @@ export function MapTools({ layout, setLayout, filter, setFilter, query, setQuery
         }}/>
       {query && <button type="button" onClick={() => setQuery('')} aria-label="清除查找"><X size={12}/></button>}
     </div>
+    </>}
+    {!!ready && <button type="button" className="sg-map-icon bg-[var(--accent-soft)] font-semibold text-[var(--accent-ink)]" onClick={e => showReady(e.currentTarget)}>
+      现在可继续 {ready} 项 <ChevronDown size={12}/></button>}
   </div>;
 }
 

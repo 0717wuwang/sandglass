@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>流沙 · Sandglass — 长期项目，一粒一粒推到交付</title>
-  <meta name="description" content="流沙 3.1 是本地优先的 macOS 多项目工作台。按阶段查看任务与交付物，追踪跨项目等待关系，在原处预览文件。支持专注计时、甘特时间轴、笔记和复盘。免费开源。">
+  <meta name="description" content="流沙 3.2 是本地优先的 macOS 多项目工作台。按阶段查看任务与交付物，追踪跨项目等待关系，在原处预览文件。支持专注计时、甘特时间轴、笔记和复盘。免费开源。">
   <meta property="og:title" content="流沙 · Sandglass — 长期项目，一粒一粒推到交付">
   <meta property="og:description" content="专注计时、阶段推进、交付验收与每日复盘，都在你的 Mac 本地。免费开源。">
   <meta property="og:image" content="https://sandglass.moclab.top/assets/readme/themes.webp">
@@ -38,9 +38,9 @@
     <!-- ==================== 第一幕：时间流逝特写（Hero） ==================== -->
     <div class="wrap h-hero">
       <div>
-        <div class="h-eyebrow"><span class="h-eyebrow-dot" aria-hidden="true"></span>Sandglass 3.1 · macOS 本地项目工作台</div>
+        <div class="h-eyebrow"><span class="h-eyebrow-dot" aria-hidden="true"></span>Sandglass 3.2 · macOS 本地项目工作台</div>
         <h1 class="h-title">长期项目，<br>一粒一粒推到交付</h1>
-        <p class="h-lead">点阶段条，看任务做了多少、哪些成果还没验收。几个项目同时推进时，沿着关系图看清谁在等谁。</p>
+        <p class="h-lead">看清每个项目做到哪一步、哪些成果待验收。遇到阻塞，点开任务看它在等什么，再查哪些项目也在等同一份交付物。</p>
         <div class="h-cta">
           <a class="btn btn-primary" href="https://github.com/Zhong0118/sandglass/releases/latest">下载 macOS 版</a>
           <a class="btn btn-ghost" href="#prelude">看项目全景</a>
@@ -88,19 +88,19 @@
           <div>
             <div class="kicker">01 · 项目全景</div>
             <h2>从一份交付物，看到几个项目的联系</h2>
-            <p id="view-intro">沿着阶段展开交付物，点进对应的任务、验收依据和本地资料。收起其他分支，只看手头的工作。</p>
+            <p id="view-intro">即使阶段已经收起，点「受阻」也能看到任务在等哪份交付物、哪个项目需要返工。按 Esc 回到刚才的位置。</p>
           </div>
           <div class="cam-tabs" role="group" aria-label="切换项目视图">
             <button type="button" class="cam-tab" aria-pressed="true" data-preview="panorama">阶段全景</button>
             <button type="button" class="cam-tab" aria-pressed="false" data-preview="grid" data-intro="把项目并排放在一起，比较当前阶段、任务完成和交付验收情况。点项目名就能回到工作台。">项目总览</button>
-            <button type="button" class="cam-tab" aria-pressed="false" data-preview="relations" data-intro="选择一个中心项目，展开右侧项目看双向等待和共用资料。点开任务核对，再回到原来展开的位置。">项目关系图</button>
+            <button type="button" class="cam-tab" aria-pressed="false" data-preview="relations" data-intro="沿着箭头逐步追查前置任务，点「谁在等它」看哪些工作会受影响。共用资料单独列出。">项目关系图</button>
           </div>
         </div>
         <div class="mac-frame">
           <div class="mac-bar" aria-hidden="true">
             <span class="mac-dot"></span><span class="mac-dot"></span><span class="mac-dot"></span>
             <span class="mac-bar-title" id="view-title">项目工作台 · 阶段全景</span>
-            <span class="mac-bar-right">Sandglass 3.1</span>
+            <span class="mac-bar-right">Sandglass 3.2</span>
           </div>
           <img id="view-shot" src="img/shots/panorama-sandglass.webp" width="1600" height="1000" alt="项目工作台 · 阶段全景">
         </div>
@@ -200,11 +200,11 @@
             <button type="button" class="beat"
               data-chapter="phases" data-shot="panorama"
               data-x="248" data-y="242" data-w="1326" data-h="710" data-scale="1.17" data-dim="0.44"
-              data-callout-title="沿着交付物找到具体任务"
+              data-callout-title="从受阻任务找到返工原件"
               data-callout-desc="向下导图、侧向树、大纲和横排共用一份项目数据">
               <span class="beat-kicker"><span>08 / 阶段与交付 · 全景</span></span>
-              <h3>沿着交付物找到具体任务</h3>
-              <p>点数字逐层展开，搜索也能找到收起的任务和材料。临时切到列表核对细节，回到全景还在刚才的位置。</p>
+              <h3>从受阻任务找到返工原件</h3>
+              <p>点阶段上的「受阻」，在原图查看等待来源和返工说明。有多个受阻任务时，逐个切换核对。</p>
             </button>
           </div>
 

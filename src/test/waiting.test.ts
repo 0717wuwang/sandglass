@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { createSeedSnapshot } from '../data/seed';
 import { parseUpdateTask } from '../domain/agentWrite';
-import { waitCandidates, waitTarget, waitersOf, releaseWaiters, orphanWaiters } from '../domain/waiting';
+import { indexWaits, taskWaitKey, waitKey, waitCandidates, waitTarget, waitersOf, releaseWaiters, orphanWaiters } from '../domain/waiting';
 import { useSandglassStore } from '../store/useSandglassStore';
 
 const seed = createSeedSnapshot();
@@ -79,4 +79,22 @@ it('Agent 指定所属项目后可以区分同 ID 的交付物', () => {
   expect(() => parseUpdateTask(snapshot, args)).toThrow('project_id');
   expect(parseUpdateTask(snapshot, { ...args, waiting_on: { ...args.waiting_on, project_id: other.id } }).patch.waitingOn)
     .toEqual({ kind: 'deliverable', id: card.id, projectId: other.id });
+});
+
+it('正反查按项目、类型和对象 ID 区分，跳过重复、文字、归档和已完成的等待方', () => {
+  const delivery = { ...project.deliverables[0], id: task.id, title: task.title, status: 'rework' as const };
+  const source = { ...project, deliverables: [delivery] };
+  const otherTask = { ...task, projectId: other.id };
+  const forDelivery = { ...waiter, id: 'forDelivery', waitingOn: { ...waiter.waitingOn, kind: 'deliverable' as const } };
+  const free = { ...waiter, id: 'free', projectId: null };
+  const nodes = indexWaits([source, archived, other], [
+    task, otherTask, forDelivery, waiter, waiter, free, { ...waiter, id: 'text', waitingOn: null },
+    { ...waiter, id: 'closed', done: true }, { ...waiter, id: 'old', projectId: archived.id },
+  ]);
+  expect(nodes.get(taskWaitKey(otherTask))?.waiters).toEqual([]);
+  expect(nodes.get(taskWaitKey(task))?.waiters.map(n => n.item)).toEqual([waiter, free]);
+  const target = nodes.get(waitKey('deliverable', source.id, task.id));
+  expect(target?.waiters.map(n => n.item)).toEqual([forDelivery]);
+  expect(nodes.get(taskWaitKey(forDelivery))?.target).toBe(target);
+  expect(nodes.get(taskWaitKey(free))?.project).toBeUndefined();
 });

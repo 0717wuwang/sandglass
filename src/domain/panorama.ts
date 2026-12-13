@@ -1,11 +1,18 @@
 import { projectMaterials, type Material } from './deliverables';
+import { waitStep, waitKey, type TraceStep } from './waiting';
 import { phaseName } from './phase';
 import { projectWork, type WorkCounts } from './workProgress';
 import type { Deliverable, Milestone, Project, Task } from './types';
 
 export type MapLayout = 'down' | 'side' | 'outline' | 'across';
 export type MapFilter = 'all' | 'review' | 'waiting' | 'blocked' | 'impact';
+export type MapSignal = 'blocked' | 'review' | 'rework';
+export type MapFocus = {
+  signal?: MapSignal; key: string; steps: TraceStep[];
+  back: { source: string; selector: string; left: number; top: number; zoom: number; layout: MapLayout };
+};
 export type PanoramaReturn = {
+  focus?: MapFocus; traceSource?: string;
   layout: MapLayout; expanded: string[]; filteredOpen?: string[]; filter: MapFilter; query: string;
   zoom: number; left: number; top: number; source?: string;
   beforeSearch?: { left: number; top: number };
@@ -87,6 +94,23 @@ export function buildPanorama(project: Project, projects: Project[], tasks: Task
     if (deliveries.length) phase.progress = deliveries.filter(g => g.delivery?.status === 'delivered').length + '/' + deliveries.length;
   }
   return phases;
+}
+
+// 多个命中项逐个查看。状态变化后仍保留选中对象，直到用户退出聚焦。
+export function focusChoices(phase: PhaseBranch, signal: MapSignal) {
+  if (signal === 'blocked') return phase.children.flatMap(g => g.children.filter(l => l.kind === 'task' && l.blocked).map(l => l.key));
+  return phase.children.filter(g => g.delivery?.status === signal).map(g => g.key);
+}
+
+export function focusBranch(phases: PhaseBranch[], key: string, projectId: string) {
+  for (const phase of phases) for (const group of phase.children) {
+    const leaf = group.children.find(l => l.kind === 'task' && l.key === key);
+    if (group.key !== key && !leaf) continue;
+    const branch = { ...group, children: leaf ? [leaf] : [] };
+    const step: TraceStep | undefined = leaf?.kind === 'task' ? waitStep(leaf.task) :
+      group.delivery && { key: waitKey('deliverable', projectId, group.delivery.id), direction: 'wait' };
+    if (step) return { phase: { ...phase, children: [branch] }, source: phase, step, group };
+  }
 }
 
 export function initialBranches(phases: PhaseBranch[]) {

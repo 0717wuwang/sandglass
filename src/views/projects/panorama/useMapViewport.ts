@@ -52,9 +52,9 @@ export function useMapViewport(restore?: PanoramaReturn) {
     el.scrollTop = box.y * zoom - Math.min(90, el.clientHeight / 4);
     if (focus) focusNode(box.item.key);
   }
-  function focusNode(key: string) {
+  function focusNode(key: string, selector = 'button:not([role=checkbox])') {
     const node = Array.from(viewport.current!.querySelectorAll<HTMLElement>('[data-map-key]')).find(el => el.dataset.mapKey === key);
-    (node?.querySelector<HTMLElement>('button:not([role=checkbox])') ?? viewport.current)?.focus({ preventScroll: true });
+    (node?.querySelector<HTMLElement>(selector) ?? node?.querySelector('button') ?? viewport.current)?.focus({ preventScroll: true });
   }
   function fit(w: number, h: number) {
     const el = viewport.current!;
@@ -78,5 +78,5 @@ export function useMapViewport(restore?: PanoramaReturn) {
     },
     onLostPointerCapture() { drag.current = null; },
   };
-  return { viewport, width, zoom, scale, fit, locate, focusNode, dragProps };
+  return { viewport, width, zoom, setZoom, scale, fit, locate, focusNode, dragProps };
 }
