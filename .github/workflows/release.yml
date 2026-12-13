@@ -1,6 +1,6 @@
 name: Release
 
-# 推送 v* 标签时在 Apple Silicon 上打包 .dmg，生成一个草稿 Release，确认说明后再手动发布
+# 推送 v* 标签时打包 .dmg 和签名更新包，生成草稿 Release，确认后再手动发布
 on:
   push:
     tags: ['v*']
@@ -34,6 +34,8 @@ jobs:
         id: notes
         run: |
           version="${GITHUB_REF_NAME#v}"
+          test "$version" = "$(node -p "require('./src-tauri/tauri.conf.json').version")"
+          test "$version" = "$(node -p "require('./package.json').version")"
           # 取 CHANGELOG 里「## [版本]」到下一个「## 」之间的内容
           awk -v v="$version" '
             $0 ~ "^## \\[" v "\\]" { on = 1; next }
@@ -53,9 +55,27 @@ jobs:
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
         with:
           tagName: ${{ github.ref_name }}
           releaseName: '流沙 Sandglass ${{ github.ref_name }}'
           releaseBody: ${{ steps.notes.outputs.body }}
           releaseDraft: true
-          args: --bundles app,dmg
+          includeUpdaterJson: true
+          args: --bundles app,dmg --config ${{ github.workspace }}/src-tauri/tauri.updater.conf.json
+
+      - name: Verify signed macOS update manifest
+        run: |
+          node <<'NODE'
+          const assert = require('node:assert/strict');
+          const { readFileSync } = require('node:fs');
+          const { version, platforms } = require('./latest.json');
+          const target = platforms['darwin-aarch64-app'] ?? platforms['darwin-aarch64'];
+          const signature = readFileSync('src-tauri/target/release/bundle/macos/Sandglass.app.tar.gz.sig', 'utf8').trim();
+          assert.equal('v' + version, process.env.GITHUB_REF_NAME);
+          assert.ok(target.url.startsWith(`https://github.com/${process.env.GITHUB_REPOSITORY}/releases/download/v${version}/`));
+          assert.ok(target.url.endsWith('.app.tar.gz'));
+          assert.equal(target.signature.trim(), signature);
+          assert.ok(Buffer.from(signature, 'base64').toString().split(/\s/).includes('version:' + version));
+          NODE

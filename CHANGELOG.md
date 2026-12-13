@@ -4,6 +4,15 @@
 
 ## [未发布]
 
+## [3.0.1] - 2026-12-13
+
+### 应用内更新
+
+- 正在使用 3.0.0 或更早版本的用户，请先下载 `Sandglass_3.0.1_aarch64.dmg`，退出流沙后拖入「应用程序」覆盖安装。之后就能在流沙里更新。
+- 在「设置 › 关于与更新」点「检查并更新」，有新版时会自动下载、校验签名和版本并安装。启动时的自动检查只提示，点「立即更新」才会下载。
+- 可以收起提示继续工作，在设置中查看下载进度。下载失败可以重试，签名或版本不匹配会停止安装。
+- 安装完成后可选「重启生效」或「稍后」。重启前会先保存修改，专注进行中或保存失败时会暂缓重启。
+
 ## [3.0.0] - 2026-12-13
 
 ### 新增
@@ -408,6 +417,7 @@
 
 在 [Layman-art/Research-Workbench](https://github.com/Layman-art/Research-Workbench) 的基础上增加 Tauri macOS 支持、月历视图、合并笔记与项目工作台，发布于原 fork 仓库（v1.0.1）。
 
+[3.0.1]: https://github.com/Zhong0118/sandglass/releases/tag/v3.0.1
 [3.0.0]: https://github.com/Zhong0118/sandglass/releases/tag/v3.0.0
 [2.15.0]: https://github.com/Zhong0118/sandglass/releases/tag/v2.15.0
 [2.9.0]: https://github.com/Zhong0118/sandglass/releases/tag/v2.9.0

@@ -20,7 +20,8 @@ import { MotifIcon } from '../components/MotifIcon';
 import { AutoBackupList } from '../components/AutoBackupList';
 import { formatSize } from '../platform/backupService';
 import { ProjectCatalogSettings } from '../components/ProjectCatalogSettings';
-import { AboutLinks, UpdateButton } from '../components/AboutUpdateRows';
+import { AboutLinks } from '../components/AboutUpdateRows';
+import { UpdateButton } from '../components/UpdateButton';
 import { AgentApiDetails } from '../components/AgentApiSettings';
 import { useUpdateStatusText } from '../hooks/useUpdateCheck';
 import { APP_VERSION } from '../platform/updateService';
@@ -258,6 +259,15 @@ function ThemeCard({ m, active, appearance, onPick }: { m: MotifCopy; active: bo
   );
 }
 
+function AppUpdateRow({ className }: { className: string }) {
+  const status = useUpdateStatusText();
+  return (
+    <Row label={`流沙 · Sandglass ${APP_VERSION}`} hint={status}>
+      <UpdateButton className={className} />
+    </Row>
+  );
+}
+
 export function SettingsView() {
   const {
     projects,
@@ -343,7 +353,6 @@ export function SettingsView() {
     showToast('已发送测试通知；没看到的话，检查「系统设置 › 通知」里流沙是否被允许');
   };
 
-  const updateStatus = useUpdateStatusText();
   const quietBtn =
     'flex h-8 items-center gap-1.5 rounded-[var(--radius-btn)] px-3 text-xs font-medium transition-colors hover:bg-[var(--bg-hover)]';
 
@@ -611,9 +620,7 @@ export function SettingsView() {
 
       {/* ==================== 关于与更新 ==================== */}
       <Section title="关于与更新">
-        <Row label={`流沙 · Sandglass ${APP_VERSION}`} hint={updateStatus}>
-          <UpdateButton className={quietBtn} />
-        </Row>
+        <AppUpdateRow className={quietBtn} />
         <Row label="启动时自动检查更新" hint="每天最多查一次；有新版只在右下角提示，不打扰">
           <Toggle checked={settings.autoCheckUpdates} label="启动时自动检查更新" onChange={(v) => void updateSettings({ autoCheckUpdates: v })} />
         </Row>

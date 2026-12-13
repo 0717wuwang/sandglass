@@ -1,6 +1,6 @@
 [package]
 name = "sandglass"
-version = "3.0.0"
+version = "3.0.1"
 description = "Sandglass — Local-first macOS execution, telemetry, and daily review workbench"
 authors = ["Sandglass"]
 edition = "2021"
@@ -23,6 +23,7 @@ tauri-plugin-fs = "2"
 tauri-plugin-notification = "2"
 tauri-plugin-shell = "2"
 tauri-plugin-sql = { version = "2", features = ["sqlite"] }
+tauri-plugin-updater = "2.12"
 toml = "1.2"
 uuid = { version = "1", features = ["v4"] }
 

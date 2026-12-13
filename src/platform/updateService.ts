@@ -1,7 +1,7 @@
-/**
- * 检查更新（轻量版）：只查 GitHub 上最新的正式发布，有新版就提示并打开下载页，
- * 不在应用里下载替换。草稿与预发布不会被 releases/latest 返回。
- */
+import { Channel, invoke } from '@tauri-apps/api/core';
+import { desktopBridge } from './desktop';
+
+// GitHub 的正式发布用于提示和手动下载。安装只接受原生更新器校验过的签名包。
 export const APP_VERSION = __APP_VERSION__;
 export const RELEASES_URL = 'https://github.com/Zhong0118/sandglass/releases/latest';
 const LATEST_API = 'https://api.github.com/repos/Zhong0118/sandglass/releases/latest';
@@ -14,6 +14,7 @@ const AUTO_INTERVAL_MS = 20 * 60 * 60 * 1000;
 export interface UpdateInfo {
   version: string;
   url: string;
+  canInstall: boolean;
   publishedAt: string | null;
   /** 发布说明的前几行，去掉 Markdown 标记 */
   summary: string;
@@ -54,27 +55,50 @@ export type UpdateCheckResult =
   | { status: 'error'; message: string };
 
 export async function fetchLatestRelease(current = APP_VERSION): Promise<UpdateCheckResult> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15000);
   try {
-    const res = await fetch(LATEST_API, { headers: { Accept: 'application/vnd.github+json' }, cache: 'no-store' });
+    const res = await fetch(LATEST_API, { headers: { Accept: 'application/vnd.github+json' }, cache: 'no-store', signal: controller.signal });
     if (res.status === 404) return { status: 'latest', latest: current }; // 还没有正式发布
     if (!res.ok) return { status: 'error', message: `GitHub 返回 ${res.status}` };
-    const data = (await res.json()) as { tag_name?: string; html_url?: string; published_at?: string | null; body?: string | null };
+    const data = (await res.json()) as {
+      tag_name?: string; published_at?: string | null; body?: string | null;
+      draft?: boolean; prerelease?: boolean; assets?: { name: string }[];
+    };
     const tag = data.tag_name ?? '';
+    if (data.draft || data.prerelease || !/^v?\d+\.\d+\.\d+$/.test(tag)) {
+      return { status: 'error', message: '未找到有效的正式版本，请稍后重试' };
+    }
     localStorage.setItem(LAST_CHECK_KEY, String(Date.now()));
-    if (!tag || compareVersions(tag, current) <= 0) return { status: 'latest', latest: tag.replace(/^v/i, '') || current };
+    if (compareVersions(tag, current) <= 0) return { status: 'latest', latest: tag.replace(/^v/i, '') };
     return {
       status: 'available',
       info: {
         version: tag.replace(/^v/i, ''),
-        url: data.html_url || RELEASES_URL,
+        url: RELEASES_URL,
+        canInstall: supportsAppUpdate() && !!data.assets?.some((asset) => asset.name === 'latest.json'),
         publishedAt: data.published_at ?? null,
         summary: summarizeNotes(data.body),
       },
     };
   } catch {
     return { status: 'error', message: '连不上 GitHub，稍后再试' };
+  } finally {
+    clearTimeout(timeout);
   }
 }
+
+export function supportsAppUpdate() {
+  return desktopBridge.isDesktop() && !import.meta.env.DEV;
+}
+
+export async function installRelease(version: string, onProgress: (percent: number) => void) {
+  const progress = new Channel<number>();
+  progress.onmessage = onProgress;
+  await invoke('install_update', { version, progress });
+}
+
+export const restartAfterUpdate = () => invoke<void>('restart_after_update');
 
 export function shouldAutoCheck(now = Date.now()): boolean {
   const last = Number(localStorage.getItem(LAST_CHECK_KEY) || 0);

@@ -7,6 +7,7 @@ mod materials;
 mod orb;
 mod reminders;
 mod timer;
+mod updater;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -17,6 +18,7 @@ pub fn run() {
         .manage(reminders::ReminderStore::default())
         .manage(agent::AgentState::default())
         .manage(materials::Media::default())
+        .manage(updater::UpdateState::default())
         .register_asynchronous_uri_scheme_protocol("sgvideo", materials::stream)
         .plugin(tauri_plugin_sql::Builder::default().build())
         .plugin(tauri_plugin_shell::init())
@@ -24,6 +26,7 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_autostart::Builder::new().build())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             desktop::setup_tray(app)?;
             timer::spawn_ticker(app.handle().clone());
@@ -52,6 +55,8 @@ pub fn run() {
             materials::material_content,
             materials::release_video,
             desktop::set_tray_labels,
+            updater::install_update,
+            updater::restart_after_update,
             timer::timer_get,
             timer::timer_start,
             timer::timer_toggle,
