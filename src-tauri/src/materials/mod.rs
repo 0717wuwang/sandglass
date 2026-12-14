@@ -1,4 +1,5 @@
 //! 资料只从已保存的绑定进入。外部打开、预览和下钻共用路径检查。
+pub mod delivery;
 mod directory;
 mod media;
 #[cfg(target_os = "macos")]
@@ -17,6 +18,10 @@ use tauri::{Manager, WebviewWindow};
 #[derive(Debug, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub enum Failure {
+    Cancelled,
+    NoSpace,
+    Corrupt,
+    Exists,
     Missing,
     Denied,
     Outside,
@@ -28,6 +33,7 @@ pub enum Failure {
 impl From<io::Error> for Failure {
     fn from(err: io::Error) -> Self {
         match err.kind() {
+            io::ErrorKind::StorageFull => Self::NoSpace,
             io::ErrorKind::NotFound => Self::Missing,
             io::ErrorKind::PermissionDenied => Self::Denied,
             _ => Self::Unreadable,
@@ -42,6 +48,9 @@ pub struct Target {
     id: String,
     root: String,
     relative: String,
+    receipt: Option<String>,
+    #[serde(default)]
+    copy: bool,
 }
 
 impl Target {
@@ -70,7 +79,19 @@ impl Target {
         }
         let db =
             crate::database::database_url(window.app_handle()).map_err(|_| Failure::Unreadable)?;
-        let kind = self.binding(&db).await?;
+        let kind = if self.receipt.is_some() {
+            let (kind, hash) = self.record_binding(&db).await?;
+            if self.copy {
+                let dir = delivery::directory(window)?;
+                return blocking(move || delivery::existing(&dir, &hash.ok_or(Failure::Missing)?))
+                    .await;
+            }
+            kind
+        } else if self.copy {
+            return Err(Failure::Outside);
+        } else {
+            self.binding(&db).await?
+        };
         let raw = self.root.trim();
         let path = if raw == "~" || raw.starts_with("~/") {
             let home = std::env::var_os("HOME").ok_or(Failure::Missing)?;
@@ -131,6 +152,7 @@ pub enum Action {
     Recent,
     Open,
     Reveal,
+    SaveCopy,
 }
 
 #[derive(Serialize)]
@@ -197,6 +219,19 @@ pub async fn inspect_material(
 ) -> Result<ResultView, Failure> {
     let path = target.resolve(&window).await?;
     blocking(move || {
+        if matches!(action, Action::SaveCopy) {
+            if !target.copy {
+                return Err(Failure::Outside);
+            }
+            delivery::save_as(&window, &path, Path::new(&target.root))?;
+            return Ok(ResultView::Opened);
+        }
+        if target.copy && matches!(action, Action::Open) {
+            return Err(Failure::Outside);
+        }
+        if target.copy && matches!(action, Action::Inspect) {
+            delivery::verify_copy(&path)?;
+        }
         if matches!(action, Action::Open | Action::Reveal) {
             let mut cmd = std::process::Command::new("/usr/bin/open");
             if matches!(action, Action::Reveal) {
@@ -219,7 +254,11 @@ pub async fn inspect_material(
         if matches!(action, Action::Recent) {
             return Err(Failure::Changed);
         }
-        match format(&path) {
+        match format(if target.copy {
+            Path::new(&target.root)
+        } else {
+            &path
+        }) {
             "text" => text_preview(&path),
             "video" => Ok(ResultView::Video {
                 token: window.state::<Media>().open(&path)?,
@@ -240,23 +279,32 @@ pub async fn material_content(
     page: usize,
 ) -> Result<tauri::ipc::Response, Failure> {
     let path = target.resolve(&window).await?;
-    blocking(move || match format(&path) {
-        #[cfg(target_os = "macos")]
-        "pdf" => pdf::render(&path, page).map(tauri::ipc::Response::new),
-        mime if mime.starts_with("image/") => {
-            const MAX: u64 = 24 * 1024 * 1024;
-            let file = fs::File::open(path)?;
-            if file.metadata()?.len() > MAX {
-                return Err(Failure::TooLarge);
-            }
-            let mut buf = Vec::new();
-            file.take(MAX + 1).read_to_end(&mut buf)?;
-            if buf.len() as u64 > MAX {
-                return Err(Failure::TooLarge);
-            }
-            Ok(tauri::ipc::Response::new(buf))
+    blocking(move || {
+        if target.copy {
+            delivery::verify_copy(&path)?;
         }
-        _ => Err(Failure::Unsupported),
+        match format(if target.copy {
+            Path::new(&target.root)
+        } else {
+            &path
+        }) {
+            #[cfg(target_os = "macos")]
+            "pdf" => pdf::render(&path, page).map(tauri::ipc::Response::new),
+            mime if mime.starts_with("image/") => {
+                const MAX: u64 = 24 * 1024 * 1024;
+                let file = fs::File::open(path)?;
+                if file.metadata()?.len() > MAX {
+                    return Err(Failure::TooLarge);
+                }
+                let mut buf = Vec::new();
+                file.take(MAX + 1).read_to_end(&mut buf)?;
+                if buf.len() as u64 > MAX {
+                    return Err(Failure::TooLarge);
+                }
+                Ok(tauri::ipc::Response::new(buf))
+            }
+            _ => Err(Failure::Unsupported),
+        }
     })
     .await
 }

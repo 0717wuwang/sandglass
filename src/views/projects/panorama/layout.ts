@@ -1,9 +1,15 @@
+import { imageType } from '../../../domain/delivery';
 import { deliveryKey, taskKey, waiting, type DeliveryBranch, type Leaf, type MapItem, type MapLayout, type PhaseBranch } from '../../../domain/panorama';
 
 export type Box = { item: MapItem; x: number; y: number; w: number; h: number };
 type Edge = { d: string; tone: 'active' | 'done' | 'future' | 'normal' | 'wait' };
-const phaseHeight = 58, groupHeight = 60;
-const leafHeight = (item: Leaf, w: number) => w < 340 && item.kind === 'task' && waiting(item.task) ? 54 : 30;
+const phaseHeight = 58;
+const groupHeight = (g: DeliveryBranch) => g.blocked ? 108 : 60;
+const leafHeight = (item: Leaf, w: number) => {
+  if (item.kind === 'task') return w < 340 && waiting(item.task) ? 54 : 30;
+  if (imageType(item.material)) return w < 245 ? 178 : w < 290 ? 164 : 82;
+  return item.material.kind === 'link' ? 30 : 52;
+};
 const listHeight = (items: Leaf[], w: number) => items.reduce((n, item) => n + leafHeight(item, w) + 8, 0);
 const center = (box: Box) => box.x + box.w / 2;
 const middle = (box: Box) => box.y + box.h / 2;
@@ -37,11 +43,24 @@ export function arrange(phases: PhaseBranch[], open: ReadonlySet<string>, mode: 
   const kids = (phase: PhaseBranch) => open.has(phase.key) ? phase.children : [];
   const leaves = (group: DeliveryBranch) => open.has(group.key) ? group.children : [];
   function stack(group: DeliveryBranch, x: number, y: number, w: number) {
-    const g = put(group, x, y, w, groupHeight);
-    let stem = y + groupHeight, top = stem + 18;
-    for (const leaf of leaves(group)) {
+    const g = put(group, x, y, w, groupHeight(group));
+    let stem = y + g.h, top = stem + 18;
+    const children = leaves(group);
+    const pair = mode === 'down' && w >= 268 && children.length >= 2 &&
+      children.slice(0, 2).every(child => child.kind === 'material' && imageType(child.material));
+    if (pair) {
+      const half = (w - 10) / 2;
+      for (const [i, child] of children.slice(0, 2).entries()) {
+        const box = put(child, x + i * (half + 10), top + 12, half, leafHeight(child, half));
+        line(`M${center(g)} ${stem} V${stem + 16} H${center(box)} V${box.y}`);
+      }
+      if (children.length > 2) line(`M${x} ${middle(g)} H${x - 5} V${stem}`);
+      top += leafHeight(children[0], half) + 22;
+    }
+    for (const leaf of pair ? children.slice(2) : children) {
       const b = put(leaf, x + 16, top, w - 16, leafHeight(leaf, w - 16));
-      line(`M${x + 6} ${stem} V${middle(b) - 5} q0 5 5 5 h5`);
+      if (pair) line(`M${x - 5} ${stem} V${middle(b) - 5} q0 5 5 5 h16`);
+      else line(`M${x + 6} ${stem} V${middle(b) - 5} q0 5 5 5 h5`);
       stem = middle(b) - 5;
       top += b.h + 8;
     }
@@ -50,10 +69,10 @@ export function arrange(phases: PhaseBranch[], open: ReadonlySet<string>, mode: 
   let root: { x: number; y: number; w: number } | undefined;
   if (mode === 'down') {
     const rootWidth = Math.min(370, width - 46);
-    root = { x: (width - rootWidth) / 2, y: 18, w: rootWidth };
+    if (phases.length !== 1) root = { x: (width - rootWidth) / 2, y: 18, w: rootWidth };
     const cols = Math.max(1, Math.floor((width - 22) / 205));
     const oneRow = phases.length <= cols && phases.filter(p => kids(p).length).length <= 1;
-    let top = 102;
+    let top = root ? 102 : 18;
     for (let i = 0; i < phases.length;) {
       let count = 1;
       if (oneRow) count = phases.length;
@@ -67,18 +86,26 @@ export function arrange(phases: PhaseBranch[], open: ReadonlySet<string>, mode: 
         const phase = phases[i + j];
         const cx = mid + (j - (count - 1) / 2) * stride;
         const p = put(phase, cx - phaseWidth / 2, top, phaseWidth, phaseHeight);
-        if (oneRow) line(`M${mid} 60 C${mid} 82 ${cx} 80 ${cx} ${top}`, phase);
-        else line(`M${root.x} 39 H12 V${middle(p)} H${p.x}`, phase);
+        if (root && oneRow) line(`M${mid} 60 C${mid} 82 ${cx} 80 ${cx} ${top}`, phase);
+        else if (root) line(`M${root.x} 39 H12 V${middle(p)} H${p.x}`, phase);
         let y = top + phaseHeight + 46;
         const rows = chunk(kids(phase), Math.max(1, Math.floor((width - 42) / 194)));
         for (const [n, row] of rows.entries()) {
           const step = Math.min(432, (width - 62) / row.length);
+          const feature = row.find(g => leaves(g).filter(c => c.kind === 'material' && imageType(c.material)).length >= 2);
+          const wide = feature && row.length === 3 && width >= 675 && width < 1030;
+          const gap = 16;
+          const centerWidth = Math.min(428, width - 406);
+          const otherWidth = (width - 62 - 2 * gap - centerWidth) / 2;
           const w = Math.min(row.length === 1 ? 412 : 308, step - 18);
           const first = mid - (row.length - 1) * step / 2;
+          let cursor = mid - (width - 62) / 2;
           if (rows.length > 1) line(`M${cx} ${top + phaseHeight} V${top + phaseHeight + 21} H26 V${y - 18} H${first}`);
           for (const [k, group] of row.entries()) {
-            const gx = first + k * step;
-            stack(group, gx - w / 2, y, w);
+            const size = wide ? (group === feature ? centerWidth : otherWidth) : w;
+            const gx = wide ? cursor + size / 2 : first + k * step;
+            cursor += size + gap;
+            stack(group, gx - size / 2, y, size);
             if (rows.length > 1) line(`M${first} ${y - 18} H${gx} V${y}`);
             else line(`M${cx} ${top + phaseHeight} C${cx} ${y - 15} ${gx} ${y - 34} ${gx} ${y}`);
           }
@@ -94,12 +121,12 @@ export function arrange(phases: PhaseBranch[], open: ReadonlySet<string>, mode: 
     let top = 22;
     for (const phase of phases) {
       const groups = kids(phase);
-      const height = Math.max(82, groups.reduce((n, g) => n + Math.max(84, listHeight(leaves(g), w) + 10), 0));
+      const height = Math.max(82, groups.reduce((n, g) => n + Math.max(groupHeight(g) + 24, listHeight(leaves(g), w) + 10), 0));
       const p = put(phase, x, top + (height - phaseHeight) / 2, w, phaseHeight);
       let y = top;
       for (const group of groups) {
-        const list = leaves(group), size = listHeight(list, w), h = Math.max(84, size + 10);
-        const g = put(group, x + stride, y + (h - groupHeight) / 2, w, groupHeight);
+        const list = leaves(group), size = listHeight(list, w), h = Math.max(groupHeight(group) + 24, size + 10);
+        const g = put(group, x + stride, y + (h - groupHeight(group)) / 2, w, groupHeight(group));
         branch(p, g);
         let top = y + (h - size) / 2;
         for (const leaf of list) {
@@ -125,7 +152,7 @@ export function arrange(phases: PhaseBranch[], open: ReadonlySet<string>, mode: 
       for (const group of kids(phase)) {
         const g = stack(group, x + 18, y, stride - 54);
         line(`M${x + 6} ${p.y + p.h} V${middle(g)} h12`);
-        y += groupHeight + 36 + listHeight(leaves(group), stride - 70);
+        y += groupHeight(group) + 36 + listHeight(leaves(group), stride - 70);
       }
     }
   } else {
@@ -135,8 +162,8 @@ export function arrange(phases: PhaseBranch[], open: ReadonlySet<string>, mode: 
       put(phase, x, y, w, 42);
       y += 50;
       for (const group of kids(phase)) {
-        put(group, x + 24, y, w - 24, 40);
-        y += 46;
+        const groupBox = put(group, x + 24, y, w - 24, group.blocked ? 92 : 40);
+        y += groupBox.h + 6;
         for (const leaf of leaves(group)) {
           const b = put(leaf, x + 56, y, w - 56, leafHeight(leaf, w - 56));
           y += b.h + 6;

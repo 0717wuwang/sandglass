@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>流沙 · Sandglass — 长期项目，一粒一粒推到交付</title>
-  <meta name="description" content="流沙 3.2 是本地优先的 macOS 多项目工作台。按阶段查看任务与交付物，追踪跨项目等待关系，在原处预览文件。支持专注计时、甘特时间轴、笔记和复盘。免费开源。">
+  <meta name="description" content="流沙 3.3 是本地优先的 macOS 多项目工作台。按阶段查看任务与交付物，追踪跨项目等待关系，对照同名文件并保留历次交付清单。支持专注计时、甘特时间轴、笔记和复盘。免费开源。">
   <meta property="og:title" content="流沙 · Sandglass — 长期项目，一粒一粒推到交付">
   <meta property="og:description" content="专注计时、阶段推进、交付验收与每日复盘，都在你的 Mac 本地。免费开源。">
   <meta property="og:image" content="https://sandglass.moclab.top/assets/readme/themes.webp">
@@ -38,9 +38,9 @@
     <!-- ==================== 第一幕：时间流逝特写（Hero） ==================== -->
     <div class="wrap h-hero">
       <div>
-        <div class="h-eyebrow"><span class="h-eyebrow-dot" aria-hidden="true"></span>Sandglass 3.2 · macOS 本地项目工作台</div>
+        <div class="h-eyebrow"><span class="h-eyebrow-dot" aria-hidden="true"></span>Sandglass 3.3 · macOS 本地项目工作台</div>
         <h1 class="h-title">长期项目，<br>一粒一粒推到交付</h1>
-        <p class="h-lead">看清每个项目做到哪一步、哪些成果待验收。遇到阻塞，点开任务看它在等什么，再查哪些项目也在等同一份交付物。</p>
+        <p class="h-lead">看清每个项目做到哪一步、哪项工作在等谁。交付时对照两版文件，选好定稿，日后也能查到当时交的是哪一版。</p>
         <div class="h-cta">
           <a class="btn btn-primary" href="https://github.com/Zhong0118/sandglass/releases/latest">下载 macOS 版</a>
           <a class="btn btn-ghost" href="#prelude">看项目全景</a>
@@ -88,7 +88,7 @@
           <div>
             <div class="kicker">01 · 项目全景</div>
             <h2>从一份交付物，看到几个项目的联系</h2>
-            <p id="view-intro">即使阶段已经收起，点「受阻」也能看到任务在等哪份交付物、哪个项目需要返工。按 Esc 回到刚才的位置。</p>
+            <p id="view-intro">展开当前阶段，对照两版封面。点主片上的「影响 3 项」，就能看到官网录屏为什么要重录、还有谁在等。</p>
           </div>
           <div class="cam-tabs" role="group" aria-label="切换项目视图">
             <button type="button" class="cam-tab" aria-pressed="true" data-preview="panorama">阶段全景</button>
@@ -100,7 +100,7 @@
           <div class="mac-bar" aria-hidden="true">
             <span class="mac-dot"></span><span class="mac-dot"></span><span class="mac-dot"></span>
             <span class="mac-bar-title" id="view-title">项目工作台 · 阶段全景</span>
-            <span class="mac-bar-right">Sandglass 3.2</span>
+            <span class="mac-bar-right">Sandglass 3.3</span>
           </div>
           <img id="view-shot" src="img/shots/panorama-sandglass.webp" width="1600" height="1000" alt="项目工作台 · 阶段全景">
         </div>
@@ -190,11 +190,11 @@
             <button type="button" class="beat"
               data-chapter="phases" data-shot="phases"
               data-x="248" data-y="215" data-w="1326" data-h="662" data-scale="1.15" data-dim="0.44"
-              data-callout-title="验收时把依据放在手边"
-              data-callout-desc="交付卡里可以核对条件、打开文件和查看笔记">
+              data-callout-title="两份同名文件，选对交付的那份"
+              data-callout-desc="点图片预览，勾选定稿，确认后保存这次交付清单">
               <span class="beat-kicker"><span>07 / 阶段与交付 · 列表</span></span>
-              <h3>验收时把依据放在手边</h3>
-              <p>把验收条件逐条勾好，再打开相关文档、图片或代码核对。写下阶段结论，就能把进展复制成 Markdown 汇报。</p>
+              <h3>两份同名文件，选对交付的那份</h3>
+              <p>在交付卡上看缩略图和目录，或切到并排对照。确认后可回看历次清单、核对原件是否改过，也可按需留存副本。</p>
             </button>
 
             <button type="button" class="beat"
@@ -442,7 +442,7 @@
           <ul>
             <li>不用账号，不上传工作数据。检查和下载更新时连接 GitHub，自动检查可以关闭。</li>
             <li>每天自动备份一份，保留 7 天，破坏性操作前再自动留档，一键恢复。</li>
-            <li>随时导出完整 JSON、.ics 日历、PNG 沉淀卡与 Markdown 汇报。</li>
+            <li>普通备份与 JSON 导出包含交付清单。手动留存的文件可在设置里单独备份、恢复。</li>
           </ul>
           <p class="note">Apple Silicon · macOS 12+ · 安装包约 10 MB。Intel Mac 可按 <a href="https://github.com/Zhong0118/sandglass#本地开发">README</a> 本地构建。</p>
           <p><a class="btn btn-primary" href="https://github.com/Zhong0118/sandglass/releases/latest">下载 macOS 版</a></p>

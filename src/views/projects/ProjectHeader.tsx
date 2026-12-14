@@ -127,9 +127,11 @@ export function ResourceMenu({ project, onBind, origin }: { project: Project; on
 }
 
 /** 项目头一行：状态 · 起止 · 阶段与任务 · 交付验收 · 投入 · 资料；右边重点项目标记和复制汇报。阻塞原因、已归档另起一行 */
-export function ProjectHeader({ health, onOpenContext, resourceOrigin }: { health: ProjectHealthItem; onOpenContext: () => void; resourceOrigin?: NavigationOrigin }) {
+export function ProjectHeader({ health, onOpenContext, resourceOrigin, compact }: { compact?: boolean; health: ProjectHealthItem; onOpenContext: () => void; resourceOrigin?: NavigationOrigin }) {
   const project = health.project;
   const today = useToday();
+  const [details, setDetails] = useState(false);
+  const brief = compact && !details;
   const quietWait = !!project.blockedFollowUpDate && !needsFollowUp(project.blockedFollowUpDate, today);
   const setProjectStatus = useSandglassStore((s) => s.setProjectStatus);
   // 「阻塞」原因输入框；带上项目 id
@@ -153,30 +155,32 @@ export function ProjectHeader({ health, onOpenContext, resourceOrigin }: { healt
             title={STATUS_HINT[project.status]}
             menuWidth={200}
           />
-          <span className="font-mono-num" style={{ color: 'var(--ink-muted)' }}>{range}</span>
-          {project.milestones.length > 0 && <>
-            <Sep />
-            <span className="font-mono-num" title={`阶段推进 ${health.progress.percent}% · 已收尾阶段加当前阶段任务进度，交付单独验收`}>
-              阶段收尾 {work.closed}/{project.milestones.length}
-            </span>
-          </>}
-          {work.total > 0 && <>
-            <Sep />
-            <span className="font-mono-num" title="整个项目的任务完成数，不含重复任务">任务完成 {work.done}/{work.total}</span>
-          </>}
-          {project.deliverables.length > 0 && (
-            <>
+          {brief ? <div className="min-w-0 flex-1"><ResumeRow key={project.id} project={project} origin={resourceOrigin} /></div> : <>
+            <span className="font-mono-num" style={{ color: 'var(--ink-muted)' }}>{range}</span>
+            {project.milestones.length > 0 && <>
               <Sep />
-              <span className="font-mono-num" title="已交付 / 全部交付物">
-                交付验收 {work.delivered}/{work.deliveries}
+              <span className="font-mono-num" title={`阶段推进 ${health.progress.percent}% · 已收尾阶段加当前阶段任务进度，交付单独验收`}>
+                阶段收尾 {work.closed}/{project.milestones.length}
               </span>
-            </>
-          )}
-          <Sep />
-          <span className="font-mono-num">投入 {formatHoursShort(health.totalFocusMinutes)}</span>
+            </>}
+            {work.total > 0 && <>
+              <Sep />
+              <span className="font-mono-num" title="整个项目的任务完成数，不含重复任务">任务完成 {work.done}/{work.total}</span>
+            </>}
+            {project.deliverables.length > 0 && (
+              <>
+                <Sep />
+                <span className="font-mono-num" title="已交付 / 全部交付物">
+                  交付验收 {work.delivered}/{work.deliveries}
+                </span>
+              </>
+            )}
+            <Sep />
+            <span className="font-mono-num">投入 {formatHoursShort(health.totalFocusMinutes)}</span>
+          </>}
           <ResourceMenu project={project} onBind={onOpenContext} origin={resourceOrigin} />
 
-          <div className="ml-auto flex items-center gap-2">
+          {!brief && <div className="ml-auto flex items-center gap-2">
             {project.status !== 'done' && <PinButton projectId={project.id} pinned={project.pinned} withLabel />}
             <PhaseReportButton project={project} milestoneId={null}
               className="sg-link flex h-7 items-center gap-1 px-1"
@@ -185,7 +189,11 @@ export function ProjectHeader({ health, onOpenContext, resourceOrigin }: { healt
               <Copy size={12} />
               复制项目汇报
             </PhaseReportButton>
-          </div>
+          </div>}
+          {compact && <button type="button" aria-expanded={details}
+            onClick={() => setDetails(!details)} className="sg-link inline-flex items-center gap-1 px-1 py-1">
+            项目概况<ChevronDown size={14} className={details ? 'rotate-180' : ''}/>
+          </button>}
         </div>
 
         {project.status === 'blocked' && (
@@ -200,7 +208,7 @@ export function ProjectHeader({ health, onOpenContext, resourceOrigin }: { healt
             <span className="truncate">阻塞：{project.blockedReason || '（未写原因）'}{project.blockedFollowUpDate && (quietWait ? ` · ${project.blockedFollowUpDate} 再问` : ' · 待跟进')}</span>
           </button>
         )}
-        <ResumeRow key={project.id} project={project} origin={resourceOrigin} />
+        {!brief && <ResumeRow key={project.id} project={project} origin={resourceOrigin} />}
         {project.status === 'done' && (
           <div
             className="flex w-fit flex-wrap items-center gap-2 rounded-[var(--radius-sm)] px-2 py-1 text-xs"

@@ -1,3 +1,7 @@
+import { taskWaitKey, type WaitNode } from '../../../domain/waiting';
+import { useSandglassStore } from '../../../store/useSandglassStore';
+import { deliverableMaterials } from '../../../domain/deliverables';
+import { useDeliveryDraft } from '../useDeliveryDraft';
 import { ProjectLinkKind } from '../../../components/ProjectLinkKind';
 import { GitFork, Layers, ListTodo, Minus, Package, Paperclip } from 'lucide-react';
 import { StatusMark } from '../../../components/StatusMark';
@@ -14,8 +18,9 @@ import type { Box } from './layout';
 
 export type Inspect = (item: MapItem, trigger: HTMLButtonElement, action?: 'wait') => void;
 
-export function MapNode({ box, projectId, projects, today, open, toggle, inspect, focus, focused }: {
-  focus: (key: string, signal?: MapSignal | 'impact') => void; focused: boolean;
+export function MapNode({ box, projectId, projects, waits, today, open, toggle, inspect, focus, focused }: {
+  waits?: Map<string, WaitNode>;
+  focus: (key: string, signal?: MapSignal | 'impact', source?: string) => void; focused: boolean;
   box: Box; projectId: string; projects: Project[]; today: string; open: boolean; toggle: () => void; inspect: Inspect;
 }) {
   const { x, y, w, h, item } = box;
@@ -27,6 +32,11 @@ export function MapNode({ box, projectId, projects, today, open, toggle, inspect
   const state = phase?.current ? 'current' : phase?.phase?.done ? 'done' : phase?.phase ? 'future' : undefined;
   const branch = phase ?? group;
   const delivery = group?.delivery;
+  const blocked = group?.children.find(c => c.kind === 'task' && c.blocked);
+  const before = blocked?.kind === 'task' && !focused ? waits?.get(taskWaitKey(blocked.task))?.target : undefined;
+  const draft = useDeliveryDraft(projectId, item.kind === 'material' ? item.delivery : delivery);
+  const project = projects.find(p => p.id === projectId);
+  const canPick = draft.canPick && project && project.status !== 'done';
   const tone = delivery && DELIVERABLE_TONE[delivery.status];
   const pending = group?.tasks.filter(waiting).length;
   const materials = delivery?.materialRefs.length ?? 0;
@@ -35,7 +45,7 @@ export function MapNode({ box, projectId, projects, today, open, toggle, inspect
   const stats = phase?.stats;
   const signals = stats && [stats.blocked, stats.rework, stats.review].filter(Boolean);
   const signalWidth = signals?.reduce((sum, n) => sum + 58 + String(n).length * 7, 0) ?? 0;
-  return <div className="sg-map-node" data-kind={item.kind} data-state={state} data-map-key={item.key}
+  return <div className="sg-map-node" data-kind={item.kind} data-block={!!group?.blocked} data-state={state} data-map-key={item.key}
     data-stacked={item.kind === 'task' && h > 30} style={style}>
     {phase && <div className="sg-map-title">
       <StatusMark status={state === 'current' ? 'doing' : state === 'done' ? 'done' : 'todo'} />
@@ -59,6 +69,11 @@ export function MapNode({ box, projectId, projects, today, open, toggle, inspect
           {delivery ? <Package size={14} className="shrink-0 text-[var(--accent)]"/> : <ListTodo size={14} className="shrink-0"/>}
           <strong className="truncate">{title}</strong>
         </button>
+        {canPick && delivery && <button type="button" className="sg-link relative ml-auto shrink-0 px-1 text-[11px]"
+          aria-label={'验收交付物：' + delivery.title} onClick={e => {
+            e.currentTarget.focus({ preventScroll: true });
+            useSandglassStore.getState().openDeliveryCheck(projectId, delivery.id, false, draft.ids(deliverableMaterials(project, delivery)));
+          }}>验收</button>}
         {!!group.waiters.length && !focused && <button type="button" data-signal="impact" className="sg-link relative ml-auto flex shrink-0 items-center gap-1 text-[11px]"
           title={group.waiters.length + ' 项在等它'} aria-label={title + ' 的影响范围'} onClick={() => focus(group.key, 'impact')}>
           <Layers size={12}/>{group.waiters.length} 项等它</button>}
@@ -71,8 +86,17 @@ export function MapNode({ box, projectId, projects, today, open, toggle, inspect
               delivery?.criteria.length ? <span>条件 {delivery.criteria.filter(c => c.checkedOn).length}/{delivery.criteria.length}</span> : null}
         {!open && materials > 0 && <span title={'关联材料 ' + materials + ' 项'} className="inline-flex items-center gap-0.5">
           {compact ? <Paperclip size={11}/> : '材料 '}{materials}</span>}
-        {!open && date && <time dateTime={date} title={'目标日 ' + date} className="ml-auto font-mono-num">{date.slice(5)}</time>}
+        {!open && date && !(compact && group.blocked) && <time dateTime={date} title={'目标日 ' + date} className="ml-auto font-mono-num">{date.slice(5)}</time>}
       </span>
+      {before && blocked && <button type="button" data-signal="wait"
+        aria-label={blocked.title + ' · 等待' + before.item.title + ' · 影响 ' + before.waiters.length + ' 项'}
+        title={blocked.title + ' · 等待「' + before.project?.title + '」返工 · ' + before.item.title}
+        className="relative flex min-w-0 flex-col items-stretch border-t border-[var(--hairline)] pt-1 text-left text-[11px] hover:text-[var(--accent-ink)]"
+        onClick={() => focus(blocked.key, undefined, group.key)}>
+        <span className="truncate font-medium">{blocked.title}</span>
+        <span className="flex items-center gap-1"><span className="min-w-0 flex-1 truncate text-[var(--danger)]">等{before.item.title}</span>
+          <span className="sg-link shrink-0">影响 {before.waiters.length} 项</span></span>
+      </button>}
     </div>}
     {!focused && branch && branch.children.length > 0 && <button type="button" className="sg-map-fold" aria-expanded={open}
       aria-label={(open ? '收起：' : '展开：') + title} title={(open ? '收起' : '展开') + '「' + title + '」的 ' + branch.children.length + ' 项'} onClick={toggle}>
@@ -96,7 +120,9 @@ export function MapNode({ box, projectId, projects, today, open, toggle, inspect
           onClick={() => void openMaterial(projectId, item.material)}>
           <ProjectLinkKind kind={item.material.linkKind} /><span className="truncate">{title}</span>
         </button>
-      : <LocalMaterial floating projectId={projectId} item={{ id: item.material.id, kind: item.material.kind, label: title, path: item.material.value }}/>
+      : <LocalMaterial floating projectId={projectId} preview={{ material: item.material, directory: item.directory,
+        selected: draft.selected(item.material), toggle: canPick ? () => draft.toggle(item.material) : undefined,
+        grid: h > 100 }} item={{ id: item.material.id, kind: item.material.kind, label: title, path: item.material.value }}/>
     )}
   </div>;
 }

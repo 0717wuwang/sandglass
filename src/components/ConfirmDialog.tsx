@@ -74,7 +74,7 @@ export function ConfirmDialog() {
                   {confirm.title}
                 </h2>
                 {confirm.message && (
-                  <p className="mt-1.5 text-[13px] leading-relaxed" style={{ color: 'var(--ink-secondary)' }}>
+                  <p className="mt-1.5 max-h-[45vh] overflow-y-auto break-words text-[13px] leading-relaxed" style={{ color: 'var(--ink-secondary)' }}>
                     {confirm.message}
                   </p>
                 )}

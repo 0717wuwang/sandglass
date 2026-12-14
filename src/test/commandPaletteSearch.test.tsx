@@ -133,6 +133,7 @@ function openAppendDraft() {
   useSandglassStore.setState({ cmdkOpen: false });
   render(<><ProjectsView /><TaskDialog /><CommandPalette /></>);
   fireEvent.click(screen.getByRole('tab', { name: /阶段与交付/ }));
+  fireEvent.click(screen.getByRole('button', { name: '阶段管理' }));
   const opener = screen.getByRole('button', { name: '从模板追加' });
   fireEvent.click(opener);
   const append = screen.getByRole('dialog', { name: '从模板追加' });

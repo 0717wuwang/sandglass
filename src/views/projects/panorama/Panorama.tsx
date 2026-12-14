@@ -56,7 +56,9 @@ export default function Panorama({ ref, project, work, restore, milestoneFilter,
   const branch = useMemo(() => focusKey ? focusBranch(phases, focusKey, project.id) : undefined, [phases, focusKey, project.id]);
   const phase = branch?.source;
   const choices = useMemo(() => phase && focus?.signal ? focusChoices(phase, focus.signal) : [], [phase, focus?.signal]);
-  const waits = useMemo(() => tracing ? indexWaits(projects, tasks) : undefined, [tracing, projects, tasks]);
+  const waits = useMemo(() => tracing || work.blocked ? indexWaits(projects, tasks) : undefined, [tracing, work.blocked, projects, tasks]);
+  const direct = focus && focus.steps.length === 1 && focus.back.source !== focus.key && !focus.signal
+    ? waits?.get(focus.steps[0].key)?.target : undefined;
   const shown = useMemo(() => branch ? [branch.phase] : filterPanorama(phases, filter, query), [branch, phases, filter, query]);
   const allKeys = useMemo(() => shown.flatMap(p => [p.key, ...p.children.map(g => g.key)]), [shown]);
   const allOpen = useMemo(() => new Set(allKeys), [allKeys]);
@@ -104,7 +106,7 @@ export default function Panorama({ ref, project, work, restore, milestoneFilter,
         canvas.locate(box);
         // 给下方的第一跳留出空间，窄窗口也能直接看到来源。
         el.scrollTop = Math.max(0, box.y * canvas.zoom - Math.max(4, el.clientHeight - 244));
-        if (focus.steps.length > 1) {
+        if (focus.steps.length > 1 || direct) {
           el.scrollTop = graph.height * canvas.zoom;
           el.querySelector<HTMLElement>('[aria-label="等待路径"] button')?.focus({ preventScroll: true });
         }
@@ -237,7 +239,7 @@ export default function Panorama({ ref, project, work, restore, milestoneFilter,
     if (next.has(key)) next.delete(key); else next.add(key);
     changeOpen(next);
   }
-  function start(key: string, signal?: MapSignal | 'impact') {
+  function start(key: string, signal?: MapSignal | 'impact', triggerKey?: string) {
     const pick = signal && signal !== 'impact' ? signal : undefined;
     const from = pick && phases.find(p => p.key === key);
     const selected = pick && from ? focusChoices(from, pick)[0] : key;
@@ -250,7 +252,7 @@ export default function Panorama({ ref, project, work, restore, milestoneFilter,
       return selectPath({ ...focus, steps: previous < 0 ? [focus.steps[0], step] : focus.steps.slice(0, previous + 1) });
     }
     const el = canvas.viewport.current!;
-    const back = focus?.back ?? { source: key, selector: '[data-signal="' + (signal ?? 'wait') + '"]',
+    const back = focus?.back ?? { source: triggerKey ?? key, selector: '[data-signal="' + (signal ?? 'wait') + '"]',
       left: el.scrollLeft, top: el.scrollTop, zoom: canvas.zoom, layout };
     selectPath({ signal: pick, key: selected, back, steps: [step] });
     if (!focus && (canvas.zoom < .75 || canvas.zoom > 1.25)) canvas.setZoom(1);
@@ -282,7 +284,7 @@ export default function Panorama({ ref, project, work, restore, milestoneFilter,
   // 侧向树的任务在右边，单列横排在左边。来源跟随任务所在列，避免接在无关节点下方。
   const offset = anchor && (layout === 'side' || layout === 'across')
     ? (anchor.x + anchor.w / 2 - graph.width / 2) * zoom : 0;
-  const pathWidth = Math.min(canvas.width, offset ? 396 : 504);
+  const pathWidth = Math.min(canvas.width, direct ? 760 : offset ? 396 : 504);
   const pathLeft = Math.min(canvas.width - pathWidth, Math.max(0, (canvas.width - pathWidth) / 2 + offset));
   return <section className="sg-panorama" aria-label="阶段全景图" data-map-layout={layout}>
     <MapTools layout={layout} setLayout={next => {
@@ -336,12 +338,15 @@ export default function Panorama({ ref, project, work, restore, milestoneFilter,
             <FolderKanban size={15} className="shrink-0" />
             <strong className="min-w-0 truncate" title={project.title}>{project.title}</strong>
           </div>}
-          {graph.boxes.map(box => <MapNode key={box.item.key} projectId={project.id} projects={projects} today={today} box={box} open={open.has(box.item.key)}
+          {graph.boxes.map(box => <MapNode key={box.item.key} waits={waits} projectId={project.id} projects={projects} today={today} box={box} open={open.has(box.item.key)}
             toggle={() => toggle(box.item.key)} inspect={inspect} focused={!!branch} focus={start}/>)}
         </div>
       </div>}
       {focus && waits && <div className="sticky cursor-auto px-3 pb-4" style={{ width: pathWidth, left: pathLeft, marginLeft: pathLeft }}>
-        {branch?.group.delivery && focus.key === branch.group.key && focus.steps.length === 1 && focus.steps[0].direction === 'wait' ?
+        {direct ? <div className="sg-impact">
+          <WaitPath summary nodes={waits} steps={[{ key: direct.key, direction: 'impact' }]} traceSource={restore?.traceSource}
+            origin={key => origin(focus.key, key)} />
+        </div> : branch?.group.delivery && focus.key === branch.group.key && focus.steps.length === 1 && focus.steps[0].direction === 'wait' ?
           <div className="flex flex-wrap justify-center gap-4 text-xs">
             <button type="button" className="sg-link" onClick={e => showDetails(focus.key, e.currentTarget)}>查看验收与交付</button>
             {!!branch.group.waiters.length && <button type="button" className="sg-link"

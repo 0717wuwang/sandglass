@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronLeft, ChevronRight, ExternalLink, FolderOpen, Minus, Plus, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, ExternalLink, FolderOpen, Minus, Plus, X } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import rehypeSanitize from 'rehype-sanitize';
 import { Dialog } from '../../components/Dialog';
 import { inspectMaterial, loadMaterialImage, materialMessage, type MaterialTarget, type Preview } from '../../platform/materials';
+import { DeliveryVerification } from '../../components/DeliveryVerification';
+import { useSandglassStore } from '../../store/useSandglassStore';
 import { MaterialVideo } from './MaterialVideo';
 
 function MaterialImage({ target, format, name }: { target: MaterialTarget; format: string; name: string }) {
@@ -22,7 +24,7 @@ function MaterialImage({ target, format, name }: { target: MaterialTarget; forma
       if (!active) return;
       url = URL.createObjectURL(result.blob);
       setImage({ url, page, pages: result.pages });
-    }).catch(err => { if (active) setError(materialMessage(err)); });
+    }).catch(err => { if (active) setError(target.copy && err === 'tooLarge' ? '图片超过 24 MB，可另存副本后查看' : materialMessage(err)); });
     return () => { active = false; if (url) URL.revokeObjectURL(url); };
   }, [format, page, target, attempt]);
 
@@ -52,7 +54,7 @@ function MaterialImage({ target, format, name }: { target: MaterialTarget; forma
 function PreviewBody({ preview, target, name }: { preview: Preview; target: MaterialTarget; name: string }) {
   if (preview.kind === 'video') return <MaterialVideo token={preview.token} />;
   if (preview.kind === 'file') {
-    if (preview.format === 'unsupported') return <p className="m-auto p-5">{materialMessage('unsupported')}</p>;
+    if (preview.format === 'unsupported') return <p className="m-auto p-5">{target.copy ? '暂不支持预览此格式，可另存副本后查看' : materialMessage('unsupported')}</p>;
     return <MaterialImage format={preview.format} target={target} name={name} />;
   }
   const markdown = /\.(md|markdown)$/i.test(name) && preview.text.length <= 32768;
@@ -62,7 +64,23 @@ function PreviewBody({ preview, target, name }: { preview: Preview; target: Mate
         components={{ a: ({ children }) => <span>{children}</span>, img: ({ alt }) => <span>{alt}</span>,
           input: ({ checked }) => <span>{checked ? '[x] ' : '[ ] '}</span> }}>{preview.text}</ReactMarkdown>
     </div> : <pre className="font-mono text-[12.5px] leading-relaxed">{preview.text}</pre>}
-    {preview.truncated && <p className="mt-3 text-xs text-[var(--ink-muted)]">仅显示前 128 KB，查看全文请用默认应用打开</p>}
+    {preview.truncated && <p className="mt-3 text-xs text-[var(--ink-muted)]">仅显示前 128 KB，{target.copy ? '可另存副本查看全文' : '查看全文请用默认应用打开'}</p>}
+  </div>;
+}
+
+function LatestDelivery({ target }: { target: MaterialTarget }) {
+  const project = useSandglassStore(s => s.projects.find(p => p.id === target.projectId));
+  let latest;
+  for (const card of project?.deliverables ?? []) {
+    for (const receipt of card.records ?? []) {
+      const material = receipt.materials.find(m => m.id === target.id && m.value === target.root);
+      if (material && (!latest || (receipt.confirmedAt ?? 0) > (latest.receipt.confirmedAt ?? 0))) latest = { receipt, material };
+    }
+  }
+  if (!latest) return null;
+  return <div className="flex flex-wrap items-center gap-2 border-b border-[var(--hairline)] px-4 py-2 text-xs">
+    <span className="truncate">最近交付 · {latest.receipt.title}</span>
+    <DeliveryVerification key={latest.receipt.id} projectId={target.projectId} receipt={latest.receipt.id} material={latest.material} />
   </div>;
 }
 
@@ -74,21 +92,22 @@ export function MaterialPreview({ selection, onClose }: {
   const close = useRef<HTMLButtonElement>(null);
   const [error, setError] = useState('');
   useEffect(() => { close.current?.focus({ preventScroll: true }); }, []);
-  const external = (action: 'open' | 'reveal') => {
+  const external = (action: 'open' | 'reveal' | 'saveCopy') => {
     setError('');
     void inspectMaterial(target, action).catch(err => setError(materialMessage(err)));
   };
   return createPortal(<Dialog open size="xl" containFocus ariaLabel={'预览 ' + name} onClose={onClose}>
     <div className="flex items-center gap-2 border-b border-[var(--hairline)] px-4 py-2">
       <div className="min-w-0 flex-1">
-        <h3 className="truncate text-sm font-semibold">{name}</h3>
-        <p className="truncate text-[11px] text-[var(--ink-muted)]">{[target.root, target.relative].filter(Boolean).join('/')}</p>
+        <h3 className="truncate text-sm font-semibold">{target.copy ? '交付副本 · ' : target.receipt ? '当前原件 · ' : ''}{name}</h3>
+        <p className="truncate text-[11px] text-[var(--ink-muted)]">{target.copy ? '流沙留存 · 已核对内容摘要' : [target.root, target.relative].filter(Boolean).join('/')}</p>
       </div>
       <button type="button" className="sg-menu-item shrink-0" title="在访达中显示" aria-label="在访达中显示" onClick={() => external('reveal')}><FolderOpen size={14}/></button>
-      <button type="button" className="sg-menu-item shrink-0" onClick={() => external('open')}><ExternalLink size={14}/>用默认应用打开</button>
+      {target.copy ? <button type="button" className="sg-menu-item shrink-0" onClick={() => external('saveCopy')}><Download size={14}/>另存副本</button> : <button type="button" className="sg-menu-item shrink-0" onClick={() => external('open')}><ExternalLink size={14}/>用默认应用打开</button>}
       <button type="button" ref={close} className="sg-menu-item shrink-0" aria-label="关闭预览" onClick={onClose}><X size={15}/></button>
     </div>
     {error && <p role="alert" className="px-4 py-2 text-xs text-[var(--danger)]">{error}</p>}
+    {!target.receipt && !target.relative && <LatestDelivery target={target} />}
     <PreviewBody target={target} preview={preview} name={name} />
   </Dialog>, document.body);
 }

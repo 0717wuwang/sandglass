@@ -32,6 +32,8 @@ fn only_current_binding_of_the_selected_project_is_accepted() {
             id: "m".into(),
             root: "/old".into(),
             relative: String::new(),
+            copy: false,
+            receipt: None,
         };
         assert_eq!(target.binding(&url).await.unwrap(), "folder");
         target.project_id = "other".into();

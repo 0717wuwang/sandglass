@@ -1,100 +1,205 @@
-import { ProjectLinkKind } from './ProjectLinkKind';
-import { useState, type ReactNode } from 'react';
-import { AlertTriangle, FileText, FolderOpen, NotebookPen, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { AlertTriangle, NotebookPen } from 'lucide-react';
 import { Dialog } from './Dialog';
-import { deliverableMaterials, deliverableNotes, isNoteEvidence } from '../domain/deliverables';
-import type { Deliverable, NoteItem, Project } from '../domain/types';
+import { Segmented } from './Segmented';
+import { DeliveryHistory } from './DeliveryHistory';
+import { DeliveryChoice, DeliveryClose, Mark } from './DeliveryMaterial';
+import { useDialogCancel } from '../hooks/useDialogKeyboard';
+import { isTauriRuntime } from '../data/repository';
+import { deliverySize, imageType, retainedFiles } from '../domain/delivery';
+import { deliverableMaterials, deliverableNotes, isNoteEvidence, materialName } from '../domain/deliverables';
+import type { Deliverable, FileStamp, NoteItem, Project } from '../domain/types';
+import { captureDelivery, cleanCopies, fileStamp, targetFor } from '../platform/delivery';
+import { materialMessage } from '../platform/materials';
 import { useSandglassStore } from '../store/useSandglassStore';
 
-/** 确认交付：列出没勾的条件，勾选这次核对用到的材料和笔记作为验收依据。已交付的卡用它修改依据。 */
 export function DeliveryCheckDialog() {
   const check = useSandglassStore(s => s.deliveryCheck);
-  const close = useSandglassStore(s => s.closeDeliveryCheck);
+  const closeCheck = useSandglassStore(s => s.closeDeliveryCheck);
   const notes = useSandglassStore(s => s.notes);
-  const project = useSandglassStore(s => (check ? s.projects.find(p => p.id === check.projectId) ?? null : null));
-  const card = project?.deliverables.find(d => d.id === check?.deliverableId) ?? null;
-  return (
-    <Dialog open={!!project && !!card} onClose={close} size="sm" ariaLabel="确认交付">
-      {project && card && <CheckBody key={card.id} project={project} card={card} notes={notes} onDone={close} />}
-    </Dialog>
-  );
+  const project = useSandglassStore(s => check && s.projects.find(p => p.id === check.projectId));
+  const card = project?.deliverables.find(d => d.id === check?.deliverableId);
+  const close = useDialogCancel(!!card, closeCheck);
+  const operation = useRef<AbortController | null>(null);
+  function dismiss() {
+    if (operation.current) operation.current.abort();
+    else close();
+  }
+  return <Dialog open={!!card} onClose={dismiss} size={card?.materialRefs.length || check?.history ? 'lg' : 'sm'}
+    containFocus ariaLabel={check?.history ? '交付清单' : '确认交付'}>
+    {project && card && (check?.history
+      ? <DeliveryHistory key={card.id} project={project} card={card} notes={notes} close={close}
+          repeat={() => useSandglassStore.getState().openDeliveryCheck(project.id, card.id)} />
+      : <CheckBody initial={check?.picked} key={card.id} project={project} card={card} notes={notes} operation={operation} close={close} />)}
+  </Dialog>;
 }
 
-function CheckBody({ project, card, notes, onDone }: { project: Project; card: Deliverable; notes: NoteItem[]; onDone: () => void }) {
-  const updateDeliverable = useSandglassStore(s => s.updateDeliverable);
-  const showToast = useSandglassStore(s => s.showToast);
-  const delivered = card.status === 'delivered';
-  const open = card.criteria.filter(c => !c.checkedOn);
-  const materials = deliverableMaterials(project, card);
-  const related = deliverableNotes(notes, project.id, card.id);
-  const [picked, setPicked] = useState(() => new Set([
-    ...materials.filter(m => m.evidence).map(m => m.id),
-    ...related.filter(n => isNoteEvidence(n, card.id)).map(n => n.id),
-  ]));
-  const toggle = (id: string) => setPicked(prev => {
-    const next = new Set(prev);
-    if (next.has(id)) next.delete(id); else next.add(id);
-    return next;
-  });
+function toggled(prev: Set<string>, id: string) {
+  const next = new Set(prev);
+  if (next.has(id)) next.delete(id); else next.add(id);
+  return next;
+}
 
-  async function confirm() {
+function CheckBody({ project, card, notes, operation, close, initial }: {
+  initial?: string[];
+  project: Project; card: Deliverable; notes: NoteItem[]; operation: RefObject<AbortController | null>; close: () => void;
+}) {
+  const get = useSandglassStore.getState;
+  const again = !!card.records?.length || card.status === 'delivered';
+  const [verified, setVerified] = useState(new Set<string>());
+  const unchecked = card.criteria.filter(c => !c.checkedOn);
+  const open = unchecked.filter(c => !verified.has(c.id));
+  const materials = useMemo(() => deliverableMaterials(project, card), [project, card]);
+  const related = deliverableNotes(notes, project.id, card.id);
+  const [picked, setPicked] = useState(() => new Set(initial ?? (again ? [] : materials.filter(m => m.evidence).map(m => m.id))));
+  const [noteIds, setNoteIds] = useState(() => new Set(again ? [] : related.filter(n => isNoteEvidence(n, card.id)).map(n => n.id)));
+  const [kept, setKept] = useState(new Set<string>());
+  const [note, setNote] = useState('');
+  const [layout, setLayout] = useState<'list' | 'grid'>('list');
+  const [stamps, setStamps] = useState(new Map<string, FileStamp | null | string>());
+  const [attempt, setAttempt] = useState(0);
+  const [failure, setFailure] = useState('');
+  const [busy, setBusy] = useState(false);
+  const desktop = isTauriRuntime();
+  const selected = materials.filter(m => picked.has(m.id));
+  const names = materials.filter(m => m.kind !== 'link').map(m => materialName(m.kind, m.value).toLowerCase());
+  const duplicate = new Set(names).size !== names.length;
+  const compare = duplicate || materials.filter(imageType).length > 1;
+  const grid = compare && layout === 'grid';
+  const stage = project.milestones.find(p => p.id === card.milestoneId);
+  const files = selected.filter(m => m.kind === 'file' || m.kind === 'path');
+  const waiting = desktop && files.some(m => !stamps.has(m.id));
+  const size = files.reduce((sum, m) => {
+    const stamp = stamps.get(m.id);
+    return kept.has(m.id) && stamp && typeof stamp === 'object' ? sum + stamp.size : sum;
+  }, 0);
+
+  useEffect(() => {
+    let active = true;
+    setStamps(new Map());
+    if (!desktop) return;
+    async function read() {
+      const ready = await get().flushPersist(true).then(() => true, () => false);
+      const pending = materials.filter(m => m.kind === 'file' || m.kind === 'path');
+      async function worker() {
+        while (active && pending.length) {
+          const m = pending.shift()!;
+          const stamp = ready ? await fileStamp(targetFor(project.id, m)).catch(materialMessage) : materialMessage('save');
+          if (active) setStamps(prev => new Map(prev).set(m.id, stamp));
+        }
+      }
+      await Promise.all([worker(), worker(), worker()]);
+    }
+    void read();
+    return () => { active = false; };
+  }, [project.id, materials, get, desktop, attempt]);
+  useEffect(() => () => operation.current?.abort(), [operation]);
+
+  async function confirm(onlyReferences = false) {
+    if (operation.current || waiting) return;
+    const controller = new AbortController();
+    operation.current = controller;
+    setBusy(true);
+    setFailure('');
+    let created: string[] = [];
     try {
-      await updateDeliverable(project.id, card.id, {
-        ...(!delivered && { status: 'delivered', confirmIncomplete: true }),
-        materials: card.materialRefs.map(ref => ({ id: ref.id, evidence: picked.has(ref.id) })),
-        evidenceNoteIds: related.filter(n => picked.has(n.id)).map(n => n.id),
+      const requests = onlyReferences || !desktop ? [] : files.flatMap(m => {
+        const stamp = stamps.get(m.id);
+        if (typeof stamp === 'string') throw new Error(stamp);
+        return stamp ? [{ target: targetFor(project.id, m), expected: stamp, kept: kept.has(m.id) }] : [];
       });
-      onDone();
+      const captured = await captureDelivery(requests, controller.signal);
+      created = captured.created;
+      if (controller.signal.aborted) throw 'cancelled';
+      if (get().projects.find(p => p.id === project.id) !== project || get().notes !== notes)
+        throw new Error('项目或笔记有变化，请重新核对');
+      await get().updateDeliverable(project.id, card.id, {
+        status: 'delivered', confirmIncomplete: true,
+        criteria: verified.size ? card.criteria.map(c => ({ id: c.id, title: c.title, checked: !!c.checkedOn || verified.has(c.id) })) : undefined,
+        materials: card.materialRefs.map(ref => ({ id: ref.id, evidence: picked.has(ref.id) })),
+        evidenceNoteIds: related.filter(n => noteIds.has(n.id)).map(n => n.id),
+        confirmation: { note, files: captured.files },
+      });
+      close();
     } catch (err) {
-      showToast(err instanceof Error ? err.message : String(err));
+      if (created.length) {
+        const keep = retainedFiles(get().projects.flatMap(p => p.deliverables));
+        await cleanCopies(created.filter(hash => !keep.has(hash))).catch(() => get().showToast('未能回收临时副本，可在设置中清理'));
+      }
+      setFailure(err instanceof Error ? err.message : materialMessage(err));
+      if (err !== 'cancelled') setAttempt(n => n + 1);
+    } finally {
+      operation.current = null;
+      setBusy(false);
     }
   }
 
-  const option = (id: string, icon: ReactNode, name: string) => (
-    <label key={id} className="flex min-w-0 cursor-pointer items-center gap-2.5 py-1.5 text-[13px]">
-      <input type="checkbox" className="h-3.5 w-3.5 shrink-0 accent-[var(--accent)]" checked={picked.has(id)} onChange={() => toggle(id)} />
-      <span className="shrink-0 text-[var(--ink-muted)]">{icon}</span>
-      <span className="min-w-0 truncate" title={name}>{name}</span>
-    </label>
-  );
-
-  return (
-    <form className="flex min-h-0 flex-col" onSubmit={e => { e.preventDefault(); void confirm(); }}>
-      <div className="flex items-start justify-between gap-3 px-6 pb-3 pt-5">
-        <div className="min-w-0">
-          <div className="flex items-center gap-1.5 text-[11px] text-[var(--ink-muted)]">
-            <span className="h-2 w-2 shrink-0 rounded-[var(--radius-dot)]" style={{ background: project.color }} />
-            <span className="truncate">{project.title}</span>
-          </div>
-          <h2 className="mt-1 text-sm font-semibold">{delivered ? '验收依据' : '确认交付'}「{card.title}」</h2>
+  return <form className="@container flex min-h-0 flex-col" onSubmit={e => { e.preventDefault(); void confirm(); }}>
+    <div className="flex items-start justify-between gap-3 px-5 pb-3 pt-5">
+      <div className="min-w-0">
+        <div className="flex items-center gap-1.5 text-[11px] text-[var(--ink-muted)]">
+          <span className="h-2 w-2 shrink-0 rounded-[var(--radius-dot)]" style={{ background: project.color }} />
+          <span className="truncate">{project.title}{stage && ' / ' + stage.title}</span>
         </div>
-        <button type="button" onClick={onDone} aria-label="关闭弹窗" className="text-[var(--ink-muted)]"><X size={16} /></button>
+        <h2 className="mt-1 break-words text-sm font-semibold">{again ? '再次交付' : '确认交付'}「{card.title}」</h2>
       </div>
-
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 pb-4">
-        {open.length > 0 && !delivered && (
-          <div className="text-xs">
-            <p className="flex items-center gap-1.5 text-[var(--warning)]"><AlertTriangle size={13} />还有 {open.length} 条验收条件没勾</p>
-            <ul className="mt-1.5 space-y-1 pl-5 text-[var(--ink-secondary)]">
-              {open.map(c => <li key={c.id} className="list-disc">{c.title}</li>)}
-            </ul>
-          </div>
-        )}
-        {materials.length + related.length > 0 && (
-          <div>
-            <p className="text-[11px] text-[var(--ink-muted)]">勾出这次核对用到的材料和笔记，阶段汇报会把它们列为验收依据</p>
-            <div className="mt-1.5">
-              {materials.map(m => option(m.id, m.kind === 'link' ? <ProjectLinkKind kind={m.linkKind} /> : m.kind === 'folder' ? <FolderOpen size={14} /> : <FileText size={14} />, m.name))}
-              {related.map(n => option(n.id, <NotebookPen size={14} />, n.title || '未命名笔记'))}
-            </div>
-          </div>
-        )}
-      </div>
-
-      <div className="flex justify-end gap-2 border-t border-[var(--hairline)] px-6 py-3 text-xs">
-        <button type="button" onClick={onDone} className="rounded-[var(--radius-btn)] px-3 py-1.5 hover:bg-[var(--bg-hover)]">{open.length && !delivered ? '返回核对' : '取消'}</button>
-        <button type="submit" autoFocus className="px-btn-primary rounded-[var(--radius-btn)] bg-[var(--accent)] px-3 py-1.5">{delivered ? '保存' : '确认交付'}</button>
-      </div>
-    </form>
-  );
+      <DeliveryClose disabled={busy} close={close} />
+    </div>
+    <fieldset disabled={busy} className="@container min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto px-5 pb-4 text-xs">
+      {!!unchecked.length && <div>
+        {open.length ? <p className="flex items-center gap-1.5 text-[var(--warning)]"><AlertTriangle size={13} />
+          还有 {open.length} 条验收条件没勾，直接交付会保留未勾选状态
+        </p> : <p className="text-[var(--success)]">已核对全部条件，确认交付时保存</p>}
+        {unchecked.map(c => <button type="button" role="checkbox" aria-checked={verified.has(c.id)} key={c.id}
+          onClick={() => setVerified(prev => toggled(prev, c.id))}
+          className="mt-1 flex w-full items-center gap-2 py-1 text-left text-[var(--ink-secondary)]">
+          <Mark checked={verified.has(c.id)} /><span className="min-w-0 break-words">{c.title}</span>
+        </button>)}
+      </div>}
+      {!!materials.length && <div>
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <span className="font-semibold">选择本次定稿{card.criteria.length ? ' · 验收条件 ' + (card.criteria.length - open.length) + '/' + card.criteria.length : ''}</span>
+          {compare && <Segmented label="材料视图" value={layout} onChange={setLayout}
+            options={[{ key: 'list', label: '清单' }, { key: 'grid', label: '并排对照' }]} />}
+        </div>
+        {duplicate && <p className="mb-2 text-[11.5px] text-[var(--ink-secondary)]">文件同名，请核对所在目录或预览画面</p>}
+        <div className={'grid gap-2 ' + (grid ? 'grid-cols-2 @max-[440px]:grid-cols-1' : 'grid-cols-1')}>
+          {materials.map(m => <DeliveryChoice key={m.id} projectId={project.id} m={m} grid={grid}
+            stamp={desktop ? stamps.get(m.id) : '仅记引用'} selected={picked.has(m.id)} kept={kept.has(m.id)}
+            pick={() => {
+              setPicked(prev => toggled(prev, m.id));
+              if (kept.has(m.id)) setKept(prev => toggled(prev, m.id));
+              setFailure('');
+            }} keep={() => setKept(prev => toggled(prev, m.id))} />)}
+        </div>
+      </div>}
+      {!!related.length && <div className="space-y-1">
+        <p className="font-semibold">验收笔记</p>
+        {related.map(n => <button type="button" key={n.id} role="checkbox" aria-checked={noteIds.has(n.id)}
+          onClick={() => setNoteIds(prev => toggled(prev, n.id))} className="flex w-full items-center gap-2 py-1 text-left">
+          <Mark checked={noteIds.has(n.id)} /><NotebookPen size={13} /><span className="truncate">{n.title || '未命名笔记'}</span>
+        </button>)}
+      </div>}
+      <label className="block font-semibold">验收说明
+        <textarea value={note} onChange={e => setNote(e.target.value)} rows={2} placeholder="选填，例如确认的版本、交付去向或遗留事项"
+          className="mt-1.5 block w-full resize-y rounded-[var(--radius-sm)] border border-[var(--field-border)] bg-[var(--bg-field)] px-3 py-2 font-normal" />
+      </label>
+      {!!materials.length && <p className="text-[11.5px] leading-relaxed text-[var(--ink-muted)]">{kept.size
+        ? '副本留在本机，普通备份和导出只含清单。可在设置单独备份，删除时另行确认清理。'
+        : '默认只记引用。原件更改或移走后，未留副本的文件无法还原。'}</p>}
+    </fieldset>
+    {failure && <div role="alert" className="px-5 pb-2 text-xs text-[var(--danger)]">{failure}
+      {!!files.length && desktop && <button type="button" className="sg-link ml-2" disabled={waiting} onClick={() => void confirm(true)}>全部只记引用并交付</button>}
+    </div>}
+    <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[var(--hairline)] px-5 py-3 text-xs">
+      <span role="status" className="mr-auto text-[var(--ink-muted)] @max-[380px]:basis-full">{busy ? '正在核对定稿…' : materials.length ?
+        '定稿 ' + selected.length + ' 份 · ' + (kept.size ? '副本 ' + deliverySize(size) : '不留副本') : ''}</span>
+      <button type="button" onClick={() => busy ? operation.current?.abort() : close()} className="rounded-[var(--radius-btn)] px-3 py-1.5 hover:bg-[var(--bg-hover)]">
+        {busy ? '停止核对' : open.length ? '返回核对' : '取消'}
+      </button>
+      <button type="submit" disabled={busy || waiting} className="px-btn-primary rounded-[var(--radius-btn)] bg-[var(--accent)] px-3 py-1.5 disabled:opacity-50">
+        {failure ? '重试交付' : '确认交付'}
+      </button>
+    </div>
+  </form>;
 }

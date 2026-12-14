@@ -1,4 +1,4 @@
-import type { Deliverable, LocalResource, NoteItem, Project, ProjectLink } from './types';
+import type { DeliveryFile, DeliveryRecord, Deliverable, LocalResource, NoteItem, Project, ProjectLink } from './types';
 import { uid } from './taskPatch';
 import { isoDateOfTs, todayIso } from '../utils/date';
 
@@ -23,6 +23,7 @@ export interface DeliverableInput {
   criteria?: CriterionInput[];
   evidenceNoteIds?: string[];
   confirmIncomplete?: boolean;
+  confirmation?: { note: string; files: DeliveryFile[] };
 }
 
 type Resources = Pick<Project, 'links' | 'localPaths'>;
@@ -143,6 +144,16 @@ function bindMaterial(resources: Resources, input: MaterialBinding, legacyId?: s
   return id;
 }
 
+function validRecord(r: DeliveryRecord) {
+  return r && typeof r.id === 'string' && typeof r.title === 'string' && typeof r.note === 'string'
+    && (r.confirmedAt === null || (Number.isSafeInteger(r.confirmedAt) && Number.isFinite(new Date(r.confirmedAt).getTime())))
+    && Array.isArray(r.notes) && r.notes.every(n => n && typeof n.id === 'string' && typeof n.title === 'string')
+    && Array.isArray(r.materials) && r.materials.every(m => m && typeof m.id === 'string' && typeof m.name === 'string'
+      && typeof m.value === 'string' && ['link', 'file', 'folder', 'path'].includes(m.kind)
+      && (m.sha256 === undefined ? m.kept === undefined && m.size === undefined && m.modified === undefined : r.confirmedAt !== null && (m.kind === 'file' || m.kind === 'path') && typeof m.sha256 === 'string'
+        && /^[a-f0-9]{64}$/.test(m.sha256) && Number.isSafeInteger(m.size) && m.size! >= 0 && Number.isSafeInteger(m.modified) && m.modified! >= 0 && typeof m.kept === 'boolean'));
+}
+
 export function migrateDeliverables(resources: Resources, stored: StoredDeliverable[]) {
   const paths = new Map<string, LocalResource>();
   for (const path of resources.localPaths) {
@@ -160,7 +171,7 @@ export function migrateDeliverables(resources: Resources, stored: StoredDelivera
     if (canonical.kind === 'path' && path.kind !== 'path') paths.set(key, { ...canonical, kind: path.kind });
   }
   const pool = { ...resources, localPaths: [...paths.values()] };
-  const deliverables = stored.map(({ linkUrl, localPath, materialRefs, criteria, statusHistory, ...d }): Deliverable => {
+  const deliverables = stored.map(({ linkUrl, localPath, materialRefs, criteria, statusHistory, records, ...d }): Deliverable => {
     let refs = materialRefs ?? [];
     if (refs.some(r => aliases.has(r.id))) {
       const evidenceById = new Map<string, boolean>();
@@ -179,7 +190,11 @@ export function migrateDeliverables(resources: Resources, stored: StoredDelivera
         refs.push({ id, evidence: false });
       }
     }
-    return { ...d, outcomeNote: d.outcomeNote ?? '', materialRefs: refs, criteria: criteria ?? [], statusHistory: statusHistory ?? [] };
+    if (records !== undefined && (!Array.isArray(records) || !records.every(validRecord))) {
+      throw new Error('「' + d.title + '」的交付清单不完整，请检查备份或使用较新版本的流沙');
+    }
+    const history = records ?? [];
+    return { ...d, ...(history.length && { records: history }), outcomeNote: d.outcomeNote ?? '', materialRefs: refs, criteria: criteria ?? [], statusHistory: statusHistory ?? [] };
   });
   return { ...pool, deliverables };
 }
@@ -228,6 +243,15 @@ export function writeDeliverable(project: Project, notes: NoteItem[], id: string
     const before = old && !old.statusHistory.length ? [{ status: old.status, date }] : [];
     d.statusHistory = [...d.statusHistory, ...before, { status: d.status, date }];
   }
+  // 首次重交前单独保留旧版依据，绝不以今天的文件或时间补齐旧记录。
+  if (input.confirmation && old && !old.records?.length &&
+    (old.status === 'delivered' || old.statusHistory.some(h => h.status === 'delivered'))) {
+    d.records = [{
+      id: uid('legacy'), title: old.title, confirmedAt: null, note: '',
+      materials: deliverableMaterials(project, old).filter(m => m.evidence).map(({ id, value, kind, name }) => ({ id, value, kind, name })),
+      notes: deliverableNotes(notes, project.id, id).filter(n => isNoteEvidence(n, id)).map(n => ({ id: n.id, title: n.title })),
+    }];
+  }
   const pool = { links: project.links, localPaths: project.localPaths };
   if (input.materials) {
     const seen = new Set<string>();
@@ -249,6 +273,21 @@ export function writeDeliverable(project: Project, notes: NoteItem[], id: string
       if (Boolean(ref?.evidence) === evidence) return n;
       return { ...n, updatedAt: now, refs: [...n.refs.filter(r => r !== ref), { kind: 'deliverable' as const, id, evidence }] };
     });
+  }
+  if (input.confirmation) {
+    if (d.status !== 'delivered') throw new Error('请先确认交付');
+    const files = new Map(input.confirmation.files.map(f => [f.id, f]));
+    const record: DeliveryRecord = {
+      id: uid('receipt'), title: d.title, confirmedAt: now, note: input.confirmation.note.trim(),
+      materials: deliverableMaterials(pool, d).filter(m => m.evidence).map(({ id, value, kind, name }) => {
+        const file = files.get(id);
+        files.delete(id);
+        return { id, value, kind, name, ...file };
+      }),
+      notes: deliverableNotes(notes, project.id, id).filter(n => isNoteEvidence(n, id)).map(n => ({ id: n.id, title: n.title })),
+    };
+    if (files.size || !validRecord(record)) throw new Error('定稿材料已变化，请重新核对');
+    d.records = [...(d.records ?? []), record];
   }
   d.updatedAt = now;
   const deliverables = old ? project.deliverables.map(item => item.id === id ? d : item) : [...project.deliverables, d];

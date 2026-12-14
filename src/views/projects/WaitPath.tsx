@@ -7,12 +7,12 @@ import { useSandglassStore } from '../../store/useSandglassStore';
 
 type Props = {
   nodes: Map<string, WaitNode>; steps: TraceStep[];
-  advance: (step: TraceStep) => void; origin: (key: string) => NavigationOrigin; traceSource?: string;
+  summary?: boolean; advance?: (step: TraceStep) => void; origin: (key: string) => NavigationOrigin; traceSource?: string;
   attached?: boolean;
 };
 
 /** 只展开当前对象的一跳。反查允许沿原边返回，连续同向追查才有回环。 */
-export function WaitPath({ nodes, steps, advance, origin, attached, traceSource }: Props) {
+export function WaitPath({ nodes, steps, advance, origin, attached, traceSource, summary }: Props) {
   const release = useSandglassStore(s => s.lastRelease);
   const current = steps[steps.length - 1];
   const node = nodes.get(current.key);
@@ -43,8 +43,8 @@ export function WaitPath({ nodes, steps, advance, origin, attached, traceSource 
       {reason && <p className="mt-1 line-clamp-2 text-[var(--danger)] [overflow-wrap:anywhere]" title={reason}>{reason}</p>}
       {cycle ? <p className="mt-1 flex items-center gap-1 text-[var(--warning)]"><RotateCcw size={12}/>循环等待，已回到此项</p> :
         <div className="flex flex-wrap items-center gap-x-4 empty:hidden">
-          {child && !reverse && canFollow && <button type="button" className="sg-link pt-1.5" onClick={() => advance(waitStep(n.item))}>继续查它在等什么</button>}
-          {(child || !reverse) && n.waiters.length > 0 && <button type="button" className="sg-link flex items-center gap-1 pt-1.5"
+          {advance && child && !reverse && canFollow && <button type="button" className="sg-link pt-1.5" onClick={() => advance(waitStep(n.item))}>继续查它在等什么</button>}
+          {advance && (child || !reverse) && n.waiters.length > 0 && <button type="button" className="sg-link flex items-center gap-1 pt-1.5"
             aria-label={'谁在等它：' + n.item.title} onClick={() => advance({ key: n.key, direction: 'impact' })}>
             <GitFork size={12}/>谁在等它 · {n.waiters.length}</button>}
         </div>}
@@ -59,7 +59,7 @@ export function WaitPath({ nodes, steps, advance, origin, attached, traceSource 
     {reverse ? <>
       <div className="flex items-center justify-center gap-1 text-[var(--accent-ink)]"><ArrowUp size={14}/>在等它 · {node.waiters.length}</div>
       {!node.waiters.length && <p role="status" className="text-center text-[var(--ink-secondary)]">当前没有任务在等它</p>}
-      {node.waiters.map(n => object(n, true))}
+      <div className={summary ? 'sg-impact-grid' : 'space-y-1.5'}>{node.waiters.map(n => object(n, true))}</div>
     </> : node.target ? <>
       <div className="flex items-center justify-center gap-1 text-[var(--ink-muted)]"><ArrowDown size={14}/>在等</div>
       {object(node.target, true)}

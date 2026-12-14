@@ -29,7 +29,7 @@ const downstream: Task = { ...task, id: 'other', title: '同步数据', projectI
 
 beforeEach(() => {
   useSandglassStore.setState({ ...seed, phase: 'ready', projects: [a, b], notes: [], tasks: [task, blocked, downstream],
-    view: 'projects', selectedProjectId: a.id, persist: async () => {}, flushPersist: async () => {} });
+    view: 'projects', selectedProjectId: a.id, pendingProjectTarget: { kind: 'tab', tab: 'board', phase: 'all' }, persist: async () => {}, flushPersist: async () => {} });
   Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() });
 });
 afterEach(() => {

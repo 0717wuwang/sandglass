@@ -51,6 +51,8 @@ function PhaseDeliveries({ health, items, phase, name }: {
               <span className="inline-flex items-center gap-1"><StatusMark status={d.status} size={12} />{DELIVERABLE_STATUS_LABEL[d.status]}</span>
               {blocked && <button type="button" className="text-[var(--danger)] hover:underline"
                 onClick={() => { close(); store().openDeliverable(blocked.projectId, blocked.id, origin); }}>查看受阻原因</button>}
+              {(!!d.records?.length || d.status === 'delivered') && <button type="button" className="sg-link" aria-label={'交付清单：' + d.title}
+                onClick={() => { close(); store().openDeliveryCheck(project.id, d.id, true); }}>清单</button>}
               {d.status === 'review' && project.status !== 'done'
                 ? <button type="button" className="sg-link" onClick={() => { close(); store().openDeliveryCheck(project.id, d.id); }}>验收</button>
                 : <button type="button" className="sg-link" onClick={detail}>详情</button>}
@@ -87,11 +89,12 @@ export function PhaseStrip({ health, value, onChange, board }: {
   const track = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = track.current;
-    if (!el || el.scrollWidth <= el.clientWidth) return;
+    if (!el) return;
     const node = el.querySelector<HTMLElement>('[aria-pressed="true"]') ?? el.querySelector<HTMLElement>('[aria-current]');
     if (!node) return;
     const bounds = el.getBoundingClientRect();
     const rect = node.getBoundingClientRect();
+    if (rect.top < bounds.top || rect.bottom > bounds.bottom) el.scrollTop += rect.top - bounds.top - (bounds.height - rect.height) / 2;
     if (rect.right > bounds.right || rect.left < bounds.left) {
       el.scrollLeft += rect.left - bounds.left - (bounds.width - rect.width) / 2;
     }
@@ -99,6 +102,7 @@ export function PhaseStrip({ health, value, onChange, board }: {
   if (!phases.length && !(board && (scope.review || scope.blocked || scope.rework || hint))) return null;
 
   return <nav aria-label="阶段进度" className="sg-phase-strip" data-compact={compact}>
+    {!board && <div className="sg-rail-heading"><strong>项目阶段</strong><span>完成 {work.closed}/{phases.length}</span></div>}
     {phases.length > 0 && <div ref={track} className="sg-phase-track">
       {phases.map((m, i) => {
         const stats = work.phases.get(m.id)!;
@@ -144,7 +148,10 @@ export function PhaseStrip({ health, value, onChange, board }: {
         {review && project.status !== 'done' && <button type="button" aria-label={'验收交付物：' + review.title}
           title={'核对验收条件和材料 · ' + review.title}
           className="px-btn-primary max-w-48 truncate bg-[var(--accent)] rounded-[var(--radius-btn)] px-2 py-1 font-semibold"
-          onClick={() => useSandglassStore.getState().openDeliveryCheck(project.id, review.id)}>
+          onClick={e => {
+            e.currentTarget.focus({ preventScroll: true });
+            useSandglassStore.getState().openDeliveryCheck(project.id, review.id);
+          }}>
           验收 · {review.title}
         </button>}
       </div>}

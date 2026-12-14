@@ -1,3 +1,4 @@
+import { materialDirectory } from './delivery';
 import { projectMaterials, type Material } from './deliverables';
 import { waitStep, waitKey, type TraceStep } from './waiting';
 import { phaseName } from './phase';
@@ -19,7 +20,7 @@ export type PanoramaReturn = {
 };
 
 type Named = { key: string; title: string };
-export type Leaf = Named & ({ kind: 'task'; task: Task; waiters: Task[]; blocked: boolean } | { kind: 'material'; material: Material });
+export type Leaf = Named & ({ kind: 'task'; task: Task; waiters: Task[]; blocked: boolean } | { kind: 'material'; material: Material; delivery: Deliverable; directory: string });
 export type DeliveryBranch = Named & {
   kind: 'group'; delivery?: Deliverable; children: Leaf[]; waiters: Task[]; tasks: Task[]; blocked: number;
 };
@@ -69,10 +70,11 @@ export function buildPanorama(project: Project, projects: Project[], tasks: Task
   for (const delivery of project.deliverables) {
     const parent = byPhase.get(delivery.milestoneId ?? '') ?? loose;
     const branch = group(parent, deliveryKey(delivery.id), delivery);
+    const siblings = delivery.materialRefs.flatMap(ref => materials.get(ref.id) ?? []);
     for (const ref of delivery.materialRefs) {
       const m = materials.get(ref.id);
       if (m) branch.children.push({ kind: 'material', key: JSON.stringify([delivery.id, m.id]),
-        title: m.name, material: { ...m, evidence: ref.evidence } });
+        title: m.name, material: { ...m, evidence: ref.evidence }, delivery, directory: materialDirectory(m, siblings) });
     }
   }
   for (const task of own) {

@@ -1,3 +1,4 @@
+import { CopyBackupRow } from '../components/CopyBackupRow';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { motion } from 'framer-motion';
 import { Bell, Check, Download, FolderOpen, RotateCcw, Trash2, Upload } from 'lucide-react';
@@ -561,7 +562,7 @@ export function SettingsView() {
             onChange={(v) => void desktopBridge.setAutoLaunch(v).then((res) => updateSettings({ autoLaunch: res }))}
           />
         </Row>
-        <Row label="备份与迁移" hint="JSON 包含全部项目、任务、专注记录、笔记与设置">
+        <Row label="备份与迁移" hint="JSON 含项目、任务、专注记录、笔记、设置和交付清单，文件副本需单独备份">
           <div className="flex flex-wrap items-center gap-1">
             <button type="button" onClick={() => void handleExportJson()} className={quietBtn}>
               <Download size={13} />
@@ -578,6 +579,7 @@ export function SettingsView() {
             <AutoBackupList buttonClassName={quietBtn} />
           </Row>
         )}
+        {desktopBridge.isDesktop() && <CopyBackupRow Row={Row} buttonClass={quietBtn} />}
         <Row label="导出日历" hint="有排期或截止日的任务导出为 .ics">
           <button type="button" onClick={() => void handleExportIcs()} className={quietBtn}>
             <Download size={13} />

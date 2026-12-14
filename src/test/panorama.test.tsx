@@ -75,6 +75,24 @@ it.each(['down', 'side', 'outline', 'across'] as MapLayout[])('%s 全部展开 8
   expect(arrange(phases, open, mode, 700).edges.some(e => e.tone === 'wait')).toBe(false);
 });
 
+it.each(['down', 'side', 'outline', 'across'] as MapLayout[])('%s 多阶段同时展开同名图片，材料与任务互不遮挡', mode => {
+  const localPaths = ['工作稿', '发布版'].map(id => ({ id, kind: 'file' as const, label: '封面.png', path: '/' + id + '/封面.png' }));
+  const materialRefs = localPaths.map(({ id }) => ({ id, evidence: false }));
+  const milestones = Array.from({ length: 20 }, (_, i) => ({ ...a.milestones[0], id: 'm' + i }));
+  const deliverables = Array.from({ length: 100 }, (_, i) => ({
+    ...a.deliverables[2], id: 'd' + i, milestoneId: 'm' + Math.floor(i / 5), materialRefs,
+  }));
+  const project = { ...a, milestones, deliverables, localPaths };
+  const phases = buildPanorama(project, [project, b], [{ ...task, milestoneId: 'm0' }]);
+  const open = new Set(phases.flatMap(p => [p.key, ...p.children.map(g => g.key)]));
+  for (const width of [360, 700, 1000]) {
+    const { boxes, height } = arrange(phases, open, mode, width);
+    expect(boxes).toHaveLength(321);
+    expect(boxes.every((b, i) => b.y + b.h <= height && boxes.slice(i + 1)
+      .every(c => c.x >= b.x + b.w || b.x >= c.x + c.w || c.y >= b.y + b.h || b.y >= c.y + c.h))).toBe(true);
+  }
+});
+
 const switchTab = (name: string) => fireEvent.click(screen.getByRole('tab', { name: new RegExp(name) }));
 function choosePhase(title: string) {
   fireEvent.click(screen.getByRole('combobox', { name: '按阶段筛选' }));
@@ -279,7 +297,7 @@ it('全景一键打开材料，关闭回原处。交付详情复用同一组验�
   click('关闭预览');
   expect(file.closest('button')).toHaveFocus();
   click('交付详情：完整主表');
-  fireEvent.click(screen.getByLabelText('核对通过'));
+  fireEvent.click(screen.getByRole('checkbox', { name: '核对通过' }));
   await waitFor(() => expect(store().projects[0].deliverables[2].criteria[0].checkedOn).toBe(todayIso()));
   click('关闭详情');
   expect(screen.getByRole('button', { name: '全景' })).toHaveAttribute('aria-pressed', 'true');

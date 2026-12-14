@@ -1,3 +1,4 @@
+import { materialDirectory } from '../../domain/delivery';
 import { ProjectLinkKind } from '../../components/ProjectLinkKind';
 import { LocalMaterial } from './LocalMaterial';
 import { MaterialReuse } from './MaterialReuse';
@@ -19,7 +20,7 @@ export function DeliverableResources({ project, origin, onChoose }: { project: P
         onClick={() => { onChoose?.(); openDeliverable(project.id, d.id, origin); }}
         className="sg-link flex max-w-full items-center gap-1 px-2 text-xs font-semibold"><span className="truncate">{d.title}</span><ChevronRight size={12}/></button>
       {materials.map(m => m.kind !== 'link' ? (
-        <LocalMaterial key={m.id} projectId={project.id} item={{ id: m.id, kind: m.kind, label: m.name, path: m.value }} menu={!!onChoose}>
+        <LocalMaterial key={m.id} preview={{ material: m, directory: materialDirectory(m, materials) }} projectId={project.id} item={{ id: m.id, kind: m.kind, label: m.name, path: m.value }} menu={!!onChoose}>
           <MaterialReuse projectId={project.id} kind={m.kind} value={m.value}
             origin={onChoose ? undefined : origin ?? { label: project.title, projectTarget: { kind: 'context' } }} />
         </LocalMaterial>

@@ -1,8 +1,8 @@
 import { invoke } from '@tauri-apps/api/core';
 import { isTauriRuntime } from '../data/repository';
 
-export type MaterialTarget = { projectId: string; id: string; root: string; relative: string };
-export type MaterialAction = 'inspect' | 'recent' | 'open' | 'reveal';
+export type MaterialTarget = { projectId: string; id: string; root: string; relative: string; receipt?: string; copy?: boolean };
+export type MaterialAction = 'inspect' | 'recent' | 'open' | 'reveal' | 'saveCopy';
 export type DirectoryEntry = { name: string; relative: string; folder: boolean; modified: number };
 export type DirectoryListing = { kind: 'directory'; entries: DirectoryEntry[]; more: boolean; partial: boolean };
 export type Preview =
@@ -30,6 +30,10 @@ export function releaseVideo(token: string) {
 
 const messages: Record<string, string> = {
   desktop: '请在流沙桌面端查看本地材料',
+  exists: '为保护原件，请另选一个没有同名文件的位置或换个名称',
+  corrupt: '副本校验未通过，请检查独立备份',
+  noSpace: '空间不足，请释放空间或改为只记引用',
+  cancelled: '已停止核对，选择和说明已保留',
   missing: '原位置找不到这份材料，可能已移走或改名',
   denied: '没有访问权限。请在系统设置 › 隐私与安全性 › 文件与文件夹中允许流沙访问后重试',
   changed: '绑定位置或文件类型已变化，请重新检查',

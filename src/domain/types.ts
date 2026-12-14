@@ -32,7 +32,29 @@ export interface LocalResource {
   deliverableOnly?: boolean;
 }
 
+export interface FileStamp { size: number; modified: number }
+export interface DeliveryFile extends FileStamp { id: string; sha256: string; kept: boolean }
+export interface DeliveryMaterial {
+  id: string;
+  name: string;
+  kind: LocalResource['kind'] | 'link';
+  value: string;
+  size?: number;
+  modified?: number;
+  sha256?: string;
+  kept?: boolean;
+}
+export interface DeliveryRecord {
+  id: string;
+  title: string;
+  confirmedAt: number | null; // 旧验收依据没有确认时刻
+  note: string;
+  materials: DeliveryMaterial[];
+  notes: { id: string; title: string }[];
+}
+
 export interface Deliverable {
+  records?: DeliveryRecord[];
   id: string;
   milestoneId: string | null;
   title: string;

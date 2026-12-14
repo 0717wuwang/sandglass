@@ -6,7 +6,7 @@ type Folder = DirectoryListing & { relative: string; offset: number; recent: boo
 type Selection = { target: MaterialTarget; preview: Preview; source: HTMLElement };
 type Request = { relative: string; action: MaterialAction; offset: number; source: HTMLElement };
 
-export function useMaterialBrowser({ projectId, id, root }: Omit<MaterialTarget, 'relative'>) {
+export function useMaterialBrowser({ projectId, id, root, receipt, copy }: Omit<MaterialTarget, 'relative'>) {
   const [folder, setFolder] = useState<Folder>();
   const [selection, setSelection] = useState<Selection>();
   const [pending, setPending] = useState<Request>();
@@ -38,7 +38,7 @@ export function useMaterialBrowser({ projectId, id, root }: Omit<MaterialTarget,
 
   const read = useCallback(async (source: HTMLElement, relative: string, action: MaterialAction = 'inspect', offset = 0) => {
     const seq = ++current.current;
-    const target = { projectId, id, root, relative };
+    const target = { projectId, id, root, relative, ...(receipt && { receipt, copy }) };
     const request = { source, relative, action, offset };
     setPending(request);
     setFailure(undefined);
@@ -69,7 +69,7 @@ export function useMaterialBrowser({ projectId, id, root }: Omit<MaterialTarget,
     } finally {
       if (seq === current.current) setPending(undefined);
     }
-  }, [projectId, id, root, folder]);
+  }, [projectId, id, root, receipt, copy, folder]);
 
   return { folder, selection, pending, failure, read, collapse, closePreview };
 }

@@ -126,7 +126,7 @@ export interface SandglassStore extends TaskActions, ProjectActions, FocusAction
   /** 阶段超期处理弹窗 */
   phaseSlip: { projectId: string; milestoneId: string } | null;
   /** 确认交付 / 修改验收依据的弹窗 */
-  deliveryCheck: { projectId: string; deliverableId: string } | null;
+  deliveryCheck: { projectId: string; deliverableId: string; history?: boolean; picked?: string[] } | null;
   taskDialog: {
     open: boolean;
     fromCard?: boolean;
@@ -305,8 +305,8 @@ export interface ProjectActions {
     deliverableId: string,
     patch: DeliverableInput,
   ) => Promise<void>;
-  chooseDeliverableStatus: (projectId: string, id: string, status: Deliverable['status']) => Promise<void>;
-  openDeliveryCheck: (projectId: string, deliverableId: string) => void;
+  chooseDeliverableStatus: (projectId: string, id: string, status: Deliverable['status'], picked?: string[]) => Promise<void>;
+  openDeliveryCheck: (projectId: string, deliverableId: string, history?: boolean, picked?: string[]) => void;
   closeDeliveryCheck: () => void;
   cycleDeliverableStatus: (projectId: string, deliverableId: string) => Promise<void>;
   deleteDeliverable: (projectId: string, deliverableId: string) => Promise<boolean>;

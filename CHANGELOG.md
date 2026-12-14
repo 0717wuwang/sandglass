@@ -4,6 +4,21 @@
 
 ## [未发布]
 
+## [3.3.0] - 2026-12-14
+
+### 阶段工作台
+
+- 列表优先展示当前阶段的受阻原因和待验收交付物，宽窗口可从左侧切阶段。项目统计和模板操作分别收进「项目概况」「阶段管理」。
+- 列表和全景都能查看同名图片、辨认目录、勾选定稿。切换阶段和视图会保留选择。点受阻提示可原地查看返工原因和直接等待的任务。
+- 确认交付时可勾选剩余条件，取消时保留原卡。
+
+### 定稿和交付清单
+
+- 「确认交付」默认按清单核对文件夹、时间与大小。同名文件或多张图片可并排对照，支持多选定稿与单独勾选笔记。
+- 每次确认单独保存，交付卡和工作台均可回看或复制 Markdown。阶段汇报沿用当时的清单，旧数据明确标注缺少版本信息。
+- 本地文件可按需复核，发现内容变化、原件缺失或没有权限时会说明原因。可单独留存选中的文件，预览和另存副本。
+- 普通备份和 JSON 只含清单与核对信息。在设置中单独备份、恢复交付副本，清理前再次确认，仍有引用的文件会保留。
+
 ## [3.2.0] - 2026-12-14
 
 ### 阶段全景与项目关系
@@ -443,6 +458,8 @@
 
 在 [Layman-art/Research-Workbench](https://github.com/Layman-art/Research-Workbench) 的基础上增加 Tauri macOS 支持、月历视图、合并笔记与项目工作台，发布于原 fork 仓库（v1.0.1）。
 
+[3.3.0]: https://github.com/Zhong0118/sandglass/releases/tag/v3.3.0
+[3.2.0]: https://github.com/Zhong0118/sandglass/releases/tag/v3.2.0
 [3.1.0]: https://github.com/Zhong0118/sandglass/releases/tag/v3.1.0
 [3.0.1]: https://github.com/Zhong0118/sandglass/releases/tag/v3.0.1
 [3.0.0]: https://github.com/Zhong0118/sandglass/releases/tag/v3.0.0

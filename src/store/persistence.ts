@@ -1,3 +1,4 @@
+import { copyImpact, offerCopyCleanup } from './deliveryCopies';
 import { EMPTY_WORK_CONTEXT } from './projectHandoff';
 import { normalizeSnapshot, sandglassRepository } from '../data/repository';
 import { createSeedSnapshot } from '../data/seed';
@@ -137,7 +138,8 @@ export function createPersistence(set: SetStore, get: GetStore) {
       } catch (err) {
         return { backupError: `没能先备份当前数据（${err instanceof Error ? err.message : String(err)}），已取消覆盖` };
       }
-      replace();
+      try { replace(); }
+      catch (err) { return { backupError: err instanceof Error ? err.message : String(err) }; }
       set(EMPTY_WORK_CONTEXT);
       return { saveError: await saveNow() };
     });
@@ -398,10 +400,11 @@ export function createPersistence(set: SetStore, get: GetStore) {
     },
 
     clearAllData: async () => {
+      const removed = get().projects.flatMap(p => p.deliverables);
       const ok = await get().requestConfirm({
         title: '清空全部本地数据？',
         message: backupService.available()
-          ? '所有项目、任务、专注记录、笔记与复盘将被删除，设置保留。清空前会自动存一份备份，可在「设置 › 本地备份」找回。'
+          ? '所有项目、任务、专注记录、笔记与复盘将被删除，设置保留。清空前会自动存一份备份，可在「设置 › 本地备份」找回。' + copyImpact(get, removed)
           : '所有项目、任务、专注记录、笔记与复盘将被永久删除，设置保留。此操作无法撤销。',
         confirmLabel: '清空',
         danger: true,
@@ -424,6 +427,7 @@ export function createPersistence(set: SetStore, get: GetStore) {
         return false;
       }
       get().showToast(saveError ? `已清空，但${saveError}` : '已清空本地数据');
+      if (!saveError) await offerCopyCleanup(get, removed);
       return !saveError;
     },
   };

@@ -1,9 +1,13 @@
+import { Mark } from '../../components/DeliveryMaterial';
+import { imageType, materialDirectory } from '../../domain/delivery';
+import { useDeliveryDraft } from './useDeliveryDraft';
+import { isoDateOfTs } from '../../utils/date';
 import { ProjectLinkKind } from '../../components/ProjectLinkKind';
 import { TaskCheck } from './TaskCheck';
 import { LocalMaterial } from './LocalMaterial';
 import { MaterialReuse } from './MaterialReuse';
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { ChevronDown, ChevronRight, NotebookPen, Pencil, Trash2 } from 'lucide-react';
+import { Columns2, List, ChevronDown, ChevronRight, NotebookPen, Pencil, Trash2 } from 'lucide-react';
 import { StatusMark } from '../../components/StatusMark';
 import { countsForProgress, type ProjectWork } from '../../domain/workProgress';
 import { waitersOf } from '../../domain/waiting';
@@ -50,6 +54,16 @@ export function DeliverableCard({ project, item: d, tasks, work, waiting, target
   const card = useRef<HTMLDivElement>(null);
   const region = useId();
   const materials = deliverableMaterials(project, d);
+  const draft = useDeliveryDraft(project.id, d);
+  const picked = draft.ids(materials);
+  const [grid, setGrid] = useState(false);
+  const locals = materials.filter(m => m.kind !== 'link');
+  const pictures = locals.filter(imageType);
+  const showFiles = (d.status === 'review' && locals.length > 0) || (d.status !== 'delivered' && pictures.length > 0);
+  const compare = pictures.length > 1 || new Set(locals.map(m => m.value.split('/').pop())).size < locals.length;
+  const canReview = d.status === 'review' && project.status !== 'done';
+  const compact = !expanded && !grid && materials.length > 3;
+  const visibleMaterials = compact ? [...pictures, ...locals.filter(m => !imageType(m))].slice(0, 3) : materials;
   const projects = useSandglassStore(s => s.projects);
   const waiters = waiting ?? waitersOf('deliverable', d.id, tasks, project.id);
   const own = work?.deliveriesById.get(d.id) ?? tasks.filter(t => t.projectId === project.id && t.deliverableId === d.id);
@@ -58,8 +72,9 @@ export function DeliverableCard({ project, item: d, tasks, work, waiting, target
   const relatedTasks = [...own.filter(t => !waiters.includes(t)), ...waiters];
   const relatedNotes = deliverableNotes(notes, project.id, d.id);
   const checked = d.criteria.filter(c => c.checkedOn).length;
-  const evidence = materials.filter(m => m.evidence).length + relatedNotes.filter(n => isNoteEvidence(n, d.id)).length;
-  const deliveredOn = d.statusHistory[d.statusHistory.length - 1]?.date;
+  const latest = d.records?.at(-1);
+  const evidence = latest ? latest.materials.length + latest.notes.length : materials.filter(m => m.evidence).length + relatedNotes.filter(n => isNoteEvidence(n, d.id)).length;
+  const deliveredOn = latest?.confirmedAt ? isoDateOfTs(latest.confirmedAt) : d.statusHistory[d.statusHistory.length - 1]?.date;
 
   useLayoutEffect(() => { if (target) setExpanded(true); }, [target]);
   useLayoutEffect(() => {
@@ -74,14 +89,18 @@ export function DeliverableCard({ project, item: d, tasks, work, waiting, target
     void store().updateDeliverable(project.id, d.id, patch).catch(err => store().showToast(err instanceof Error ? err.message : String(err)));
   };
   const origin = (sourceId: string) => panoramaOrigin ?? { label: d.title, projectTarget: { kind: 'deliverable' as const, id: d.id, sourceId } };
+  const check = (trigger: HTMLButtonElement, history = false) => {
+    trigger.focus({ preventScroll: true });
+    store().openDeliveryCheck(project.id, d.id, history, history ? undefined : picked);
+  };
   const editLink = (part: 'materials' | 'criteria', empty: boolean) => (
     <button type="button" className="sg-link text-[11px]" onClick={e => edit(part, e.currentTarget)}>{empty ? '添加' : '编辑'}</button>
   );
   const summary = [
     counted.length ? `任务 ${counted.filter(t => t.done).length}/${counted.length}` : '',
-    d.criteria.length ? `条件 ${checked}/${d.criteria.length}` : '',
+    !showFiles && d.criteria.length ? `条件 ${checked}/${d.criteria.length}` : '',
     waiters.length ? `${waiters.length} 项在等` : '',
-    materials.length ? `材料 ${materials.length}` : '',
+    !showFiles && materials.length ? `材料 ${materials.length}` : '',
     d.targetDate ? mmdd(d.targetDate) : '',
   ].filter(Boolean).join(' · ');
 
@@ -101,29 +120,29 @@ export function DeliverableCard({ project, item: d, tasks, work, waiting, target
           onClick={() => store().openDeliverable(blocked.waitingOn!.projectId, blocked.waitingOn!.id, origin('blocked-' + blocked.id))}>
           <StatusMark status="blocked" size={12} /><span className="truncate">受阻 · {blocked.waitingFor}</span>
         </button>}
+        {(!!d.records?.length || d.status === 'delivered') && <button type="button"
+          aria-label={'交付清单：' + d.title} className="sg-link text-xs"
+          onClick={e => check(e.currentTarget, true)}>清单{d.records && d.records.length > 1 ? ' · ' + d.records.length : ''}</button>}
         <Select ref={status} ariaLabel={'交付物验收状态：' + d.title} variant="chip" value={d.status} options={DELIVERABLE_OPTIONS}
-          onChange={value => void store().chooseDeliverableStatus(project.id, d.id, value)} />
-        {d.status === 'review' && project.status !== 'done' && <button type="button"
+          onChange={value => void store().chooseDeliverableStatus(project.id, d.id, value, picked)} />
+        {canReview && !showFiles && <button type="button"
           aria-label={'验收交付物：' + d.title} className="sg-link text-xs"
-          onClick={() => store().openDeliveryCheck(project.id, d.id)}>验收</button>}
+          onClick={e => check(e.currentTarget)}>验收</button>}
       </div>
 
-      {expanded && (
-        <div id={region} role="region" aria-label={d.title + '验收'} className="space-y-3 pb-2 pl-5 pt-1.5">
-          <Part label={d.criteria.length ? `验收条件 ${checked}/${d.criteria.length}` : '验收条件'} action={editLink('criteria', !d.criteria.length)}>
-            {d.criteria.map(c => (
-              <label key={c.id} className={item + ' cursor-pointer'}>
-                <input type="checkbox" className="h-3.5 w-3.5 shrink-0 accent-[var(--accent)]" checked={!!c.checkedOn}
-                  onChange={e => write({ criteria: d.criteria.map(x => ({ id: x.id, title: x.title, checked: x.id === c.id ? e.target.checked : !!x.checkedOn })) })} />
-                <span className="min-w-0 flex-1 break-words">{c.title}</span>
-                {c.checkedOn && <time className="font-mono-num shrink-0 text-[11px] text-[var(--ink-muted)]" dateTime={c.checkedOn}>{mmdd(c.checkedOn)}</time>}
-              </label>
-            ))}
-          </Part>
-
-          <Part label="交付材料" action={editLink('materials', !materials.length)}>
-            {materials.map(m => m.kind !== 'link' ? (
-              <LocalMaterial key={m.id} projectId={project.id} item={{ id: m.id, kind: m.kind, label: m.name, path: m.value }}>
+      {(expanded || showFiles) && <div className="py-1.5">
+        <div className="mb-1.5 flex items-center justify-between gap-2">
+          <span className="sg-label">{canReview && showFiles ? '选择定稿' : d.status === 'delivered' ? '当前材料' : '交付材料'}</span>
+          {compare && <button type="button" className="sg-link ml-auto inline-flex items-center gap-1 text-xs"
+            aria-pressed={grid} onClick={() => setGrid(!grid)}>
+            {grid ? <><List size={14}/>返回清单</> : <><Columns2 size={14}/>并排对照</>}
+          </button>}
+          {expanded && editLink('materials', !materials.length)}
+        </div>
+        <div className={'grid min-w-0 gap-2 ' + (compare && grid ? 'grid-cols-2' : 'grid-cols-1')}>
+            {visibleMaterials.map(m => m.kind !== 'link' ? (
+              <LocalMaterial key={m.id} preview={{ material: m, directory: materialDirectory(m, materials), grid: grid && compare,
+                selected: draft.selected(m), toggle: canReview && draft.canPick ? () => draft.toggle(m) : undefined }} projectId={project.id} item={{ id: m.id, kind: m.kind, label: m.name, path: m.value }}>
                 {m.evidence && <EvidenceTag />}
                 <MaterialReuse projectId={project.id} kind={m.kind} value={m.value} origin={origin(m.id)} />
               </LocalMaterial>
@@ -139,6 +158,30 @@ export function DeliverableCard({ project, item: d, tasks, work, waiting, target
                 {m.evidence && <EvidenceTag />}
                 <MaterialReuse projectId={project.id} kind={m.kind} value={m.value} origin={origin(m.id)} />
               </div>
+            ))}
+        </div>
+        {compact && <button type="button" onClick={() => setExpanded(true)} className="sg-link mt-2 text-xs">
+          查看其余 {materials.length - visibleMaterials.length} 份材料
+        </button>}
+        {canReview && showFiles && <div className="mt-2 flex items-center justify-between gap-2 text-xs">
+          <button type="button" className="sg-link" onClick={() => setExpanded(!expanded)}>
+            {d.criteria.length ? '验收条件 ' + checked + '/' + d.criteria.length : '交付详情'}
+          </button>
+          {!!picked?.length && <span className="ml-auto text-[var(--ink-muted)]">已选 {picked.length} 份</span>}
+          <button type="button" className="px-btn-primary rounded-[var(--radius-btn)] bg-[var(--accent)] px-3 py-2 font-semibold"
+            aria-label={'验收交付物：' + d.title} onClick={e => check(e.currentTarget)}>验收交付</button>
+        </div>}
+      </div>}
+      {expanded && (
+        <div id={region} role="region" aria-label={d.title + '验收'} className="space-y-3 pb-2 pl-5 pt-1.5">
+          <Part label={d.criteria.length ? `验收条件 ${checked}/${d.criteria.length}` : '验收条件'} action={editLink('criteria', !d.criteria.length)}>
+            {d.criteria.map(c => (
+              <button type="button" role="checkbox" aria-checked={!!c.checkedOn} key={c.id} className={item + ' w-full text-left'}
+                onClick={() => write({ criteria: d.criteria.map(x => ({ id: x.id, title: x.title, checked: x.id === c.id ? !x.checkedOn : !!x.checkedOn })) })}>
+                <Mark checked={!!c.checkedOn} />
+                <span className="min-w-0 flex-1 break-words">{c.title}</span>
+                {c.checkedOn && <time className="font-mono-num shrink-0 text-[11px] text-[var(--ink-muted)]" dateTime={c.checkedOn}>{mmdd(c.checkedOn)}</time>}
+              </button>
             ))}
           </Part>
 
@@ -176,7 +219,7 @@ export function DeliverableCard({ project, item: d, tasks, work, waiting, target
             {d.status === 'delivered' && (
               <>
                 <span>{deliveredOn ? mmdd(deliveredOn) + ' ' : ''}确认交付{evidence ? ` · 验收依据 ${evidence} 项` : ''}</span>
-                <button type="button" className="sg-link text-[11px]" onClick={() => store().openDeliveryCheck(project.id, d.id)}>修改依据</button>
+                {project.status !== 'done' && <button type="button" className="sg-link text-[11px]" onClick={e => check(e.currentTarget)}>再次交付</button>}
               </>
             )}
             <div className="ml-auto flex items-center gap-0.5">

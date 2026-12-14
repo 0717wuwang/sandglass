@@ -170,3 +170,38 @@ it('PDF 按页读取，关闭和翻页均释放上页图片', async () => {
     expect(screen.getByText(item.label).closest('button')).toHaveFocus();
   } finally { vi.unstubAllGlobals(); }
 });
+
+it('缩略图进入视口才读，离开释放 URL，文件被移走后仍显示目录', async () => {
+  const revoke = vi.fn();
+  let visible!: (value: boolean) => void;
+  vi.stubGlobal('IntersectionObserver', class {
+    constructor(callback: (entries: { isIntersecting: boolean }[]) => void) {
+      visible = value => callback([{ isIntersecting: value }]);
+    }
+    observe() {}
+    disconnect() {}
+  });
+  vi.stubGlobal('URL', class extends URL {
+    static createObjectURL = () => 'blob:cover';
+    static revokeObjectURL = revoke;
+  });
+  try {
+    const cover = { id: 'cover', kind: 'file' as const, path: '/发布版/封面.png', label: '封面.png' };
+    const material = { ...cover, name: cover.label, value: cover.path, evidence: false };
+    invoke.mockResolvedValueOnce({ size: 1500, modified: 1000 }).mockResolvedValueOnce(new ArrayBuffer(1500))
+      .mockResolvedValueOnce({ size: 1500, modified: 1000 }).mockRejectedValueOnce('missing');
+    const { container } = render(<LocalMaterial item={cover} projectId={project.id} preview={{ material, directory: '发布版' }} />);
+    expect(invoke).not.toHaveBeenCalled();
+    await act(async () => visible(true));
+    expect(container.querySelector('img')).toHaveAttribute('src', 'blob:cover');
+    act(() => visible(false));
+    expect(revoke).toHaveBeenCalledWith('blob:cover');
+    expect(container.querySelector('img')).toBeNull();
+    await act(async () => visible(true));
+    expect(container.querySelector('img')).toBeVisible();
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    expect(container.querySelector('img')).toBeNull();
+    expect(screen.getByText('发布版')).toBeVisible();
+    expect(invoke.mock.calls.map(([cmd]) => cmd)).toEqual(['delivery_stamp', 'material_content', 'delivery_stamp', 'delivery_stamp']);
+  } finally { vi.unstubAllGlobals(); }
+});

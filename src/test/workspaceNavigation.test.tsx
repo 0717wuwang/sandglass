@@ -234,6 +234,7 @@ describe('首页与项目工作台导航', () => {
     expect(check.getByText('完成回滚演练')).toBeInTheDocument();
     fireEvent.click(check.getByRole('button', { name: '返回核对' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: '确认交付' })).not.toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: '项目概况' }));
     expect(screen.getByText('交付验收 0/1')).toBeInTheDocument();
     const again = await selectDelivered();
     fireEvent.click(again.getByRole('checkbox', { name: /回归记录/ }));

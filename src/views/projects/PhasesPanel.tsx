@@ -1,8 +1,11 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { PhaseBlockers } from './PhaseBlockers';
+import { indexWaits, type WaitNode } from '../../domain/waiting';
+import './workbench.css';
+import { lazy, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Segmented } from '../../components/Segmented';
 import { useLocalPref } from '../../hooks/useLocalPref';
 import type { PanoramaReturn } from '../../domain/panorama';
-import { Check, ChevronRight, Copy, Flag, Layers, PackageCheck, Pencil, Trash2, X, Milestone, Package } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, Copy, Flag, Layers, PackageCheck, Pencil, Trash2, X, Milestone, Package } from 'lucide-react';
 import { DateRangeField } from '../../components/DateField';
 import { Dialog } from '../../components/Dialog';
 import { MilestoneChip } from '../../components/EntityChip';
@@ -31,8 +34,8 @@ type Mode = typeof modes[number]['key'];
 const validMode = (v: unknown): v is Mode => v === 'list' || v === 'map';
 
 /** 「阶段与交付」：每个阶段的起止、交付物、阶段目标和结论、相关笔记；新增 / 编辑阶段和交付物的弹窗 */
-export function PhasesPanel({ project, projectTasks, work = projectWork(project, projectTasks, useSandglassStore.getState().projects), focusedTarget, restore, milestoneFilter = 'all', setMilestoneFilter }: {
-  work?: ProjectWork;
+export function PhasesPanel({ project, projectTasks, toolbar, phaseNav, work = projectWork(project, projectTasks, useSandglassStore.getState().projects), focusedTarget, restore, milestoneFilter = 'all', setMilestoneFilter }: {
+  toolbar?: ReactNode; phaseNav?: ReactNode; work?: ProjectWork;
   project: Project; projectTasks: Task[]; focusedTarget: { kind: 'milestone' | 'deliverable'; id: string; sourceId?: string } | null;
   restore?: PanoramaReturn; milestoneFilter?: string; setMilestoneFilter?: (id: string) => void;
 }) {
@@ -45,6 +48,22 @@ export function PhasesPanel({ project, projectTasks, work = projectWork(project,
   const savedMap = lastMap?.phase === milestoneFilter ? lastMap.view : undefined;
   const showMap = target && target !== handled ? !!restore : mode === 'map';
   const tasks = useSandglassStore(s => s.tasks);
+  const [manage, setManage] = useState(false);
+  const [writing, setWriting] = useState<string>();
+  const projects = useSandglassStore(s => s.projects);
+  const impact = useMemo(() => {
+    if (!work.blocked || showMap) return;
+    const nodes = indexWaits(projects, tasks);
+    const groups = new Map<string, WaitNode[]>();
+    for (const n of nodes.values()) {
+      if (n.kind !== 'task' || n.project !== project || !n.target || !work.blockedIds.has(n.item.id)) continue;
+      const id = n.item.milestoneId;
+      if (!id) continue;
+      if (!groups.has(id)) groups.set(id, []);
+      groups.get(id)!.push(n);
+    }
+    return { nodes, groups };
+  }, [work, tasks, projects, project, showMap]);
   const waitingByDelivery = useMemo(() => {
     const map = new Map<string, Task[]>();
     for (const t of tasks) {
@@ -114,8 +133,9 @@ export function PhasesPanel({ project, projectTasks, work = projectWork(project,
 
   return (
     <>
-      <div className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="sg-workbench">
+        <div className="sg-work-actions">
+          {toolbar}
           <div className="flex items-center gap-3">
             <Segmented<Mode> label="阶段视图" options={[...modes]} value={showMap ? 'map' : 'list'}
               onChange={value => {
@@ -123,13 +143,8 @@ export function PhasesPanel({ project, projectTasks, work = projectWork(project,
                 setHandled(target);
                 saveMode(value);
               }} />
-            <span className="hidden text-xs text-[var(--ink-muted)] xl:inline">
-              {milestoneFilter === 'all'
-                ? `${project.milestones.length} 个阶段 · ${project.deliverables.length} 个交付物`
-                : `本阶段 ${project.deliverables.filter(d => d.milestoneId === milestoneFilter).length} 个交付物`}
-            </span>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="sg-work-add flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={e => setEditor({ section: 'title', trigger: e.currentTarget })}
@@ -139,6 +154,12 @@ export function PhasesPanel({ project, projectTasks, work = projectWork(project,
               <PackageCheck size={13} />
               新增交付物
             </button>
+            <button type="button" aria-expanded={manage} title="新增阶段、管理模板和编辑阶段"
+              className="sg-link flex h-8 items-center gap-1 px-1 text-xs" onClick={() => setManage(!manage)}>
+              阶段管理<ChevronDown size={14} className={manage ? 'rotate-180' : ''}/>
+            </button>
+          </div>
+          {manage && <div className="flex w-full flex-wrap items-center justify-end gap-2">
             {project.milestones.length > 0 &&
               (templateDraft?.projectId !== project.id ? (
                 <button
@@ -203,9 +224,12 @@ export function PhasesPanel({ project, projectTasks, work = projectWork(project,
               <Flag size={13} />
               新增阶段
             </button>
-          </div>
+          </div>}
         </div>
 
+        <div className="sg-work-body" data-rail={!showMap && !!phaseNav && !!project.milestones.length}>
+        {phaseNav}
+        <div className={showMap ? 'min-w-0' : 'sg-phase-list'}>
         {showMap ? <Suspense fallback={<p role="status" className="sg-label">正在载入全景…</p>}>
           <Panorama key={milestoneFilter} ref={captureMap} project={project} work={work} restore={target !== handled ? restore : savedMap}
             editPhase={editPhase} milestoneFilter={milestoneFilter} setMilestoneFilter={setMilestoneFilter}
@@ -216,6 +240,11 @@ export function PhasesPanel({ project, projectTasks, work = projectWork(project,
           if (milestoneFilter !== 'all' && ms.id !== milestoneFilter) return null;
           const row = work.phases.get(ms.id)!;
           const msDeliverables = row.items;
+          const blockers = impact?.groups.get(ms.id);
+          const notesOpen = writing === ms.id || (!toolbar || !msDeliverables.length);
+          const ordered = toolbar ? [...msDeliverables].sort((a, b) =>
+            Number(b.status === 'review') - Number(a.status === 'review') ||
+            Number(a.status === 'delivered') - Number(b.status === 'delivered')) : msDeliverables;
           const focused = focusedTarget?.kind === 'milestone' ? focusedTarget.id === ms.id
             : focusedTarget?.kind === 'deliverable' && msDeliverables.some(d => d.id === focusedTarget.id);
           if (project.milestones.length > 7 && milestoneFilter === 'all' && setMilestoneFilter && !focused) {
@@ -239,10 +268,10 @@ export function PhasesPanel({ project, projectTasks, work = projectWork(project,
           return (
             <div
               key={ms.id}
-              className="sg-row py-5"
+              className="sg-row sg-phase-content py-5"
               style={{ opacity: ms.done ? 0.78 : 1 }}
             >
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex min-w-0 items-center gap-2.5">
                   <button
                     type="button"
@@ -257,8 +286,7 @@ export function PhasesPanel({ project, projectTasks, work = projectWork(project,
                   >
                     {ms.done && <Check size={11} strokeWidth={3} />}
                   </button>
-                  <MilestoneChip label={phaseCode(idx)} color={project.color} />
-                  <h3 tabIndex={-1} ref={focusedTarget?.kind === 'milestone' && focusedTarget.id === ms.id ? phaseHeading : undefined} className="sg-display text-[15px]">{phaseName(ms.title)}</h3>
+                  <h3 tabIndex={-1} ref={focusedTarget?.kind === 'milestone' && focusedTarget.id === ms.id ? phaseHeading : undefined} className="sg-display min-w-0 break-words text-[23px]">{phaseName(ms.title)}</h3>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -276,6 +304,7 @@ export function PhasesPanel({ project, projectTasks, work = projectWork(project,
                       超期 {phaseOverdueDays(ms, today)} 天 · 处理
                     </button>
                   )}
+                  {manage && <>
                   <button
                     type="button"
                     onClick={() =>
@@ -306,6 +335,7 @@ export function PhasesPanel({ project, projectTasks, work = projectWork(project,
                   >
                     <Trash2 size={13} />
                   </button>
+                  </>}
                 </div>
               </div>
 
@@ -316,28 +346,30 @@ export function PhasesPanel({ project, projectTasks, work = projectWork(project,
                   任务 {row.done}/{row.total}
                 </div>}
                 {row.deliveries > 0 && <span>交付 {row.delivered}/{row.deliveries}</span>}
-                <WorkSignals row={row} />
+                {!blockers && <WorkSignals row={row} />}
               </div>}
 
-              <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(280px,0.9fr)]">
+              {impact && blockers && <PhaseBlockers project={project} nodes={impact.nodes} blockers={blockers} phase={milestoneFilter} />}
+              <div className="grid min-w-0 grid-cols-1 gap-3">
                 {/* Phase Deliverables */}
                 <div>
-                  <div className="sg-label mb-2">
-                    本阶段交付物 {msDeliverables.length}
-                  </div>
                   {msDeliverables.length === 0 ? (
                     <EmptyState icon={Package} className="py-1">
                       暂无挂接交付物，可点击右上角「新增交付物」明确该阶段要交付的文档、代码或报告
                     </EmptyState>
                   ) : (
                     <div className="flex flex-col gap-2.5">
-                      {msDeliverables.map(renderDeliverable)}
+                      {ordered.map(renderDeliverable)}
                     </div>
                   )}
                 </div>
 
                 {/* 阶段目标在上，收尾时写的结论在下；都是边写边存 */}
-                <div>
+                {toolbar && msDeliverables.length > 0 && <button type="button" className="sg-link flex items-center gap-1 justify-self-start text-xs"
+                  aria-expanded={notesOpen} onClick={() => setWriting(notesOpen ? undefined : ms.id)}>
+                  {notesOpen ? <ChevronDown size={14}/> : <ChevronRight size={14}/>}阶段目标、结论与笔记
+                </button>}
+                {notesOpen && <div>
                   <div className="sg-label mb-2">阶段目标</div>
                   <textarea
                     value={ms.goal}
@@ -374,7 +406,7 @@ export function PhasesPanel({ project, projectTasks, work = projectWork(project,
                       }}
                     />
                   </div>
-                </div>
+                </div>}
               </div>
             </div>
           );
@@ -386,7 +418,7 @@ export function PhasesPanel({ project, projectTasks, work = projectWork(project,
           const loose = project.deliverables.filter((d) => !d.milestoneId || !ids.has(d.milestoneId));
           if (loose.length === 0) return null;
           return (
-            <div className="sg-row py-5">
+            <div className="sg-row sg-phase-content py-5">
               <div className="sg-label mb-2">未归属阶段的交付物 {loose.length}</div>
               <div className="flex max-w-2xl flex-col gap-2.5">{loose.map(renderDeliverable)}</div>
             </div>
@@ -398,6 +430,8 @@ export function PhasesPanel({ project, projectTasks, work = projectWork(project,
           </EmptyState>
         )}
         </>}
+        </div>
+        </div>
       </div>
 
       {showAppend && <ProjectTemplateDialog project={project} onClose={() => {

@@ -1,3 +1,4 @@
+import { deliverySize, deliveryTime } from '../domain/delivery';
 import { gradeTerms } from '../domain/grade';
 import { layerTitle, MOTIFS } from '../domain/motifs';
 import { MOOD_LABELS, reviewWritten } from '../domain/dailyReview';
@@ -11,6 +12,7 @@ import {
   type MotifKey,
   type NoteItem,
   type Project,
+  type DeliveryRecord,
   type Task,
 } from '../domain/types';
 import { formatHoursShort, formatTimeHHMM, isoDateOfTs, todayIso } from './date';
@@ -23,6 +25,25 @@ function reportMaterial(m: Pick<Material, 'kind' | 'name' | 'value'>, includeLin
   const label = /^(?:~?\/|[a-z]+:\/\/)/i.test(m.name) ? materialName(m.kind, m.name) : m.name;
   const url = m.kind === 'link' && includeLinks ? externalUrl(m.value) : null;
   return url && /^https?:/.test(url) ? `[${label}](<${url}>)` : label;
+}
+
+function deliveryLines(record: DeliveryRecord, includeLinks: boolean, full: boolean) {
+  return [
+    (record.confirmedAt === null ? '旧验收依据 · 未记录当时版本' : '确认交付 · ' + deliveryTime(record.confirmedAt)) + ' · ' + record.title,
+    ...(record.note ? ['验收说明 · ' + record.note] : []),
+    ...record.materials.map(m => {
+      const label = reportMaterial(m, includeLinks);
+      const name = m.kind === 'link' ? label : materialName(m.kind, m.value);
+      const details = m.sha256 ? [deliverySize(m.size!), deliveryTime(m.modified!), 'SHA-256 ' + (full ? m.sha256 : m.sha256.slice(0, 12)),
+        m.kept ? '已留存副本' : '未留副本'] : ['仅记引用'];
+      return [label === name ? label : label + '（' + name + '）', ...details].join(' · ');
+    }),
+    ...record.notes.map(n => '笔记《' + (n.title || '未命名笔记') + '》'),
+  ];
+}
+
+export function deliveryMarkdown(record: DeliveryRecord) {
+  return ['## 交付清单', '', ...deliveryLines(record, false, true).map(line => '- ' + line)].join('\n');
 }
 
 export function buildProjectPhaseReportMarkdown(
@@ -85,11 +106,18 @@ export function buildProjectPhaseReportMarkdown(
       const changedOn = d.statusHistory[d.statusHistory.length - 1]?.date;
       lines.push(`- [${DELIVERABLE_STATUS_LABEL[d.status]}] **${d.title}**${changedOn ? `（${changedOn}）` : ''}${d.outcomeNote ? `：${d.outcomeNote}` : ''}`);
       for (const c of d.criteria) lines.push(`  - [${c.checkedOn ? 'x' : ' '}] ${c.title}${c.checkedOn ? ' · ' + c.checkedOn : ''}`);
+      if (d.records?.length) {
+        for (const record of d.records) {
+          const [title, ...items] = deliveryLines(record, includeLinks, false);
+          lines.push('  - ' + title, ...items.map(label => '    - ' + label));
+        }
+        continue;
+      }
       const evidence = [
         ...deliverableMaterials(project, d).filter(m => m.evidence).map(m => reportMaterial(m, includeLinks)),
         ...deliverableNotes(notes, project.id, d.id).filter(n => isNoteEvidence(n, d.id)).map(n => `笔记《${n.title || '未命名笔记'}》`),
       ];
-      if (evidence.length) lines.push('  - 验收依据', ...evidence.map(label => '    - ' + label));
+      if (evidence.length) lines.push('  - 验收依据（未记录当时版本）', ...evidence.map(label => '    - ' + label));
     }
   }
 

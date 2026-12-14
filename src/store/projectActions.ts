@@ -1,3 +1,4 @@
+import { copyImpact, offerCopyCleanup } from './deliveryCopies';
 import { planLocalRemoval } from '../domain/localMaterials';
 import { removeNoteRef, unlinkNote } from '../domain/noteLinks';
 import { orphanWaiters, patchWaiters, releaseWaiters, releasedMessage } from '../domain/waiting';
@@ -56,6 +57,7 @@ export function createProjectActions(set: SetStore, get: GetStore): ProjectActio
       const released = previous && previous.status !== 'delivered' && result.deliverable.status === 'delivered'
         ? releaseWaiters('deliverable', id, get().tasks, projectId) : [];
       const ready = released.filter(t => !t.done);
+      const before = get();
       set(s => ({
         projects: moveSharedMaterials(s.projects, confirmed).map(item => item.id === projectId ? result.project : item),
         notes: result.notes,
@@ -63,7 +65,27 @@ export function createProjectActions(set: SetStore, get: GetStore): ProjectActio
         tasks: patchWaiters(!previous || previous.title === result.deliverable.title ? s.tasks : s.tasks.map(t =>
           t.waitingOn?.kind === 'deliverable' && t.waitingOn.id === id && t.waitingOn.projectId === projectId ? { ...t, waitingFor: result.deliverable.title } : t), released),
       }));
+      const applied = get();
       await get().persist();
+      if (patch.confirmation) {
+        try { await get().flushPersist(true); }
+        catch (error) {
+          // 写盘失败时撤回本次乐观更新，保留同时到达的其他项目、笔记和任务改动。
+          function restore<T extends { id: string }>(current: T[], saved: T[], original: T[]) {
+            if (current === saved) return original;
+            const appliedItems = new Set(saved);
+            const old = new Map(original.map(item => [item.id, item]));
+            return current.map(item => appliedItems.has(item) ? old.get(item.id) ?? item : item);
+          }
+          set(s => ({
+            projects: restore(s.projects, applied.projects, before.projects),
+            tasks: restore(s.tasks, applied.tasks, before.tasks),
+            notes: restore(s.notes, applied.notes, before.notes),
+            lastRelease: s.lastRelease === applied.lastRelease ? before.lastRelease : s.lastRelease,
+          }));
+          throw error;
+        }
+      }
       const message = releasedMessage(result.deliverable.title, '已交付', ready);
       if (message) get().showToast(message);
       return result.deliverable;
@@ -337,7 +359,7 @@ export function createProjectActions(set: SetStore, get: GetStore): ProjectActio
       if (!proj) return false;
       const ok = await get().requestConfirm({
         title: `删除项目「${proj.title}」？`,
-        message: '阶段、交付物、本地路径与链接会一并删除；关联任务保留为「无项目」状态。此操作无法撤销。',
+        message: '阶段、交付物、本地路径与链接会一并删除；关联任务保留为「无项目」状态。此操作无法撤销。' + copyImpact(get, proj.deliverables),
         confirmLabel: '删除项目',
         danger: true,
       });
@@ -360,6 +382,7 @@ export function createProjectActions(set: SetStore, get: GetStore): ProjectActio
         };
       });
       await get().persist();
+      await offerCopyCleanup(get, proj.deliverables);
       return true;
     },
 
@@ -457,20 +480,21 @@ export function createProjectActions(set: SetStore, get: GetStore): ProjectActio
       await prepareDeliverableSave(projectId, id, patch).save();
     },
 
-    chooseDeliverableStatus: async (projectId, id, status) => {
+    chooseDeliverableStatus: async (projectId, id, status, picked) => {
       const project = get().projects.find(p => p.id === projectId);
       const card = project?.deliverables.find(d => d.id === id);
       if (!project || !card || card.status === status) return;
       // 确认交付时一次选出验收依据；没有条件、材料和笔记可核对时直接交付
       if (status === 'delivered' && needsDeliveryCheck(project, get().notes, card)) {
-        set({ deliveryCheck: { projectId, deliverableId: id } });
+        set({ deliveryCheck: { projectId, deliverableId: id, picked } });
         return;
       }
-      try { await get().updateDeliverable(projectId, id, { status }); }
+      try { await get().updateDeliverable(projectId, id, status === 'delivered'
+        ? { status, confirmation: { note: '', files: [] } } : { status }); }
       catch (err) { get().showToast(err instanceof Error ? err.message : String(err)); }
     },
 
-    openDeliveryCheck: (projectId, deliverableId) => set({ deliveryCheck: { projectId, deliverableId } }),
+    openDeliveryCheck: (projectId, deliverableId, history, picked) => set({ deliveryCheck: { projectId, deliverableId, history, picked } }),
     closeDeliveryCheck: () => set({ deliveryCheck: null }),
 
     cycleDeliverableStatus: async (projectId, deliverableId) => {
@@ -486,7 +510,7 @@ export function createProjectActions(set: SetStore, get: GetStore): ProjectActio
       if (!del) return false;
       const ok = await get().requestConfirm({
         title: `删除交付物「${del.title}」？`,
-        message: '验收记录和只绑定在这张卡上的材料引用将一并移除。原文件、任务和笔记会保留。',
+        message: '验收记录和只绑定在这张卡上的材料引用将一并移除。原文件、任务和笔记会保留。' + copyImpact(get, [del]),
         confirmLabel: '删除',
         danger: true,
       });
@@ -507,6 +531,7 @@ export function createProjectActions(set: SetStore, get: GetStore): ProjectActio
         ),
       }));
       await get().persist();
+      await offerCopyCleanup(get, [del]);
       return true;
     },
 

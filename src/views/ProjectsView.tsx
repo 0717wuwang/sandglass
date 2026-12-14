@@ -9,6 +9,7 @@ import { isWidthIn } from '../utils/resizable';
 import { ProjectTemplateDialog } from './projects/ProjectTemplateDialog';
 import { PhasesPanel } from './projects/PhasesPanel';
 import { PhaseStrip } from './projects/PhaseStrip';
+import { DeliveryDrafts, useDeliveryDrafts } from './projects/useDeliveryDraft';
 import { ProjectHeader, ProjectToolbar, type StudioTab } from './projects/ProjectHeader';
 import { ProjectNotesPanel } from './projects/ProjectNotesPanel';
 import { ProjectSettingsPanel } from './projects/ProjectSettingsPanel';
@@ -42,6 +43,7 @@ const entityTarget = (target: ProjectTarget | null) => target && (target.kind !=
  * 下面是一行项目头、一行工具栏（视角 + 阶段筛选），再下面是任务板、阶段与交付、笔记、资料与设置。各部分在 ./projects/ 里。
  */
 export function ProjectsView() {
+  const drafts = useDeliveryDrafts();
   const projects = useSandglassStore((s) => s.projects);
   const tasks = useSandglassStore((s) => s.tasks);
   const focusSessions = useSandglassStore((s) => s.focusSessions);
@@ -96,9 +98,12 @@ export function ProjectsView() {
   // 当前项目记住的视角和阶段筛选；阶段删掉了就回到全部
   // 返回来源时先挂载目标页签，布局阶段才能把焦点还给原来的链接。
   const memo = pendingTarget?.kind === 'tab' ? pendingTarget : activeProject ? projectViews[activeProject.id] : undefined;
-  const studioTab: StudioTab = STUDIO_TABS.includes(memo?.tab as StudioTab) ? (memo!.tab as StudioTab) : 'board';
+  const currentPhase = activeProject?.status !== 'done' && activeProject?.milestones.find(m => !m.done);
+  const studioTab: StudioTab = STUDIO_TABS.includes(memo?.tab as StudioTab) ? (memo!.tab as StudioTab) :
+    currentPhase ? 'milestones' : 'board';
   const milestoneFilter =
-    typeof memo?.phase === 'string' && activeProject?.milestones.some((m) => m.id === memo.phase) ? memo.phase : 'all';
+    typeof memo?.phase === 'string' && activeProject?.milestones.some((m) => m.id === memo.phase) ? memo.phase :
+      !memo && currentPhase ? currentPhase.id : 'all';
   const remember = (projectId: string, next: { tab: StudioTab; phase: string }) =>
     setProjectViews({ ...projectViews, [projectId]: next });
 
@@ -132,6 +137,19 @@ export function ProjectsView() {
     setFocusedTarget(null);
   };
 
+  const toolbar = activeProject && (
+    <ProjectToolbar
+      project={activeProject}
+      studioTab={studioTab}
+      setStudioTab={changeStudioTab}
+      taskCount={projectTasks.length}
+      noteCount={projectNotes.length}
+      milestoneFilter={milestoneFilter}
+      setMilestoneFilter={setMilestoneFilter}
+      onSidebarLayout={sidebarMode ? undefined : () => setLayout('sidebar')}
+    />
+  );
+
   const projectContent = (
     <>
       {!activeProject || !activeHealth ? (
@@ -149,32 +167,25 @@ export function ProjectsView() {
         </EmptyState>
       ) : (
         <>
-          <ProjectHeader health={activeHealth} onOpenContext={() => changeStudioTab('context')}
+          <ProjectHeader key={'header-' + activeProject.id} compact={studioTab === 'milestones'} health={activeHealth} onOpenContext={() => changeStudioTab('context')}
             resourceOrigin={{ label: activeProject.title, projectTarget: { kind: 'tab', tab: studioTab, phase: milestoneFilter } }} />
           <ResumePromptBand />
-          <ProjectToolbar
-            project={activeProject}
-            studioTab={studioTab}
-            setStudioTab={changeStudioTab}
-            taskCount={projectTasks.length}
-            noteCount={projectNotes.length}
-            milestoneFilter={milestoneFilter}
-            setMilestoneFilter={setMilestoneFilter}
-            onSidebarLayout={sidebarMode ? undefined : () => setLayout('sidebar')}
-          />
-
-          {(studioTab === 'board' || studioTab === 'milestones') && (
-            <PhaseStrip health={activeHealth} board={studioTab === 'board'} value={milestoneFilter} onChange={setMilestoneFilter} />
+          {studioTab !== 'milestones' && toolbar}
+          {studioTab === 'board' && (
+            <PhaseStrip health={activeHealth} board value={milestoneFilter} onChange={setMilestoneFilter} />
           )}
           {studioTab === 'board' && (
             <TaskBoard key={activeProject.id} project={activeProject} projectTasks={projectTasks} milestoneFilter={milestoneFilter} />
           )}
           {/* 按项目重置弹窗与表单的草稿 */}
           {studioTab === 'milestones' && (
-            <PhasesPanel key={activeProject.id} project={activeProject} projectTasks={projectTasks} work={activeHealth.work}
-              milestoneFilter={milestoneFilter} setMilestoneFilter={setMilestoneFilter}
-              restore={focusedTarget?.kind === 'tab' && focusedTarget.phase === milestoneFilter ? focusedTarget.panorama : undefined}
-              focusedTarget={focusedTarget?.kind === 'context' || focusedTarget?.kind === 'tab' ? null : focusedTarget} />
+            <DeliveryDrafts.Provider value={drafts}>
+              <PhasesPanel key={activeProject.id} project={activeProject} projectTasks={projectTasks} work={activeHealth.work}
+                toolbar={toolbar} phaseNav={<PhaseStrip health={activeHealth} board={false} value={milestoneFilter} onChange={setMilestoneFilter} />}
+                milestoneFilter={milestoneFilter} setMilestoneFilter={setMilestoneFilter}
+                restore={focusedTarget?.kind === 'tab' && focusedTarget.phase === milestoneFilter ? focusedTarget.panorama : undefined}
+                focusedTarget={focusedTarget?.kind === 'context' || focusedTarget?.kind === 'tab' ? null : focusedTarget} />
+            </DeliveryDrafts.Provider>
           )}
           {studioTab === 'notes' && <ProjectNotesPanel key={activeProject.id} projectId={activeProject.id} notes={projectNotes} phase={milestoneFilter} />}
           {studioTab === 'context' && <ProjectSettingsPanel key={activeProject.id} project={activeProject} focusSource={focusedTarget?.kind === 'context' ? focusedTarget : null} />}

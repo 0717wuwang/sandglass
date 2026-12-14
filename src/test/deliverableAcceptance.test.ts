@@ -247,3 +247,59 @@ it('MCP 可以只用 ID 绑定原件或修改本卡证据，失效 ID 不改原�
   await expect(write({ materials: [{ id: '已删除' }] })).rejects.toThrow(/已移除/);
   expect(project()).toBe(p);
 });
+
+it('同名定稿按 ID 冻结，重载、改名和再次交付不改前次清单，Agent 不能写入或读取副本', async () => {
+  useSandglassStore.setState(crm());
+  const file = deliverableMaterials(project(), card())[1];
+  await st().updateDeliverable('crm', 'report', { materials: [{ id: file.id }, { kind: 'file', name: file.name, value: '/private/发布/验收报告.pdf' }] });
+  const second = card().materialRefs[1].id;
+  const hash = 'a'.repeat(64);
+  await st().updateDeliverable('crm', 'report', {
+    status: 'delivered', materials: [{ id: file.id }, { id: second, evidence: true }], evidenceNoteIds: ['regression'],
+    confirmation: { note: '最终校对', files: [{ id: second, size: 2048, modified: +now, sha256: hash, kept: true }] },
+  });
+  const first = card().records![0];
+  expect(first.materials).toEqual([expect.objectContaining({ id: second, value: '/private/发布/验收报告.pdf', sha256: hash, kept: true })]);
+  expect(first.notes[0].title).toBe('上线回归测试记录');
+  await write({ materials: [{ id: file.id, evidence: true }], evidence_note_ids: [], records: [], confirmation: { note: '替换' } });
+  expect(JSON.stringify(await handleAgentRequest('get_project', { project_id: 'crm' }))).not.toContain(hash);
+  const report = buildProjectPhaseReportMarkdown(project(), [], [], 'release', []);
+  expect(report).toContain('最终校对');
+  expect(report).toContain('上线回归测试记录');
+  expect(report).toContain(hash.slice(0, 12));
+  expect(report).not.toContain('/private');
+  await st().updateDeliverable('crm', 'report', { status: 'delivered', materials: [], confirmation: { note: '口头确认', files: [] } });
+  const restored = normalizeSnapshot(JSON.parse(JSON.stringify({ ...crm(), projects: [project()] }))).projects[0].deliverables[0];
+  expect(restored.records).toEqual([first, expect.objectContaining({ note: '口头确认', materials: [] })]);
+  expect(restored.statusHistory).toHaveLength(2);
+});
+
+it('第一次重交旧数据时保留旧依据，不虚构时间或摘要，损坏记录拒绝导入', async () => {
+  useSandglassStore.setState(crm());
+  const file = deliverableMaterials(project(), card())[1];
+  await write({ status: 'delivered', evidence_note_ids: ['regression'], materials: [{ id: file.id, evidence: true }] });
+  await st().updateDeliverable('crm', 'report', {
+    status: 'delivered', evidenceNoteIds: [], materials: [], confirmation: { note: '本次无附件', files: [] },
+  });
+  const records = card().records!;
+  expect(records).toHaveLength(2);
+  expect(records[0]).toMatchObject({ confirmedAt: null, notes: [{ title: '上线回归测试记录' }], materials: [{ value: pdf }] });
+  expect(records[0].materials[0]).not.toHaveProperty('sha256');
+  expect(buildProjectPhaseReportMarkdown(project(), [], [], 'release')).toContain('未记录当时版本');
+  const broken = JSON.parse(JSON.stringify({ ...crm(), projects: [project()] }));
+  broken.projects[0].deliverables[0].records[0].materials[0].kept = true;
+  expect(() => normalizeSnapshot(broken)).toThrow(/交付清单/);
+  expect((await st().importSnapshot(broken)).ok).toBe(false);
+  expect(card().records).toEqual(records);
+});
+
+it('交付清单写盘失败时不提前完成，释放空间后重试只生成一次', async () => {
+  useSandglassStore.setState(crm());
+  const patch = { status: 'delivered' as const, confirmation: { note: '定稿说明', files: [] } };
+  vi.spyOn(sandglassRepository, 'save').mockRejectedValueOnce(new Error('空间不足'));
+  await expect(st().updateDeliverable('crm', 'report', patch)).rejects.toThrow(/空间不足/);
+  expect(card().status).toBe('review');
+  expect(card().records).toBeUndefined();
+  await st().updateDeliverable('crm', 'report', patch);
+  expect(card().records).toHaveLength(1);
+});
