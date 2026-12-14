@@ -31,6 +31,7 @@ import { phaseName } from '../domain/phase';
 import type { SandglassSnapshot } from '../domain/types';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { isTauriRuntime } from '../data/repository';
+import { activity, agentLabel } from '../domain/activity';
 import { desktopBridge } from './desktop';
 import { timerIsActive } from './timerService';
 
@@ -60,7 +61,7 @@ function savedDeliverable(projectId: string, id: string) {
 }
 const say = (msg: string) => store().showToast(`本地 Agent ${msg}`);
 let agentWrites: Promise<void> = Promise.resolve();
-type AgentRequestContext = { generation: number; expiresAt: number };
+type AgentRequestContext = { generation: number; expiresAt: number; client?: string };
 
 /** 需要用户点确认的操作：把主窗口带到前面，弹出确认，不等结果 */
 function askUser(run: () => Promise<boolean>) {
@@ -85,7 +86,7 @@ export async function handleAgentRequest(method: string, args: Record<string, un
   if (!AGENT_WRITE_METHODS.includes(method)) throw new AgentInputError(`未知的操作：${method}`);
   const request = agentWrites.then(async () => {
     assertAgentAccess(context);
-    const result = await runAgentWrite(snapshot(), method, args);
+    const result = await runAgentWrite(snapshot(), method, args, agentLabel(context?.client));
     if (!(result && 'pending' in result && result.pending)) {
       try {
         await store().flushPersist(true);
@@ -110,17 +111,18 @@ function assertAgentAccess(context?: AgentRequestContext) {
   }
 }
 
-async function runAgentWrite(snap: SandglassSnapshot, method: string, args: Record<string, unknown>) {
+async function runAgentWrite(snap: SandglassSnapshot, method: string, args: Record<string, unknown>, agent: string) {
+  const write = store().agentActions(agent);
   switch (method) {
     /* ---------- 任务 ---------- */
     case 'add_task': {
-      const task = await store().addTask(parseAddTask(snap, args));
+      const task = await write.addTask(parseAddTask(snap, args));
       say(`新建了任务「${task.title}」`);
       return { id: task.id, title: task.title, projectId: task.projectId, phaseId: task.milestoneId };
     }
     case 'update_task': {
       const { task, patch } = parseUpdateTask(snap, args);
-      await store().updateTask(task.id, patch);
+      await write.updateTask(task.id, patch);
       say(`调整了任务「${task.title}」`);
       const t = store().tasks.find((x) => x.id === task.id)!;
       return { id: t.id, title: t.title, dueDate: t.dueDate, scheduledDate: t.scheduledDate, priority: t.priority, board: t.boardStatus, phaseId: t.milestoneId, deferCount: t.deferCount, waitingFor: t.waitingFor, followUpDate: t.followUpDate };
@@ -128,28 +130,28 @@ async function runAgentWrite(snap: SandglassSnapshot, method: string, args: Reco
     case 'complete_task': {
       const t = parseCompleteTask(snap, args);
       if (t.done) return { id: t.id, title: t.title, alreadyDone: true };
-      await store().toggleTaskDone(t.id);
+      await write.toggleTaskDone(t.id);
       return { id: t.id, title: t.title, done: true };
     }
     case 'delete_task': {
       const t = parseDeleteTask(snap, args);
-      askUser(() => store().deleteTask(t.id));
+      askUser(() => write.deleteTask(t.id));
       return { id: t.id, title: t.title, pending: true, message: '已在流沙里弹出确认框，用户点「删除」后才会删除。' };
     }
     case 'add_subtasks': {
       const { task, steps, skipped } = parseAddSubtasks(snap, args);
-      for (const title of steps) await store().addSubtask(task.id, title);
+      if (steps.length) await write.addSubtask(task.id, steps);
       if (steps.length) say(`给「${task.title}」加了 ${steps.length} 个子步骤`);
       return { id: task.id, title: task.title, added: steps, skippedDuplicates: skipped };
     }
     case 'log_unplanned': {
       const { title, projectId, minutes } = parseLogUnplanned(snap, args);
-      await store().logQuickWin(title, projectId, minutes);
+      await write.logQuickWin(title, projectId, minutes);
       return { title, projectId, minutes };
     }
     case 'write_review': {
       const { date, patch } = parseWriteReview(args);
-      await store().upsertDailyReview(date, patch);
+      await store().upsertDailyReview(date, patch, agent);
       say(`更新了 ${date} 的复盘`);
       return { date, ...patch };
     }
@@ -157,7 +159,7 @@ async function runAgentWrite(snap: SandglassSnapshot, method: string, args: Reco
     /* ---------- 项目 ---------- */
     case 'create_project': {
       const input = parseCreateProject(snap, args);
-      const p = await store().addProject(input);
+      const p = await write.addProject(input);
       say(`新建了项目「${p.title}」`);
       return {
         id: p.id, title: p.title, tag: p.tag,
@@ -170,12 +172,12 @@ async function runAgentWrite(snap: SandglassSnapshot, method: string, args: Reco
       if (pinned !== undefined) patch.pinned = pinned;
       let pending: string | undefined;
       if (status === 'done') {
-        askUser(() => store().setProjectStatus(project.id, 'done', undefined, patch));
+        askUser(() => write.setProjectStatus(project.id, 'done', undefined, patch));
         pending = '已在流沙里弹出确认框，用户确认后才会归档并保存本次项目改动。';
       } else if (status) {
-        await store().setProjectStatus(project.id, status, reason, patch);
+        await write.setProjectStatus(project.id, status, reason, patch);
       } else if (Object.keys(patch).length) {
-        await store().updateProject(project.id, patch);
+        await write.updateProject(project.id, patch);
       }
       if (!pending) say(`更新了项目「${project.title}」`);
       const p = store().projects.find((x) => x.id === project.id)!;
@@ -186,14 +188,14 @@ async function runAgentWrite(snap: SandglassSnapshot, method: string, args: Reco
     case 'add_phase': {
       const { project, title, start, end, goal, summary } = parseAddPhase(snap, args);
       const before = new Set(project.milestones.map((m) => m.id));
-      await store().addMilestone(project.id, title, end, start, summary, goal);
+      await write.addMilestone(project.id, title, end, start, summary, goal);
       const added = store().projects.find((x) => x.id === project.id)!.milestones.find((m) => !before.has(m.id))!;
       say(`给「${project.title}」加了阶段「${title}」`);
       return phaseResult(project.id, added.id);
     }
     case 'update_phase': {
       const { project, phase, milestones, deadline, wrapUp } = parseUpdatePhase(snap, args);
-      const moved = await store().savePhasePlan(project.id, milestones, deadline, wrapUp);
+      const moved = await write.savePhasePlan(project.id, milestones, deadline, wrapUp);
       say(`调整了阶段「${phaseName(phase.title)}」`);
       const after = store().projects.find((x) => x.id === project.id)!;
       return {
@@ -209,8 +211,8 @@ async function runAgentWrite(snap: SandglassSnapshot, method: string, args: Reco
       const parsed = method === 'add_deliverable' ? parseAddDeliverable(snap, args) : parseUpdateDeliverable(snap, args);
       const projectId = parsed.project.id;
       const change = 'deliverable' in parsed
-        ? store().prepareDeliverableSave(projectId, parsed.deliverable.id, parsed.patch)
-        : store().prepareDeliverableSave(projectId, null, parsed.input);
+        ? write.prepareDeliverableSave(projectId, parsed.deliverable.id, parsed.patch)
+        : write.prepareDeliverableSave(projectId, null, parsed.input);
       if (change.needsConfirmation) {
         askUser(async () => { await change.save(); return true; });
         return { id: change.id, projectId, pending: true, message: '请在流沙确认共享资料的位置变更，不必重复提交。' };
@@ -231,11 +233,11 @@ async function runAgentWrite(snap: SandglassSnapshot, method: string, args: Reco
         await store().updateNote(w.note.id, {
           ...(w.content ? { content: previous + separator + w.content } : {}),
           ...(w.title ? { title: w.title } : {}),
-        });
+        }, agent);
         say(`往笔记「${w.title ?? w.note.title}」里写了内容`);
         return { id: w.note.id, title: w.title ?? w.note.title, appended: !!w.content };
       }
-      const note = await store().addNote(w.template, { projectId: w.projectId, refs: w.refs, title: w.title, content: w.content });
+      const note = await store().addNote(w.template, { projectId: w.projectId, refs: w.refs, title: w.title, content: w.content }, agent);
       say(`新建了笔记「${w.title}」`);
       return { id: note.id, title: w.title, projectId: w.projectId };
     }
@@ -250,9 +252,18 @@ async function runAgentWrite(snap: SandglassSnapshot, method: string, args: Reco
         await store().setFocusRunning(f.action === 'resume');
       } else {
         if (!timerIsActive(timer)) throw new AgentInputError('现在没有在计时');
-        await store().finishFocusSession(f.markDone);
+        await store().finishFocusSession(f.markDone, write.toggleTaskDone);
       }
       const t = store().timer;
+      const label = (v: typeof t) => v.running ? '计时中' : timerIsActive(v) ? '已暂停' : '已结束';
+      if (timer.revision !== t.revision) {
+        const task = snap.tasks.find(x => x.id === (f.action === 'start' ? t.taskId : timer.taskId));
+        const row = activity({ agent, object: 'focus', objectId: task?.id ?? 'focus', title: task?.title ?? '自由专注',
+          projectId: task?.projectId ?? null, phaseId: task?.milestoneId ?? null, action: 'edit',
+          changes: [{ field: '专注', before: label(timer), after: label(t) }] });
+        useSandglassStore.setState(s => ({ pendingActivity: [row, ...s.pendingActivity] }));
+        await store().persist();
+      }
       return { action: f.action, state: t.running ? 'running' : timerIsActive(t) ? 'paused' : 'idle', taskId: t.taskId };
     }
   }
@@ -267,10 +278,10 @@ export async function attachAgentBridge(): Promise<() => void> {
     const { id, body, generation, expiresAt } = event.payload;
     let reply: { ok: boolean; data?: unknown; error?: string };
     try {
-      const req = JSON.parse(body) as { method?: unknown; args?: unknown };
+      const req = JSON.parse(body) as { method?: unknown; args?: unknown; client?: unknown };
       if (typeof req.method !== 'string') throw new AgentInputError('缺少 method');
       const args = req.args && typeof req.args === 'object' ? (req.args as Record<string, unknown>) : {};
-      reply = { ok: true, data: await handleAgentRequest(req.method, args, { generation, expiresAt }) };
+      reply = { ok: true, data: await handleAgentRequest(req.method, args, { generation, expiresAt, client: agentLabel(req.client) }) };
     } catch (err) {
       reply = { ok: false, error: err instanceof Error ? err.message : String(err) };
     }

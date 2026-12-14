@@ -1,4 +1,5 @@
 // 快照的纯函数规范化：应用加载数据和 MCP 桥（Node，读数据库）共用，不依赖 Tauri
+import { normalizeActivity } from '../domain/activity';
 import type { AppSettings, FocusSession, Milestone, NoteItem, NoteRef, Project, SandglassSnapshot, Task } from '../domain/types';
 import { isDeliverableLookaheadDays } from '../domain/types';
 import { formatIsoDate, parseIsoDate, shiftIso, todayIso } from '../utils/date';
@@ -152,6 +153,7 @@ export function normalizeSnapshot(snapshot: RawSnapshot): SandglassSnapshot {
   // 以前补记计划外产出时按默认 20 / 15 分钟记的专注不是实测，标成补记（R4）
   const quickWinCreatedAt = new Map(tasks.filter((t) => t.isQuickWin).map((t) => [t.id, t.createdAt]));
   return {
+    activity: normalizeActivity(snapshot.activity),
     projects,
     tasks: tasks.filter(t => !expired.has(t.id)).map(t => t.waitingOn ? { ...t, ...currentWaitFields(t.waitingOn, tasks, projects) } : t),
     focusSessions: Array.isArray(snapshot.focusSessions)

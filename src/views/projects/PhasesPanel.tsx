@@ -5,7 +5,7 @@ import { lazy, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } 
 import { Segmented } from '../../components/Segmented';
 import { useLocalPref } from '../../hooks/useLocalPref';
 import type { PanoramaReturn } from '../../domain/panorama';
-import { Check, ChevronDown, ChevronRight, Copy, Flag, Layers, PackageCheck, Pencil, Trash2, X, Milestone, Package } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, Copy, Flag, History, Layers, PackageCheck, Pencil, Trash2, X, Milestone, Package } from 'lucide-react';
 import { DateRangeField } from '../../components/DateField';
 import { Dialog } from '../../components/Dialog';
 import { MilestoneChip } from '../../components/EntityChip';
@@ -145,6 +145,8 @@ export function PhasesPanel({ project, projectTasks, toolbar, phaseNav, work = p
               }} />
           </div>
           <div className="sg-work-add flex flex-wrap items-center gap-2">
+            <button type="button" aria-label="项目历程" title="项目历程" className="sg-menu-item"
+              onClick={e => { e.currentTarget.focus({ preventScroll: true }); useSandglassStore.getState().showTimeline({ projectId: project.id }); }}><History size={15}/></button>
             <button
               type="button"
               onClick={e => setEditor({ section: 'title', trigger: e.currentTarget })}

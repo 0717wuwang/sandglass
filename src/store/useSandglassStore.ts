@@ -10,6 +10,7 @@ import { currentWindowLabel, desktopBridge, type WindowLabel } from '../platform
 import { IDLE_TIMER, timerService } from '../platform/timerService';
 import { todayIso } from '../utils/date';
 import { createFocusActions } from './focusActions';
+import { activitySetter } from './activity';
 import { createPersistence } from './persistence';
 import { createResumeActions, EMPTY_WORK_CONTEXT } from './projectHandoff';
 import { createProjectActions } from './projectActions';
@@ -42,6 +43,7 @@ let confirmResolver: ((ok: boolean) => void) | null = null;
 
 export const useSandglassStore = create<SandglassStore>((set, get) => {
   const { actions, commitOp, recordFocus } = createPersistence(set, get);
+  const tracked = activitySetter(set);
   return {
     phase: 'loading',
     error: null,
@@ -51,6 +53,12 @@ export const useSandglassStore = create<SandglassStore>((set, get) => {
     tasks: [],
     focusSessions: [],
     dailyReviews: [],
+    activity: [],
+    pendingActivity: [],
+    agentActions: agent => {
+      const write = activitySetter(set, agent);
+      return { ...createTaskActions(write, get, op => commitOp(op, write)), ...createProjectActions(write, get, agent) };
+    },
     dayGrades: [],
     notes: [],
     dueItems: [],
@@ -79,6 +87,8 @@ export const useSandglassStore = create<SandglassStore>((set, get) => {
     openReview: (reviewScope, date) => set({ reviewScope, reviewDate: date === todayIso() ? null : date }),
     phaseSlip: null,
     deliveryCheck: null,
+    timeline: null,
+    showTimeline: timeline => set({ timeline }),
     taskDialog: {
       open: false,
       taskId: null,
@@ -95,9 +105,9 @@ export const useSandglassStore = create<SandglassStore>((set, get) => {
     timer: IDLE_TIMER,
 
     ...actions,
-    ...createTaskActions(set, get, commitOp),
+    ...createTaskActions(tracked, get, commitOp),
     ...createDueActions(set, get),
-    ...createProjectActions(set, get),
+    ...createProjectActions(tracked, get),
     ...createResumeActions(set, get),
     ...createFocusActions(set, get, recordFocus),
 
@@ -203,9 +213,9 @@ export const useSandglassStore = create<SandglassStore>((set, get) => {
       toastTimer = window.setTimeout(() => set({ toast: null }), 2600);
     },
 
-    upsertDailyReview: async (date, patch) => {
+    upsertDailyReview: async (date, patch, agent) => {
       const now = Date.now();
-      set((s) => {
+      (agent ? activitySetter(set, agent) : set)((s) => {
         const existing = s.dailyReviews.find((r) => r.date === date);
         if (existing) {
           return {
@@ -232,7 +242,7 @@ export const useSandglassStore = create<SandglassStore>((set, get) => {
       await get().persist();
     },
 
-    addNote: async (template, init = {}) => {
+    addNote: async (template, init = {}, agent) => {
       const projectId = init.projectId ?? null;
       const now = Date.now();
       const templates: Record<NoteTemplate, { title: string; content: string }> = {
@@ -265,13 +275,13 @@ export const useSandglassStore = create<SandglassStore>((set, get) => {
         createdAt: now,
         updatedAt: now,
       };
-      set((s) => ({ notes: [note, ...s.notes] }));
+      (agent ? activitySetter(set, agent) : set)((s) => ({ notes: [note, ...s.notes] }));
       await get().persist();
       return note;
     },
 
-    updateNote: async (id, patch) => {
-      set((s) => ({
+    updateNote: async (id, patch, agent) => {
+      (agent ? activitySetter(set, agent) : set)((s) => ({
         notes: s.notes.map((n) => {
           if (n.id !== id) return n;
           const next = { ...n, ...patch, updatedAt: Date.now() };

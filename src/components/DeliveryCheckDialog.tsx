@@ -25,12 +25,61 @@ export function DeliveryCheckDialog() {
     if (operation.current) operation.current.abort();
     else close();
   }
+  if (card && project && check?.transition) {
+    const reject = check.transition === 'rework';
+    const title = reject ? '退回修改' : '再次提交';
+    return <TransitionNote key={card.id + check.transition} project={project} card={card} reject={reject} title={title} close={close} />;
+  }
   return <Dialog open={!!card} onClose={dismiss} size={card?.materialRefs.length || check?.history ? 'lg' : 'sm'}
     containFocus ariaLabel={check?.history ? '交付清单' : '确认交付'}>
     {project && card && (check?.history
       ? <DeliveryHistory key={card.id} project={project} card={card} notes={notes} close={close}
+          tabs={<Segmented label="交付详情" value="清单" options={[{ key: '清单', label: '清单' }, { key: '历程', label: '历程' }]}
+            onChange={v => {
+              if (v === '清单') return;
+              close();
+              useSandglassStore.getState().showTimeline({ projectId: project.id, cardId: card.id });
+            }} />}
           repeat={() => useSandglassStore.getState().openDeliveryCheck(project.id, card.id)} />
       : <CheckBody initial={check?.picked} key={card.id} project={project} card={card} notes={notes} operation={operation} close={close} />)}
+  </Dialog>;
+}
+
+function TransitionNote({ project, card, reject, title, close }: {
+  project: Project; card: Deliverable; reject: boolean; title: string; close: () => void;
+}) {
+  const [note, setNote] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const label = reject ? '退回原因' : '修改说明';
+  const input = useRef<HTMLTextAreaElement>(null);
+  const initial = useRef(card);
+  useEffect(() => { input.current?.focus({ preventScroll: true }); }, []);
+  async function save() {
+    setSaving(true);
+    try {
+      const store = useSandglassStore.getState();
+      if (initial.current.statusHistory !== card.statusHistory) throw new Error('交付状态已变更，请关闭后重新核对');
+      await store.updateDeliverable(project.id, card.id, { status: reject ? 'rework' : 'review', transitionNote: note.trim() });
+      close();
+    } catch (e) {
+      setSaving(false);
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }
+  return <Dialog open onClose={() => { if (!saving) close(); }} size="sm" containFocus ariaLabel={title}>
+    <form className="space-y-4 p-5" onSubmit={e => { e.preventDefault(); if (!saving) void save(); }}>
+      <div><div className="sg-label">{project.title}</div><h2 className="mt-1 break-words font-semibold">{title} · {card.title}</h2></div>
+      <label className="block text-xs">{label}（选填）
+        <textarea ref={input} rows={3} maxLength={2000} disabled={saving} value={note} onChange={e => setNote(e.target.value)}
+          placeholder={reject ? '哪里需要调整？' : '这次改了什么？'} className="mt-2 w-full resize-none rounded-[var(--radius-md)] border border-[var(--field-border)] bg-[var(--bg-field)] p-3 text-sm" />
+      </label>
+      {error && <p role="alert" className="text-xs text-[var(--danger)]">{error}</p>}
+      <div className="flex justify-end gap-3 text-xs">
+        <button type="button" className="sg-link" onClick={close} disabled={saving}>取消</button>
+        <button type="submit" className="px-btn-primary rounded-[var(--radius-btn)] bg-[var(--accent)] px-3 py-2" disabled={saving}>{saving ? '保存中…' : title}</button>
+      </div>
+    </form>
   </Dialog>;
 }
 

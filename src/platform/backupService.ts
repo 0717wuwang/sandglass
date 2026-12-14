@@ -28,6 +28,7 @@ export const backupPayload = (s: SandglassSnapshot) =>
       dayGrades: s.dayGrades,
       notes: s.notes,
       dueItems: s.dueItems,
+      activity: s.activity,
       settings: s.settings,
     },
     null,

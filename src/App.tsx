@@ -36,6 +36,7 @@ import { StatusBarPreviewPill } from './components/StatusBarPreviewPill';
 import { TaskDialog } from './components/TaskDialog';
 import { OverdueTriageDialog } from './components/OverdueTriageDialog';
 import { PhaseSlipDialog } from './components/PhaseSlipDialog';
+import { ProjectTimeline } from './components/ProjectTimeline';
 import { DeliveryCheckDialog } from './components/DeliveryCheckDialog';
 import { PopoverApp } from './components/PopoverApp';
 import { useAutoBackup } from './hooks/useAutoBackup';
@@ -813,28 +814,26 @@ export default function App() {
           {/* Active View Canvas */}
           <PageHeaderSlotsContext.Provider value={headerSlots}>
           <main className={immersive ? 'min-h-0 flex-1 overflow-hidden' : 'min-h-0 flex-1 overflow-y-auto px-6 pb-6 pt-1'}>
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.div
-                key={`${view}-${today}`}
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -4 }}
-                transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-                className={immersive || view === 'tasks' || view === 'projects' ? 'h-full' : undefined}
-              >
-                <Suspense fallback={null}>
-                  {view === 'today' && <TodayView />}
-                  {view === 'telemetry' && <TelemetryView />}
-                  {view === 'projects' && <ProjectsView />}
-                  {view === 'tasks' && <AllTasksView />}
-                  {view === 'calendar' && <CalendarView />}
-                  {view === 'notes' && <NotesView />}
-                  {view === 'due' && <DueView />}
-                  {view === 'settings' && <SettingsView />}
-                  <ScrollRestore />
-                </Suspense>
-              </motion.div>
-            </AnimatePresence>
+            {/* 后台 WebKit 会暂停动画，换页不等待旧视图退出。 */}
+            <motion.div
+              key={`${view}-${today}`}
+              initial={settings.motion === 'reduce' ? false : { opacity: 0.85, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+              className={immersive || view === 'tasks' || view === 'projects' ? 'h-full' : undefined}
+            >
+              <Suspense fallback={null}>
+                {view === 'today' && <TodayView />}
+                {view === 'telemetry' && <TelemetryView />}
+                {view === 'projects' && <ProjectsView />}
+                {view === 'tasks' && <AllTasksView />}
+                {view === 'calendar' && <CalendarView />}
+                {view === 'notes' && <NotesView />}
+                {view === 'due' && <DueView />}
+                {view === 'settings' && <SettingsView />}
+                <ScrollRestore />
+              </Suspense>
+            </motion.div>
           </main>
           </PageHeaderSlotsContext.Provider>
         </div>
@@ -860,6 +859,7 @@ export default function App() {
       </AnimatePresence>
 
       {/* Centered Task Create / Edit Dialog */}
+      <ProjectTimeline />
       <TaskDialog detailsRef={taskDetailsRef} />
       <OverdueTriageDialog />
       <PhaseSlipDialog />

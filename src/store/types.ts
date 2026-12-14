@@ -80,6 +80,9 @@ export interface SandglassStore extends TaskActions, ProjectActions, FocusAction
   tasks: Task[];
   focusSessions: FocusSession[];
   dailyReviews: DailyReview[];
+  activity: import('../domain/activity').Activity[];
+  pendingActivity: import('../domain/activity').Activity[];
+  agentActions: (agent: string) => TaskActions & ProjectActions;
   dayGrades: DayGrade[];
   notes: NoteItem[];
   dueItems: DueItem[];
@@ -126,7 +129,9 @@ export interface SandglassStore extends TaskActions, ProjectActions, FocusAction
   /** 阶段超期处理弹窗 */
   phaseSlip: { projectId: string; milestoneId: string } | null;
   /** 确认交付 / 修改验收依据的弹窗 */
-  deliveryCheck: { projectId: string; deliverableId: string; history?: boolean; picked?: string[] } | null;
+  timeline: { projectId: string | null; cardId?: string; agentId?: string } | null;
+  showTimeline: (timeline: SandglassStore['timeline']) => void;
+  deliveryCheck: { projectId: string; deliverableId: string; transition?: 'rework' | 'review'; history?: boolean; picked?: string[] } | null;
   taskDialog: {
     open: boolean;
     fromCard?: boolean;
@@ -181,11 +186,11 @@ export interface SandglassStore extends TaskActions, ProjectActions, FocusAction
   showToast: (msg: string) => void;
 
   // Daily Review
-  upsertDailyReview: (date: string, patch: Partial<Omit<DailyReview, 'date' | 'updatedAt'>>) => Promise<void>;
+  upsertDailyReview: (date: string, patch: Partial<Omit<DailyReview, 'date' | 'updatedAt'>>, agent?: string) => Promise<void>;
 
   // Notes
-  addNote: (template: NoteTemplate, init?: { projectId?: string | null; refs?: NoteRef[]; title?: string; content?: string }) => Promise<NoteItem>;
-  updateNote: (id: string, patch: Partial<NoteItem>) => Promise<void>;
+  addNote: (template: NoteTemplate, init?: { projectId?: string | null; refs?: NoteRef[]; title?: string; content?: string }, agent?: string) => Promise<NoteItem>;
+  updateNote: (id: string, patch: Partial<NoteItem>, agent?: string) => Promise<void>;
   deleteNote: (id: string) => Promise<boolean>;
 
   // Settings & Data
@@ -227,7 +232,7 @@ export interface TaskActions {
   deferTask: (id: string, days?: number) => Promise<void>;
   updateTask: (id: string, patch: Partial<Task>) => Promise<void>;
   deleteTask: (id: string) => Promise<boolean>;
-  addSubtask: (taskId: string, title: string) => Promise<void>;
+  addSubtask: (taskId: string, title: string | string[]) => Promise<void>;
   toggleSubtask: (taskId: string, subtaskId: string) => Promise<void>;
   breakdownTaskQuick: (taskId: string) => Promise<void>;
   setTriageOpen: (open: boolean) => void;
@@ -329,7 +334,7 @@ export interface FocusActions {
   /** 设为专注目标：空闲时只切换目标；进行中会保存当前一轮并为新目标开始计时 */
   setFocusTarget: (taskId: string) => Promise<void>;
   logDistraction: (reason: string) => Promise<void>;
-  finishFocusSession: (markTaskDone?: boolean) => Promise<void>;
+  finishFocusSession: (markTaskDone?: boolean, toggle?: TaskActions['toggleTaskDone']) => Promise<void>;
   completeFocusedTask: (taskId: string) => Promise<void>;
   resetFocusTimer: () => Promise<void>;
 }

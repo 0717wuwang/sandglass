@@ -9,11 +9,12 @@ import { useSandglassStore } from '../store/useSandglassStore';
 import { DeliveryClose, DeliveryPreview, FileLabel } from './DeliveryMaterial';
 import { DeliveryVerification } from './DeliveryVerification';
 
-export function DeliveryHistory({ project, card, notes, close, repeat }: {
+export function DeliveryHistory({ project, card, notes, close, repeat, recordId, tabs }: {
+  recordId?: string; tabs?: React.ReactNode;
   project: Project; card: Deliverable; notes: NoteItem[]; close: () => void; repeat: () => void;
 }) {
   const records = card.records ?? [];
-  const [index, setIndex] = useState(records.length - 1);
+  const [index, setIndex] = useState(() => recordId ? records.findIndex(r => r.id === recordId) : records.length - 1);
   const record = records[index];
   const items = record?.materials ?? deliverableMaterials(project, card).filter(m => m.evidence);
   const evidence = record?.notes ?? deliverableNotes(notes, project.id, card.id).filter(n => isNoteEvidence(n, card.id));
@@ -28,7 +29,7 @@ export function DeliveryHistory({ project, card, notes, close, repeat }: {
         <p className="truncate text-[11px] text-[var(--ink-muted)]">{project.title}</p>
         <h2 className="mt-1 break-words text-sm font-semibold">交付清单「{record?.title ?? card.title}」</h2>
       </div>
-      <DeliveryClose close={close} />
+      <div className="ml-auto flex shrink-0 items-center gap-2">{tabs}<DeliveryClose close={close} /></div>
     </div>
     <div className="flex flex-wrap items-center justify-between gap-2 bg-[var(--badge-bg)] px-5 py-2 text-xs">
       <span>{record?.confirmedAt != null ? '确认于 ' + deliveryTime(record.confirmedAt) : '原有验收依据 · 未记录当时版本'}</span>

@@ -15,14 +15,16 @@ import { TimeField } from '../components/TimeField';
 import { NavSettings } from '../components/NavSettings';
 import { SettingsToc } from '../components/SettingsToc';
 import { useSandglassStore } from '../store/useSandglassStore';
+import { snapshotForBackup } from '../store/persistence';
 import { buildIcsExport } from '../utils/artifactExport';
 import { todayIso } from '../utils/date';
 import { MotifIcon } from '../components/MotifIcon';
 import { AutoBackupList } from '../components/AutoBackupList';
-import { formatSize } from '../platform/backupService';
+import { backupPayload, formatSize } from '../platform/backupService';
 import { ProjectCatalogSettings } from '../components/ProjectCatalogSettings';
 import { AboutLinks } from '../components/AboutUpdateRows';
 import { UpdateButton } from '../components/UpdateButton';
+import { AgentHistory } from '../components/ProjectTimeline';
 import { AgentApiDetails } from '../components/AgentApiSettings';
 import { useUpdateStatusText } from '../hooks/useUpdateCheck';
 import { APP_VERSION } from '../platform/updateService';
@@ -278,6 +280,7 @@ export function SettingsView() {
     dayGrades,
     notes,
     dueItems,
+    activity,
     settings,
     agentAccessBusy,
     configureAgentAccess,
@@ -303,14 +306,16 @@ export function SettingsView() {
   );
 
   const snapshot = useMemo(
-    () => ({ projects, tasks, focusSessions, dailyReviews, dayGrades, notes, dueItems, settings }),
-    [projects, tasks, focusSessions, dailyReviews, dayGrades, notes, dueItems, settings],
+    () => ({ projects, tasks, focusSessions, dailyReviews, dayGrades, notes, dueItems, activity, settings }),
+    [projects, tasks, focusSessions, dailyReviews, dayGrades, notes, dueItems, activity, settings],
   );
   // 和每次保存写进数据库的是同一份
   const dataSize = useMemo(() => formatSize(new TextEncoder().encode(JSON.stringify(snapshot)).length), [snapshot]);
 
   const handleExportJson = async () => {
-    const payload = JSON.stringify(snapshot, null, 2);
+    let payload: string;
+    try { payload = backupPayload(await snapshotForBackup(useSandglassStore.getState)); }
+    catch (error) { showToast('未能保存最新改动，已取消导出。' + String(error)); return; }
     const saved = await desktopBridge.saveTextFile(`sandglass-backup-${todayIso()}.json`, payload);
     if (saved) showToast(`已导出完整备份：${saved}`);
   };
@@ -617,6 +622,7 @@ export function SettingsView() {
         <Row label="打开本地 Agent 接口" hint="默认关闭；关着时 Agent 读不到也写不了任何数据">
           <Toggle checked={settings.agentApiEnabled} label="打开本地 Agent 接口" disabled={agentAccessBusy} onChange={(v) => void configureAgentAccess(v)} />
         </Row>
+        <AgentHistory />
         <AgentApiDetails />
       </Section>
 

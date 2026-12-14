@@ -37,16 +37,16 @@ function image(key: string, target: MaterialTarget, format: string) {
   return read;
 }
 
-export function useMaterialThumbnail(projectId: string, m: DeliveryMaterial | undefined, known?: FileStamp | null, inspect = false) {
+export function useMaterialThumbnail(projectId: string, m: DeliveryMaterial | undefined, known?: FileStamp | null, inspect = false, receipt?: string) {
   const ref = useRef<HTMLSpanElement>(null);
   const [src, setSrc] = useState('');
   const [stamp, setStamp] = useState<FileStamp | null>();
   const format = m && imageType(m);
-  const id = m?.id, path = m?.value;
+  const id = m?.id, path = m?.value, copy = !!receipt && !!m?.kept;
   useEffect(() => {
     const el = ref.current;
     if (!id || !path || !el || !format || !isTauriRuntime() || !window.IntersectionObserver || (!inspect && !known)) return;
-    const target = { projectId, id, root: path, relative: '' };
+    const target = { projectId, id, root: path, relative: '', receipt, copy };
     const type = format;
     let alive = true, visible = false, token = 0, url = '';
     function reset() {
@@ -63,7 +63,7 @@ export function useMaterialThumbnail(projectId: string, m: DeliveryMaterial | un
         if (token !== n) return;
         setStamp(meta);
         if (!meta || meta.size > 8 * 1024 * 1024) return;
-        const key = JSON.stringify([projectId, id, path, meta.size, meta.modified]);
+        const key = JSON.stringify([projectId, id, path, meta.size, meta.modified, receipt, copy]);
         const data = await image(key, target, type);
         if (token === n) setSrc(url = URL.createObjectURL(data));
       } catch {
@@ -92,6 +92,6 @@ export function useMaterialThumbnail(projectId: string, m: DeliveryMaterial | un
       window.removeEventListener('focus', refresh);
       reset();
     };
-  }, [projectId, id, path, format, known, inspect]);
+  }, [projectId, id, path, format, known, inspect, receipt, copy]);
   return { ref, src: inspect || known ? src : '', stamp, clear: () => setSrc('') };
 }

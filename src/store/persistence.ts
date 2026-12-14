@@ -1,5 +1,6 @@
 import { copyImpact, offerCopyCleanup } from './deliveryCopies';
 import { EMPTY_WORK_CONTEXT } from './projectHandoff';
+import { activitySetter } from './activity';
 import { normalizeSnapshot, sandglassRepository } from '../data/repository';
 import { createSeedSnapshot } from '../data/seed';
 import { withDayGrade } from '../domain/grade';
@@ -25,8 +26,21 @@ function extractSnapshot(s: SandglassStore): SandglassSnapshot {
     dayGrades: s.dayGrades,
     notes: s.notes,
     dueItems: s.dueItems,
+    activity: s.activity,
     settings: s.settings,
   };
+}
+
+/** 保存期间可能又收到改动。业务数据与历程必须取自同一个已结清的状态。 */
+export async function snapshotForBackup(get: GetStore) {
+  let state = get();
+  while (state.pendingActivity.length) {
+    await state.flushPersist(true);
+    const next = get();
+    if (next.pendingActivity === state.pendingActivity) throw new Error('尚有改动未保存，请稍后重试');
+    state = next;
+  }
+  return extractSnapshot(state);
 }
 
 export function createPersistence(set: SetStore, get: GetStore) {
@@ -58,7 +72,7 @@ export function createPersistence(set: SetStore, get: GetStore) {
    * 菜单栏也会调用的写操作走这里（F9）：主窗口直接套用，照常防抖保存；
    * 菜单栏先把操作追加进队列，再在本地套用，然后通知主窗口补写。追加失败时提示，界面不变，返回 null。
    */
-  async function commitOp(body: WindowOpBody): Promise<Pick<ReturnType<typeof applyWindowOp>, 'newlyDone' | 'released'> | null> {
+  async function commitOp(body: WindowOpBody, write = activitySetter(set)): Promise<Pick<ReturnType<typeof applyWindowOp>, 'newlyDone' | 'released'> | null> {
     const op: WindowOp = { ...body, id: uid('op'), at: Date.now() };
     const popover = isPopoverWriter();
     if (popover) {
@@ -73,7 +87,7 @@ export function createPersistence(set: SetStore, get: GetStore) {
     }
     const { tasks, focusSessions, settings, newlyDone, released } = applyWindowOp(get(), op);
     if (!popover && op.kind === 'focus.record') pendingFocusConfirms.add(op.sessionId);
-    set({ tasks, focusSessions, settings });
+    (popover ? set : write)({ tasks, focusSessions, settings });
     if (popover) void desktopBridge.emitStateSync('popover');
     else await get().persist();
     return { newlyDone, released };
@@ -93,7 +107,7 @@ export function createPersistence(set: SetStore, get: GetStore) {
     if (fresh.length) {
       const { projects, tasks, focusSessions, settings } = get();
       const next = replayWindowOps({ projects, tasks, focusSessions, settings }, fresh);
-      set({ tasks: next.tasks, focusSessions: next.focusSessions, settings: next.settings });
+      activitySetter(set)({ tasks: next.tasks, focusSessions: next.focusSessions, settings: next.settings });
       for (const op of fresh) {
         pendingAcks.add(op.id);
         if (op.kind === 'focus.record') pendingFocusConfirms.add(op.sessionId);
@@ -117,7 +131,7 @@ export function createPersistence(set: SetStore, get: GetStore) {
           const recorded = get().focusSessions;
           await confirmFocus([...pendingFocusConfirms].filter((id) => recorded.some((f) => f.id === id)));
         }
-        const snapshot = extractSnapshot(get());
+        const snapshot = await snapshotForBackup(get);
         await backupService.safety(reason, snapshot);
         if (timer && before) {
           const pending = await timer.unconfirmed();
@@ -246,6 +260,7 @@ export function createPersistence(set: SetStore, get: GetStore) {
           dayGrades: snap.dayGrades,
           notes: snap.notes,
           dueItems: snap.dueItems,
+          activity: snap.activity ?? [], pendingActivity: [],
           settings: {
             ...snap.settings,
             agentApiEnabled: state.agentAccess?.enabled ?? snap.settings.agentApiEnabled,
@@ -298,9 +313,20 @@ export function createPersistence(set: SetStore, get: GetStore) {
         const dayGrades = withDayGrade(s.dayGrades, today);
         if (dayGrades !== s.dayGrades) set({ dayGrades });
         const snapshot = extractSnapshot(get());
+        const batch = get().pendingActivity;
+        if (batch.length) snapshot.activity = [...batch, ...s.activity];
         const focusIds = [...pendingFocusConfirms].filter((id) => snapshot.focusSessions.some((s) => s.id === id));
         try {
           await sandglassRepository.save(snapshot, acks);
+          if (batch.length) set(current => {
+            // 保存期间可能继续有写入、删除项目或切换数据集，只公布本批仍有效的记录。
+            const saved = new Set(batch);
+            const committed = current.pendingActivity.filter(e => saved.has(e));
+            return {
+              activity: [...committed, ...current.activity],
+              pendingActivity: current.pendingActivity.filter(e => !saved.has(e)),
+            };
+          });
           if (get().saveError && !saveDirty) set({ saveError: null });
           acks.forEach((id) => pendingAcks.delete(id));
           void desktopBridge.emitStateSync(currentWindowLabel());
@@ -327,7 +353,7 @@ export function createPersistence(set: SetStore, get: GetStore) {
 
     createManualBackup: () => withOutbox(async () => {
       await drainPendingOps();
-      await backupService.manual(extractSnapshot(get()));
+      await backupService.manual(await snapshotForBackup(get));
     }),
 
     importSnapshot: async (data) => {
@@ -341,6 +367,7 @@ export function createPersistence(set: SetStore, get: GetStore) {
       // 覆盖前先给当前数据存一份，恢复错了还能找回；存不下就不导入
       const { backupError, saveError } = await overwriteWithBackup('import', () => {
         const normalized = normalizeSnapshot({
+          activity: raw.activity,
           projects: raw.projects,
           tasks: raw.tasks,
           focusSessions: Array.isArray(raw.focusSessions) ? raw.focusSessions : [],
@@ -350,7 +377,7 @@ export function createPersistence(set: SetStore, get: GetStore) {
           dueItems: Array.isArray(raw.dueItems) ? raw.dueItems : [],
           settings: { ...(raw.settings ?? {}), onboarded: true, agentApiEnabled: get().settings.agentApiEnabled },
         });
-        set({ ...normalized, selectedProjectId: normalized.projects[0]?.id ?? null });
+        set({ ...normalized, activity: normalized.activity ?? [], pendingActivity: [], selectedProjectId: normalized.projects[0]?.id ?? null });
       });
       const error = backupError ?? saveError;
       return error ? { ok: false, error } : { ok: true };
@@ -371,6 +398,7 @@ export function createPersistence(set: SetStore, get: GetStore) {
         // 只替换数据，保留用户自己的主题、状态栏与专注设置
         set({
           ...seed,
+          activity: [], pendingActivity: [],
           settings: { ...get().settings, statusBar: { ...get().settings.statusBar, pinnedDdlProjectId: null } },
           selectedProjectId: seed.projects[0]?.id ?? null,
         });
@@ -391,7 +419,7 @@ export function createPersistence(set: SetStore, get: GetStore) {
           statusBar: startFresh ? { ...s.settings.statusBar, pinnedDdlProjectId: null } : s.settings.statusBar,
         },
         ...(startFresh
-          ? { ...EMPTY_WORK_CONTEXT, projects: [], tasks: [], focusSessions: [], dailyReviews: [], dayGrades: [], notes: [], dueItems: [], selectedProjectId: null }
+          ? { ...EMPTY_WORK_CONTEXT, activity: [], pendingActivity: [], projects: [], tasks: [], focusSessions: [], dailyReviews: [], dayGrades: [], notes: [], dueItems: [], selectedProjectId: null }
           : {}),
       }));
       const saveError = await saveNow();
@@ -419,6 +447,7 @@ export function createPersistence(set: SetStore, get: GetStore) {
           dayGrades: [],
           notes: [],
           dueItems: [],
+          activity: [], pendingActivity: [],
           selectedProjectId: null,
         });
       });

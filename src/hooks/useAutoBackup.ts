@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { backupService } from '../platform/backupService';
+import { snapshotForBackup } from '../store/persistence';
 import { useSandglassStore } from '../store/useSandglassStore';
 
 /**
@@ -13,7 +14,7 @@ export function useAutoBackup(active: boolean, today: string) {
     const handle = window.setTimeout(() => {
       const s = useSandglassStore.getState();
       if (!s.settings.onboarded) return;
-      void backupService.ensureDaily(s, today).catch(() => {});
+      void snapshotForBackup(useSandglassStore.getState).then(data => backupService.ensureDaily(data, today)).catch(() => {});
     }, 3000);
     return () => window.clearTimeout(handle);
   }, [active, today]);

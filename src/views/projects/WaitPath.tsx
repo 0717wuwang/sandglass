@@ -14,6 +14,7 @@ type Props = {
 /** 只展开当前对象的一跳。反查允许沿原边返回，连续同向追查才有回环。 */
 export function WaitPath({ nodes, steps, advance, origin, attached, traceSource, summary }: Props) {
   const release = useSandglassStore(s => s.lastRelease);
+  const activity = useSandglassStore(s => s.activity);
   const current = steps[steps.length - 1];
   const node = nodes.get(current.key);
   const reverse = current.direction === 'impact';
@@ -27,7 +28,9 @@ export function WaitPath({ nodes, steps, advance, origin, attached, traceSource,
   function object(n: WaitNode, child = false) {
     const status = n.kind === 'task' ? n.item.boardStatus : n.item.status;
     const label = n.kind === 'task' ? TASK_BOARD_LABEL[n.item.boardStatus] : DELIVERABLE_STATUS_LABEL[n.item.status];
-    const reason = n.kind === 'deliverable' && status === 'rework' && n.item.outcomeNote;
+    const reason = n.kind === 'deliverable' && status === 'rework' &&
+      (activity.find(e => e.projectId === n.project?.id && e.objectId === n.item.id &&
+        e.action === 'reject' && e.statusIndex === n.item.statusHistory.length - 1)?.note ?? n.item.outcomeNote);
     const cycle = child && seen.has(n.key);
     const canFollow = n.kind === 'task' && !n.item.done && (n.item.waitingFor || n.item.waitingOn);
     return <div key={n.key} className="sg-l1 min-w-0 px-3 py-2">

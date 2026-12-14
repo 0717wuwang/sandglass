@@ -164,6 +164,7 @@ describe('首页与项目工作台导航', () => {
     try {
       render(<App />);
       fireEvent.click(await screen.findByRole('button', { name: '导出备份' }));
+      await waitFor(() => expect(save).toHaveBeenCalledOnce());
       const exported = JSON.parse(save.mock.calls[0][1]);
       expect(exported.dueItems).toEqual([item]);
       const kb = Math.round(new Blob([JSON.stringify(exported)]).size / 1024);
@@ -190,7 +191,10 @@ describe('首页与项目工作台导航', () => {
     render(<App />);
     expect(await screen.findByText('交付「待核对的终稿」已过 2 天')).toBeInTheDocument();
     expect(screen.getByText('另有 1 处')).toHaveAttribute('title', '交付「阶段草稿」3 天后到期');
-    fireEvent.click(screen.getByRole('button', { name: '看交付物' }));
+    const open = screen.getByRole('button', { name: '看交付物' });
+    fireEvent.click(open);
+    // 窗口在后台时 WebKit 可能暂停动画，旧页不应继续接收操作。
+    expect(open).not.toBeInTheDocument();
     expect(await screen.findByLabelText('交付物验收状态：待核对的终稿')).toHaveFocus();
     expect(useSandglassStore.getState().selectedProjectId).toBe(second.id);
     fireEvent.click(screen.getByTitle('回到首页'));

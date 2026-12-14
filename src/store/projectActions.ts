@@ -1,3 +1,4 @@
+import { deliveryChanges } from '../domain/activity';
 import { copyImpact, offerCopyCleanup } from './deliveryCopies';
 import { planLocalRemoval } from '../domain/localMaterials';
 import { removeNoteRef, unlinkNote } from '../domain/noteLinks';
@@ -22,7 +23,7 @@ const DELIVERABLE_CYCLE: DeliverableStatus[] = [
   'rework',
 ];
 
-export function createProjectActions(set: SetStore, get: GetStore): ProjectActions {
+export function createProjectActions(set: SetStore, get: GetStore, agent?: string): ProjectActions {
   type Moves = ReturnType<typeof sharedMaterialMoves>;
   async function confirmMoves(moves: Moves) {
     const confirmed: Moves = [];
@@ -58,7 +59,9 @@ export function createProjectActions(set: SetStore, get: GetStore): ProjectActio
         ? releaseWaiters('deliverable', id, get().tasks, projectId) : [];
       const ready = released.filter(t => !t.done);
       const before = get();
+      const events = deliveryChanges(p, result.project, result.deliverable, previous, patch, before.notes, result.notes, agent);
       set(s => ({
+        pendingActivity: events.length ? [...events, ...s.pendingActivity] : s.pendingActivity,
         projects: moveSharedMaterials(s.projects, confirmed).map(item => item.id === projectId ? result.project : item),
         notes: result.notes,
         lastRelease: ready.length ? { projectId, ids: ready.map(t => t.id) } : s.lastRelease,
@@ -67,7 +70,7 @@ export function createProjectActions(set: SetStore, get: GetStore): ProjectActio
       }));
       const applied = get();
       await get().persist();
-      if (patch.confirmation) {
+      if (patch.confirmation || patch.transitionNote !== undefined) {
         try { await get().flushPersist(true); }
         catch (error) {
           // 写盘失败时撤回本次乐观更新，保留同时到达的其他项目、笔记和任务改动。
@@ -78,7 +81,12 @@ export function createProjectActions(set: SetStore, get: GetStore): ProjectActio
             return current.map(item => appliedItems.has(item) ? old.get(item.id) ?? item : item);
           }
           set(s => ({
-            projects: restore(s.projects, applied.projects, before.projects),
+            pendingActivity: s.pendingActivity.filter(e => !events.includes(e)),
+            projects: restore(s.projects, applied.projects, before.projects).map(current => {
+              // 同期改名或编辑另一张卡会替换项目对象，仍需撤回尚未保存的这张卡。
+              if (current.id !== projectId || current === p || !previous || !current.deliverables.includes(result.deliverable)) return current;
+              return { ...current, deliverables: current.deliverables.map(d => d === result.deliverable ? previous : d) };
+            }),
             tasks: restore(s.tasks, applied.tasks, before.tasks),
             notes: restore(s.notes, applied.notes, before.notes),
             lastRelease: s.lastRelease === applied.lastRelease ? before.lastRelease : s.lastRelease,
@@ -484,6 +492,11 @@ export function createProjectActions(set: SetStore, get: GetStore): ProjectActio
       const project = get().projects.find(p => p.id === projectId);
       const card = project?.deliverables.find(d => d.id === id);
       if (!project || !card || card.status === status) return;
+      if (status === 'rework' || (status === 'review' && (card.status === 'rework' ||
+          card.statusHistory.some(h => h.status === 'rework')))) {
+        set({ deliveryCheck: { projectId, deliverableId: id, transition: status } });
+        return;
+      }
       // 确认交付时一次选出验收依据；没有条件、材料和笔记可核对时直接交付
       if (status === 'delivered' && needsDeliveryCheck(project, get().notes, card)) {
         set({ deliveryCheck: { projectId, deliverableId: id, picked } });

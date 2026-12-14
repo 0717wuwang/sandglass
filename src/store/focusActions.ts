@@ -142,7 +142,7 @@ export function createFocusActions(set: SetStore, get: GetStore, recordFocus: Pe
       get().showToast(`已记录分心：${reason}`);
     },
 
-    finishFocusSession: async (markTaskDone = false) => {
+    finishFocusSession: async (markTaskDone = false, toggle) => {
       let done: CompletedFocus | null;
       try {
         done = await timerService().finish();
@@ -154,7 +154,10 @@ export function createFocusActions(set: SetStore, get: GetStore, recordFocus: Pe
       if (done) {
         showFeedback(done);
         await recordFocus(done, '已记录本轮专注');
-        if (markTaskDone && done.taskId) await get().completeFocusedTask(done.taskId);
+        if (markTaskDone && done.taskId) {
+          if (!toggle) await get().completeFocusedTask(done.taskId);
+          else if (get().tasks.some(t => t.id === done.taskId && !t.done)) await toggle(done.taskId);
+        }
       }
       get().syncTrayAndBadge();
     },

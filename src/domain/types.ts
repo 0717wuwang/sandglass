@@ -322,6 +322,7 @@ export interface DueItem {
 }
 
 export interface SandglassSnapshot {
+  activity?: import('./activity').Activity[];
   projects: Project[];
   tasks: Task[];
   focusSessions: FocusSession[];

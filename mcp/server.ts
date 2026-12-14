@@ -51,6 +51,7 @@ function agentConfig(): { port: number; token: string; pid: number } | null {
   }
 }
 
+let client: string | undefined;
 async function callApp(method: string, args: Args): Promise<unknown> {
   const cfg = agentConfig();
   if (!cfg) throw new AppNotRunning();
@@ -59,7 +60,7 @@ async function callApp(method: string, args: Args): Promise<unknown> {
     res = await fetch(`http://127.0.0.1:${cfg.port}/rpc`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${cfg.token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ method, args }),
+      body: JSON.stringify({ method, args, client }),
       signal: AbortSignal.timeout(20_000),
     });
   } catch {
@@ -114,13 +115,16 @@ async function onMessage(msg: { id?: number | string; method?: string; params?: 
   if (id === undefined) return; // 通知，不用回
   const reply = (result: unknown) => send({ jsonrpc: '2.0', id, result });
   switch (method) {
-    case 'initialize':
+    case 'initialize': {
+      const info = params.clientInfo as { name?: unknown } | undefined;
+      client = typeof info?.name === 'string' ? info.name.slice(0, 80) : undefined;
       return reply({
         protocolVersion: typeof params.protocolVersion === 'string' ? params.protocolVersion : '2025-06-18',
         capabilities: { tools: {} },
         serverInfo: { name: 'sandglass', title: '流沙 · Sandglass', version: __APP_VERSION__ },
         instructions: AGENT_INSTRUCTIONS,
       });
+    }
     case 'ping':
       return reply({});
     case 'tools/list':

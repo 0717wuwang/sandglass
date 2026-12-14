@@ -18,6 +18,8 @@ export interface DeliverableInput {
   milestoneId?: string | null;
   targetDate?: string | null;
   outcomeNote?: string;
+  /** 只写入这一次的历程，保留原有交付结果。 */
+  transitionNote?: string;
   status?: Deliverable['status'];
   materials?: MaterialBinding[];
   criteria?: CriterionInput[];

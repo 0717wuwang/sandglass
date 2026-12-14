@@ -4,6 +4,23 @@
 
 ## [未发布]
 
+## [3.4.0] - 2026-12-14
+
+### 项目历程
+
+- 在交付卡点「历程」，逐次查看提交、退回原因、修改说明和定稿。可单看退回记录，也可打开当次交付清单。
+- 在「阶段与交付」中按阶段、对象、事件或来源筛选整个项目。旧记录没有日期或来源时明确标示未知。
+- 历程随普通备份和 JSON 导出一起保存。手动留存的文件副本仍需单独备份。
+
+### 助手改动
+
+- 在「设置 › 本地 Agent」查看助手改了什么。点「后续改动」，可以对照本人后来调整的截止日期或子步骤。没有归属项目的任务也能查看。
+- 项目历程和设置共用同一条记录。笔记和复盘正文只记字数变化。此次未增加助手权限，也无需手动创建版本。
+
+### 页面切换
+
+- 切换工作台和任务页时立即卸载旧页面，避免窗口动画暂停时标题已变、内容仍停在上一页。
+
 ## [3.3.0] - 2026-12-14
 
 ### 阶段工作台
@@ -458,6 +475,7 @@
 
 在 [Layman-art/Research-Workbench](https://github.com/Layman-art/Research-Workbench) 的基础上增加 Tauri macOS 支持、月历视图、合并笔记与项目工作台，发布于原 fork 仓库（v1.0.1）。
 
+[3.4.0]: https://github.com/Zhong0118/sandglass/releases/tag/v3.4.0
 [3.3.0]: https://github.com/Zhong0118/sandglass/releases/tag/v3.3.0
 [3.2.0]: https://github.com/Zhong0118/sandglass/releases/tag/v3.2.0
 [3.1.0]: https://github.com/Zhong0118/sandglass/releases/tag/v3.1.0

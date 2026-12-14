@@ -191,14 +191,14 @@ export function createTaskActions(set: SetStore, get: GetStore, commitOp: Persis
     },
 
     addSubtask: async (taskId, title) => {
-      const trimmed = title.trim();
-      if (!trimmed) return;
+      const steps = (Array.isArray(title) ? title : [title]).map(s => s.trim()).filter(Boolean);
+      if (!steps.length) return;
       set((s) => ({
         tasks: s.tasks.map((t) =>
           t.id === taskId
             ? {
                 ...t,
-                subtasks: [...t.subtasks, { id: uid('sub'), title: trimmed, done: false }],
+                subtasks: [...t.subtasks, ...steps.map(title => ({ id: uid('sub'), title, done: false }))],
                 updatedAt: Date.now(),
               }
             : t,
