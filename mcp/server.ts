@@ -19,7 +19,10 @@ import { setMaterialHomeDirectory } from '../src/domain/deliverables';
 
 setMaterialHomeDirectory(homedir());
 
-const DATA_DIR = process.env.SANDGLASS_DATA_DIR ?? join(homedir(), 'Library', 'Application Support', 'com.sandglass.workbench');
+const appData = process.platform === 'win32'
+  ? process.env.APPDATA || join(homedir(), 'AppData', 'Roaming')
+  : join(homedir(), 'Library', 'Application Support');
+const DATA_DIR = process.env.SANDGLASS_DATA_DIR ?? join(appData, 'com.sandglass.workbench');
 const AGENT_FILE = join(DATA_DIR, 'agent.json');
 const ACCESS_FILE = join(DATA_DIR, 'agent-access');
 const DB_FILE = join(DATA_DIR, 'sandglass.db');
@@ -71,12 +74,27 @@ async function callApp(method: string, args: Args): Promise<unknown> {
   return body.data;
 }
 
-function readSnapshotFromDb(): Promise<string> {
+async function readSnapshotFromDb(): Promise<string> {
+  if (!existsSync(DB_FILE)) throw new Error(`没找到流沙的数据库：${DB_FILE}`);
+  const query = "SELECT value FROM sandglass_kv WHERE key = 'snapshot'";
+  if (process.platform === 'win32') {
+    const [major, minor] = process.versions.node.split('.').map(Number);
+    if (major < 22 || (major === 22 && minor < 13) || (major === 23 && minor < 6)) {
+      throw new Error('Windows 离线读取需要 Node 22.13+ 或 23.6+，也可以打开流沙后重试。');
+    }
+    const { DatabaseSync } = await import('node:sqlite');
+    const db = new DatabaseSync(DB_FILE, { readOnly: true });
+    try {
+      const row = db.prepare(query).get();
+      return typeof row?.value === 'string' ? row.value : '';
+    } finally {
+      db.close();
+    }
+  }
   return new Promise((resolve, reject) => {
-    if (!existsSync(DB_FILE)) return reject(new Error(`没找到流沙的数据库：${DB_FILE}`));
     execFile(
       '/usr/bin/sqlite3',
-      ['-readonly', DB_FILE, "SELECT value FROM sandglass_kv WHERE key = 'snapshot'"],
+      ['-readonly', DB_FILE, query],
       { maxBuffer: 256 * 1024 * 1024 },
       (err, stdout) => (err ? reject(new Error(`读取数据库失败：${err.message}`)) : resolve(stdout)),
     );

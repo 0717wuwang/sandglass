@@ -75,29 +75,57 @@ fn centered_origin(anchor: (f64, f64, f64, f64), size: (f64, f64)) -> (f64, f64)
     (ax + (aw - size.0) / 2.0, ay + (ah - size.1) / 2.0)
 }
 
-#[tauri::command]
-pub fn orb_collapse_cmd(app: AppHandle, anchor: Option<AnchorRect>, animate: bool) {
-    let Some(transition) = app.state::<OrbState>().begin_transition() else { return };
-    if app.get_webview_window("orb").is_none() {
-        return;
+#[cfg(windows)]
+fn place_orb(app: &AppHandle, main: &tauri::WebviewWindow, orb: &tauri::WebviewWindow, a: AnchorRect) -> tauri::Result<()> {
+    let state = app.state::<OrbState>();
+    let origin = main.inner_position()?;
+    let scale = main.scale_factor()?;
+    let anchor = centered_origin(
+        (origin.x as f64 + a.x * scale, origin.y as f64 + a.y * scale, a.width * scale, a.height * scale),
+        (104.0 * scale, 32.0 * scale),
+    );
+    let dragged = state.dragged.lock().ok().and_then(|d| *d);
+    let (x, y) = dragged.unwrap_or(anchor);
+    let Some(screen) = app.monitor_from_point(x, y)?.or(main.current_monitor()?) else { return Ok(()) };
+    let dpi = screen.scale_factor();
+    let size = (104.0 * dpi, 32.0 * dpi);
+    let position = crate::desktop::fit_to_work_area(screen.work_area(), (x, y), size);
+    orb.set_position(position)?;
+    orb.set_size(tauri::LogicalSize::new(104.0, 32.0))?;
+    if let Ok(mut p) = state.placed.lock() {
+        *p = Some((position.x as f64, position.y as f64));
     }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn orb_collapse_cmd(app: AppHandle, anchor: Option<AnchorRect>, animate: bool) -> Result<(), String> {
+    let transition = app.state::<OrbState>().begin_transition().ok_or("窗口正在切换")?;
+    let orb = app.get_webview_window("orb").ok_or("找不到专注条")?;
     if let Some(popover) = app.get_webview_window("popover") {
         let _ = popover.hide();
     }
     app.state::<OrbState>().animate.store(animate, Ordering::Relaxed);
     #[cfg(target_os = "macos")]
-    macos::collapse(&app, anchor.unwrap_or(FALLBACK_ANCHOR), animate, transition);
+    {
+        let _ = orb;
+        macos::collapse(&app, anchor.unwrap_or(FALLBACK_ANCHOR), animate, transition);
+    }
     #[cfg(not(target_os = "macos"))]
     {
+        let main = app.get_webview_window("main").ok_or("找不到工作台")?;
+        #[cfg(windows)]
+        place_orb(&app, &main, &orb, anchor.unwrap_or(FALLBACK_ANCHOR)).map_err(|e| e.to_string())?;
+        #[cfg(not(windows))]
         let _ = anchor;
-        if let Some(main) = app.get_webview_window("main") {
-            let _ = main.hide();
-        }
-        if let Some(orb) = app.get_webview_window("orb") {
-            let _ = orb.show();
+        orb.show().map_err(|e| e.to_string())?;
+        if let Err(e) = main.hide() {
+            let _ = orb.hide();
+            return Err(e.to_string());
         }
         drop(transition);
     }
+    Ok(())
 }
 
 /// 右键「关掉小条」：只收起小条，工作台从 Dock 或菜单栏再打开
@@ -106,6 +134,10 @@ pub fn orb_hide_cmd(app: AppHandle) {
     #[cfg(target_os = "macos")]
     macos::remember_drag(&app);
     if let Some(orb) = app.get_webview_window("orb") {
+        #[cfg(windows)]
+        if let Ok(p) = orb.outer_position() {
+            app.state::<OrbState>().note_position((p.x as f64, p.y as f64));
+        }
         let _ = orb.hide();
     }
 }
@@ -124,11 +156,10 @@ pub fn expand_from_orb(app: &AppHandle) -> bool {
     macos::expand(app, app.state::<OrbState>().animate.load(Ordering::Relaxed), transition);
     #[cfg(not(target_os = "macos"))]
     {
-        if let Some(orb) = app.get_webview_window("orb") {
-            let _ = orb.hide();
-        }
         if let Some(main) = app.get_webview_window("main") {
-            let _ = main.show();
+            if main.show().is_err() { return false; }
+            orb_hide_cmd(app.clone());
+            let _ = main.unminimize();
             let _ = main.set_focus();
         }
         let _ = app.emit_to("main", MAIN_SHOWN_EVENT, ());

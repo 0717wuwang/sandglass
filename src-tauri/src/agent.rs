@@ -1,7 +1,7 @@
 //! 本地 Agent 接口：给 MCP 桥（`mcp/sandglass-mcp.mjs`）用的 127.0.0.1 小接口。
 //!
 //! - 默认关闭，在设置里打开后才监听；只绑定回环地址，端口随机。
-//! - 每次打开生成新的随机令牌，和端口一起写进数据目录的 `agent.json`（权限 0600），桥从那里读。
+//! - 每次打开生成新的随机令牌，和端口一起写进数据目录的 `agent.json`（仅当前账户可读），桥从那里读。
 //! - 请求体原样转给主窗口（`agent-request` 事件），由前端读快照或调用 store；前端用 `agent_respond` 交回结果。
 //!   这样写操作和界面上的操作走同一条路，不会被内存里的快照覆盖。
 
@@ -87,10 +87,34 @@ fn write_access(path: &std::path::Path, enabled: bool) -> Result<(), String> {
 
 fn random_token() -> Result<String, String> {
     let mut buf = [0u8; 24];
-    fs::File::open("/dev/urandom")
-        .and_then(|mut f| f.read_exact(&mut buf))
+    getrandom::fill(&mut buf)
         .map_err(|e| format!("无法生成令牌：{e}"))?;
     Ok(buf.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+#[cfg(windows)]
+fn restrict_config(path: &std::path::Path) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    use std::process::Command;
+    let system = PathBuf::from(std::env::var_os("SystemRoot").ok_or("找不到 Windows 系统目录")?).join("System32");
+    let run = |name: &str| {
+        let mut cmd = Command::new(system.join(name));
+        cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
+        cmd
+    };
+    let who = run("whoami.exe").args(["/user", "/fo", "csv", "/nh"])
+        .output().map_err(|e| e.to_string())?;
+    let text = String::from_utf8_lossy(&who.stdout);
+    let sid = text.trim().rsplit(',').next().unwrap_or("").trim_matches('"');
+    if !who.status.success() || !sid.starts_with("S-1-") || !sid[2..].bytes().all(|c| c.is_ascii_digit() || c == b'-') {
+        return Err("无法识别当前 Windows 账户".into());
+    }
+    let acl = run("icacls.exe").arg(path).args(["/inheritance:r", "/grant:r", &format!("*{sid}:F")])
+        .output().map_err(|e| e.to_string())?;
+    if !acl.status.success() {
+        return Err("无法将 Agent 连接文件限制为仅当前账户访问".into());
+    }
+    Ok(())
 }
 
 fn write_config(path: &PathBuf, port: u16, token: &str) -> Result<(), String> {
@@ -101,7 +125,7 @@ fn write_config(path: &PathBuf, port: u16, token: &str) -> Result<(), String> {
         "app": "sandglass",
     })
     .to_string();
-    // 先删旧文件再以 0600 新建：令牌从写入的第一刻起就只有本账户可读
+    // 仅在权限设置成功后写入令牌。
     let _ = fs::remove_file(path);
     let mut opts = fs::OpenOptions::new();
     opts.write(true).create_new(true);
@@ -110,7 +134,14 @@ fn write_config(path: &PathBuf, port: u16, token: &str) -> Result<(), String> {
         use std::os::unix::fs::OpenOptionsExt;
         opts.mode(0o600);
     }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        opts.share_mode(0);
+    }
     let mut file = opts.open(path).map_err(|e| format!("无法写入 agent.json：{e}"))?;
+    #[cfg(windows)]
+    restrict_config(path)?;
     file.write_all(body.as_bytes()).map_err(|e| format!("无法写入 agent.json：{e}"))?;
     Ok(())
 }

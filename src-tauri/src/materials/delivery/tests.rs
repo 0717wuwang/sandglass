@@ -131,7 +131,7 @@ fn changed_missing_cancelled_disk_full_and_unsafe_paths() {
 #[test]
 fn archived_target_requires_matching_saved_receipt_and_path() {
     let d = tempfile::tempdir().unwrap();
-    let url = format!("sqlite:{}?mode=rwc", d.path().join("history.db").display());
+    let url = format!("{}?mode=rwc", crate::database::sqlite_url(&d.path().join("history.db")));
     tauri::async_runtime::block_on(async {
         let mut db = SqliteConnection::connect(&url).await.unwrap();
         sqlx::query("CREATE TABLE sandglass_kv (key TEXT, value TEXT)")

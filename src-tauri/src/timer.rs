@@ -338,8 +338,13 @@ fn refresh_tray(app: &AppHandle) {
             return;
         }
         if let Some(tray) = handle.tray_by_id("main-tray") {
+            #[cfg(windows)]
+            let result = tray.set_tooltip(Some(if title.is_empty() { "流沙 · Sandglass" } else { &title }));
+            #[cfg(not(windows))]
             let formatted = if title.is_empty() { None } else { Some(format!(" {title}")) };
-            if tray.set_title(formatted.as_deref()).is_ok() {
+            #[cfg(not(windows))]
+            let result = tray.set_title(formatted.as_deref());
+            if result.is_ok() {
                 *store.last_title.lock().unwrap_or_else(|p| p.into_inner()) = Some(title);
             }
         }

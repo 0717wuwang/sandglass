@@ -1,3 +1,4 @@
+import { convertFileSrc } from '@tauri-apps/api/core';
 import { Pause, Play, Volume2, VolumeX } from 'lucide-react';
 import { useRef, useState } from 'react';
 
@@ -20,7 +21,7 @@ export function MaterialVideo({ token }: { token: string }) {
   };
   if (failed) return <p role="alert" className="m-auto p-5">无法播放这段视频，请用默认应用打开</p>;
   return <>
-    <video ref={ref} playsInline preload="metadata" src={'sgvideo://localhost/' + token}
+    <video ref={ref} playsInline preload="metadata" src={convertFileSrc(token, 'sgvideo')}
       onClick={toggle} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)}
       onDurationChange={e => setDuration(Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : 0)}
       onTimeUpdate={e => setTime(e.currentTarget.currentTime)} onError={() => setFailed(true)}

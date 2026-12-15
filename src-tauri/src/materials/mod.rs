@@ -4,6 +4,9 @@ mod directory;
 mod media;
 #[cfg(target_os = "macos")]
 mod pdf;
+#[cfg(windows)]
+#[path = "pdf_windows.rs"]
+mod pdf;
 
 pub use media::{stream, Media};
 use serde::{Deserialize, Serialize};
@@ -92,16 +95,21 @@ impl Target {
         } else {
             self.binding(&db).await?
         };
-        let raw = self.root.trim();
-        let path = if raw == "~" || raw.starts_with("~/") {
-            let home = std::env::var_os("HOME").ok_or(Failure::Missing)?;
-            PathBuf::from(home).join(raw.strip_prefix("~/").unwrap_or(""))
-        } else {
-            PathBuf::from(raw)
-        };
+        let path = crate::desktop::local_path(&self.root).map_err(|_| Failure::Outside)?;
         let relative = self.relative.clone();
         blocking(move || checked_path(&path, &relative, &kind)).await
     }
+}
+
+fn is_link(meta: &fs::Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        // FILE_ATTRIBUTE_REPARSE_POINT covers junctions as well as symlinks.
+        meta.file_attributes() & 0x400 != 0
+    }
+    #[cfg(not(windows))]
+    meta.is_symlink()
 }
 
 fn checked_path(bound: &Path, relative: &str, kind: &str) -> Result<PathBuf, Failure> {
@@ -121,8 +129,12 @@ fn checked_path(bound: &Path, relative: &str, kind: &str) -> Result<PathBuf, Fai
         if !meta.is_dir() || name.to_string_lossy().starts_with('.') {
             return Err(Failure::Outside);
         }
+        #[cfg(windows)]
+        if name.to_string_lossy().contains(':') {
+            return Err(Failure::Outside);
+        }
         path.push(name);
-        if fs::symlink_metadata(&path)?.is_symlink() {
+        if is_link(&fs::symlink_metadata(&path)?) {
             return Err(Failure::Outside);
         }
     }
@@ -233,15 +245,9 @@ pub async fn inspect_material(
             delivery::verify_copy(&path)?;
         }
         if matches!(action, Action::Open | Action::Reveal) {
-            let mut cmd = std::process::Command::new("/usr/bin/open");
-            if matches!(action, Action::Reveal) {
-                cmd.arg("-R");
-            }
-            return if cmd.arg(path).status()?.success() {
-                Ok(ResultView::Opened)
-            } else {
-                Err(Failure::Unreadable)
-            };
+            crate::desktop::open_path(&path, matches!(action, Action::Reveal))
+                .map_err(|_| Failure::Unreadable)?;
+            return Ok(ResultView::Opened);
         }
         let meta = fs::metadata(&path)?;
         if meta.is_dir() {
@@ -288,7 +294,7 @@ pub async fn material_content(
         } else {
             &path
         }) {
-            #[cfg(target_os = "macos")]
+            #[cfg(any(target_os = "macos", windows))]
             "pdf" => pdf::render(&path, page).map(tauri::ipc::Response::new),
             mime if mime.starts_with("image/") => {
                 const MAX: u64 = 24 * 1024 * 1024;

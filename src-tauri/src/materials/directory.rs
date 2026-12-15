@@ -27,10 +27,12 @@ fn entry(root: &Path, item: fs::DirEntry) -> Option<Entry> {
     }
     // DirEntry::metadata 不跟随符号链接，也跳过套接字等特殊文件。
     let meta = item.metadata().ok()?;
-    if !meta.is_file() && !meta.is_dir() {
+    if super::is_link(&meta) || (!meta.is_file() && !meta.is_dir()) {
         return None;
     }
     let relative = item.path().strip_prefix(root).ok()?.to_str()?.to_owned();
+    #[cfg(windows)]
+    let relative = relative.replace('\\', "/");
     let modified = meta
         .modified()
         .ok()?

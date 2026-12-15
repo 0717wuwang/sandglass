@@ -17,9 +17,11 @@ impl Drop for Scratch {
 #[test]
 fn only_current_binding_of_the_selected_project_is_accepted() {
     let d = Scratch::new();
-    let url = format!("sqlite:{}?mode=rwc", d.0.join("test.db").display());
+    let path = d.0.join("资料 %20.db");
+    let url = format!("{}?mode=rwc", crate::database::sqlite_url(&path));
     tauri::async_runtime::block_on(async {
         let mut db = SqliteConnection::connect(&url).await.unwrap();
+        assert!(path.is_file());
         sqlx::query("CREATE TABLE sandglass_kv (key TEXT, value TEXT)")
             .execute(&mut db)
             .await
@@ -176,6 +178,16 @@ fn video_seek_suffix_and_bad_range() {
     assert_eq!(r.body(), b"345");
     assert_eq!(get("bytes=-2").body(), b"89");
     assert_eq!(get("bytes=10-").status(), 416);
+    std::thread::scope(|scope| {
+        for i in 0..8 {
+            let get = &get;
+            scope.spawn(move || {
+                for _ in 0..100 {
+                    assert_eq!(get(&format!("bytes={i}-{i}")).body(), &[b'0' + i]);
+                }
+            });
+        }
+    });
     fs::OpenOptions::new()
         .write(true)
         .open(&path)
@@ -185,7 +197,7 @@ fn video_seek_suffix_and_bad_range() {
     assert_eq!(get("bytes=0-").body().len(), 2 * 1024 * 1024);
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 #[test]
 fn pdf_renders_only_requested_page_with_count() {
     let d = Scratch::new();
@@ -222,7 +234,10 @@ fn pdf_renders_only_requested_page_with_count() {
         .read_info()
         .unwrap();
     let mut rgba = vec![0; reader.output_buffer_size().unwrap()];
-    reader.next_frame(&mut rgba).unwrap();
-    assert!(rgba.chunks_exact(4).any(|pixel| pixel == [255, 0, 0, 255]));
+    let info = reader.next_frame(&mut rgba).unwrap();
+    assert_eq!((info.width, info.height), (1600, 1200));
+    let channels = info.color_type.samples();
+    assert!(matches!(channels, 3 | 4));
+    assert!(rgba.chunks_exact(channels).any(|pixel| pixel[..3] == [255, 0, 0]));
     assert_eq!(pdf::render(&path, 3), Err(Failure::Changed));
 }

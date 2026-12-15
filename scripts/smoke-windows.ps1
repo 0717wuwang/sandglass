@@ -9,18 +9,71 @@ if ($install.ExitCode -ne 0) { throw "NSIS exited with $($install.ExitCode)" }
 $exe = Join-Path $dir 'sandglass.exe'
 $bridge = Join-Path $dir 'mcp/sandglass-mcp.mjs'
 if (!(Test-Path $bridge)) { throw 'Missing MCP bridge' }
-$app = Start-Process $exe -PassThru
-try {
+$access = Join-Path $data 'agent-access'
+$config = Join-Path $data 'agent.json'
+function Start-Preview([bool]$enabled) {
+    $app = Start-Process $exe -PassThru
     for ($i = 0; $i -lt 60; $i++) {
         Start-Sleep 1
         $app.Refresh()
         if ($app.HasExited) { throw "Unexpected exit $($app.ExitCode)" }
-        if ($app.MainWindowHandle -and (Test-Path "$data/sandglass.db")) {
+        if ($app.MainWindowHandle -ne [IntPtr]::Zero -and $app.MainWindowTitle -match 'Sandglass' -and
+            (Test-Path "$data/sandglass.db") -and (Test-Path $access) -and (!$enabled -or (Test-Path $config))) {
             Write-Host "Window ready: $($app.MainWindowTitle)"
-            break
+            return $app
         }
     }
-    if (!$app.MainWindowHandle -or !(Test-Path "$data/sandglass.db")) { throw 'Window or database missing' }
+    $app.Kill()
+    throw "Startup timeout: window '$($app.MainWindowTitle)', access $(Test-Path $access), bridge $(Test-Path $config)"
+}
+
+function Test-Bridge([string]$method, [hashtable]$params, [string]$expected, [bool]$reject = $false) {
+    $request = @{ jsonrpc = '2.0'; id = 1; method = 'tools/call'; params = @{ name = $method; arguments = $params } }
+    $response = $request | ConvertTo-Json -Depth 5 -Compress | node $bridge | ConvertFrom-Json
+    if ($LASTEXITCODE -ne 0 -or !$response.result -or [bool]$response.result.isError -ne $reject -or
+        $response.result.content[0].text -notmatch $expected) {
+        throw "Unexpected MCP result for $method (expected error: $reject)"
+    }
+    Write-Host "MCP $method OK (expected error: $reject)"
+}
+
+$app = Start-Preview $false
+try {
+    if ((Get-Content -Raw $access) -ne 'disabled' -or (Test-Path $config)) { throw 'MCP must start disabled' }
+    Test-Bridge get_today @{} '关着' $true
+    $second = Start-Process $exe -PassThru
+    if (!$second.WaitForExit(15000) -or $app.HasExited) { throw 'Single-instance check failed' }
 } finally {
     if (!$app.HasExited) { $app.Kill(); $app.WaitForExit() }
 }
+
+# Only this disposable, initially empty CI profile is opted in. Never read or print the token.
+Set-Content $access enabled -NoNewline -Encoding utf8NoBOM
+$env:SANDGLASS_MCP_LIVE_ONLY = '1'
+$project = 'Windows CI 资料'
+$task = '重启后复查'
+try {
+    $app = Start-Preview $true
+    $acl = Get-Acl $config
+    $rules = $acl.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier])
+    $user = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
+    if (!$acl.AreAccessRulesProtected -or $rules.Count -ne 1 -or $rules[0].IdentityReference -ne $user) {
+        throw 'MCP connection file is not restricted to the current account'
+    }
+    Test-Bridge get_today @{} 'todo'
+    Test-Bridge create_project @{ title = $project } 'id'
+    Test-Bridge add_task @{ project_id = $project; title = $task } 'id'
+    $app.Kill()
+    $app.WaitForExit()
+    $app = Start-Preview $true
+    Test-Bridge get_project @{ project_id = $project } $task
+    $app.Kill()
+    $app.WaitForExit()
+    Remove-Item Env:SANDGLASS_MCP_LIVE_ONLY
+    Test-Bridge get_project @{ project_id = $project } "(?s)$task.*只读"
+    Test-Bridge add_task @{ title = 'Forbidden' } '写入需要' $true
+} finally {
+    if (!$app.HasExited) { $app.Kill(); $app.WaitForExit() }
+    Set-Content $access disabled -NoNewline -Encoding utf8NoBOM
+}
+Test-Bridge get_today @{} '关着' $true

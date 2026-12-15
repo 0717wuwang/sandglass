@@ -75,7 +75,7 @@ pub struct AgentEnv {
 }
 
 fn home() -> PathBuf {
-    PathBuf::from(std::env::var("HOME").unwrap_or_default())
+    std::env::home_dir().unwrap_or_default()
 }
 
 /// 跑一段命令，超时就杀掉
@@ -108,6 +108,12 @@ fn run_with_timeout(mut cmd: Command, timeout: Duration) -> Option<String> {
     None
 }
 
+#[cfg(windows)]
+fn probe_shell() -> HashMap<String, PathBuf> {
+    HashMap::new()
+}
+
+#[cfg(not(windows))]
 /// 从图形界面启动的应用拿不到终端里的 PATH（nvm、Homebrew），所以用登录 + 交互 shell 去找
 fn probe_shell() -> HashMap<String, PathBuf> {
     let shell = std::env::var_os("SHELL")
@@ -171,14 +177,31 @@ fn path_candidates(name: &str) -> impl Iterator<Item = PathBuf> + '_ {
     let mut dirs: Vec<PathBuf> = std::env::var_os("PATH")
         .map(|value| std::env::split_paths(&value).collect())
         .unwrap_or_default();
+    #[cfg(windows)]
+    {
+        dirs.extend(env_path("ProgramFiles").map(|p| p.join("nodejs")));
+        dirs.extend(env_path("APPDATA").map(|p| p.join("npm")));
+        dirs.push(home().join(".local/bin"));
+    }
+    #[cfg(not(windows))]
     dirs.extend(["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"].map(PathBuf::from));
     dirs.into_iter()
         .filter(|p| p.is_absolute())
-        .map(move |p| p.join(name))
+        .flat_map(move |p| {
+            let suffixes: &[&str] = if cfg!(windows) {
+                if name == "node" { &[".exe"] } else { &[".exe", ".cmd"] }
+            } else { &[""] };
+            suffixes.iter().map(move |s| p.join(format!("{name}{s}")))
+        })
 }
 
 fn node_command(node: &Path) -> Command {
     let mut cmd = Command::new(node);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x08000000);
+    }
     cmd.env_remove("NODE_OPTIONS").env_remove("NODE_PATH");
     cmd
 }
@@ -195,7 +218,7 @@ fn detect_node(found: &HashMap<String, PathBuf>) -> NodeInfo {
         .into_iter()
         .chain(path_candidates("node"))
     {
-        if !path.is_file() || !path.ends_with("node") || detected.path.as_deref() == path.to_str() {
+        if !path.is_file() || !path.ends_with(if cfg!(windows) { "node.exe" } else { "node" }) || detected.path.as_deref() == path.to_str() {
             continue;
         }
         let mut cmd = node_command(&path);
@@ -352,7 +375,9 @@ fn registration(
         section,
         enablement_config_path: None,
         enabled: flag != disabled,
-        stale: !bridge.is_empty() && script != bridge,
+        stale: !bridge.is_empty() && if cfg!(windows) {
+            !script.replace('/', "\\\\").eq_ignore_ascii_case(&bridge.replace('/', "\\\\"))
+        } else { script != bridge },
     })
 }
 
@@ -642,6 +667,13 @@ fn check(app: &AppHandle) -> AgentEnv {
     let pi_dir = env_path("PI_CODING_AGENT_DIR")
         .or_else(|| found.get("PI_CODING_AGENT_DIR").cloned())
         .unwrap_or_else(|| h.join(".pi/agent"));
+    #[cfg(windows)]
+    let app_exists = |name: &str| {
+        let name = name.trim_end_matches(".app");
+        [env_path("LOCALAPPDATA").map(|p| p.join("Programs")), env_path("ProgramFiles"), env_path("LOCALAPPDATA")]
+            .into_iter().flatten().any(|dir| dir.join(name).join(format!("{name}.exe")).is_file())
+    };
+    #[cfg(not(windows))]
     let app_exists = |name: &str| {
         Path::new("/Applications").join(name).is_dir() || h.join("Applications").join(name).is_dir()
     };
@@ -667,6 +699,9 @@ fn check(app: &AppHandle) -> AgentEnv {
             "claude-desktop",
             "Claude 桌面版",
             app_exists("Claude.app"),
+            #[cfg(windows)]
+            env_path("APPDATA").unwrap_or_else(|| h.join("AppData/Roaming")).join("Claude/claude_desktop_config.json"),
+            #[cfg(not(windows))]
             h.join("Library/Application Support/Claude/claude_desktop_config.json"),
             &bridge,
         ),
@@ -1116,11 +1151,7 @@ mod tests {
 
     #[test]
     fn rejects_invalid_selftest_results() {
-        let node = std::env::var_os("PATH").and_then(|path| {
-            std::env::split_paths(&path)
-                .map(|dir| dir.join("node"))
-                .find(|path| path.is_file())
-        });
+        let node = path_candidates("node").find(|path| path.is_file());
         let node = node.expect("Node is required to build the MCP bridge");
         let dir = std::env::temp_dir().join(format!("sg-selftest-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();

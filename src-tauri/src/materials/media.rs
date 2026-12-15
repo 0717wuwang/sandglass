@@ -101,7 +101,20 @@ pub(super) fn chunk(file: &File, req: &Request<Vec<u8>>) -> std::io::Result<Resp
     let mut bytes = vec![0u8; (end - start + 1) as usize];
     #[cfg(unix)]
     std::os::unix::fs::FileExt::read_exact_at(file, &mut bytes, start)?;
-    #[cfg(not(unix))]
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::FileExt;
+        // Each read supplies its own offset. Cloned handles would share the seek cursor.
+        let mut done = 0;
+        while done < bytes.len() {
+            let n = file.seek_read(&mut bytes[done..], start + done as u64)?;
+            if n == 0 {
+                return Err(std::io::ErrorKind::UnexpectedEof.into());
+            }
+            done += n;
+        }
+    }
+    #[cfg(not(any(unix, windows)))]
     {
         use std::io::{Read, Seek, SeekFrom};
         let mut f = file.try_clone()?;

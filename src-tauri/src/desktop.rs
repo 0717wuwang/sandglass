@@ -45,7 +45,40 @@ fn toggle_popover(app: &AppHandle, rect: Rect) {
     }
 }
 
-/// 在菜单栏图标下方打开快捷面板
+#[cfg(any(windows, test))]
+pub(crate) fn fit_to_work_area(
+    area: &tauri::PhysicalRect<i32, u32>, (x, y): (f64, f64), (w, h): (f64, f64),
+) -> tauri::PhysicalPosition<i32> {
+    let fit = |v: f64, origin: i32, span: u32, length: f64| {
+        let min = origin as f64;
+        v.round().clamp(min, min + (span as f64 - length.ceil()).max(0.0)) as i32
+    };
+    tauri::PhysicalPosition::new(
+        fit(x, area.position.x, area.size.width, w),
+        fit(y, area.position.y, area.size.height, h),
+    )
+}
+
+#[cfg(any(windows, test))]
+fn panel_bounds(
+    area: &tauri::PhysicalRect<i32, u32>, scale: f64, rect: Rect,
+) -> (tauri::PhysicalPosition<i32>, tauri::PhysicalSize<u32>) {
+    let pos = rect.position.to_physical::<f64>(scale);
+    let icon = rect.size.to_physical::<f64>(scale);
+    let width = (384.0 * scale).round().min(area.size.width as f64);
+    let height = (520.0 * scale).round().min(area.size.height as f64);
+    let x = pos.x + (icon.width - width) / 2.0;
+    let below = pos.y + icon.height + 6.0 * scale;
+    let y = if below + height <= area.position.y as f64 + area.size.height as f64 {
+        below
+    } else {
+        pos.y - 6.0 * scale - height
+    };
+    (fit_to_work_area(area, (x, y), (width, height)),
+     tauri::PhysicalSize::new(width as u32, height as u32))
+}
+
+/// 根据托盘所在屏幕放置快捷面板
 fn show_popover(app: &AppHandle, rect: Rect) {
     let Some(popover) = app.get_webview_window("popover") else {
         show_main_window(app);
@@ -69,29 +102,39 @@ fn show_popover(app: &AppHandle, rect: Rect) {
     }).or_else(|| popover.current_monitor().ok().flatten());
     let scale = monitor.as_ref().map(|m| m.scale_factor())
         .unwrap_or_else(|| popover.scale_factor().unwrap_or(2.0));
-    let tray_pos = rect.position.to_physical::<f64>(scale);
-    let tray_size = rect.size.to_physical::<f64>(scale);
-    let width = 384.0 * scale;
-
-    let mut x = tray_pos.x + (tray_size.width / 2.0) - (width / 2.0);
-    let y = tray_pos.y + tray_size.height + (6.0 * scale);
-
+    #[cfg(windows)]
     if let Some(monitor) = monitor {
-        let m_pos = monitor.position();
-        let m_size = monitor.size();
-        let min_x = m_pos.x as f64 + (10.0 * scale);
-        let max_x = (m_pos.x as f64 + m_size.width as f64) - width - (10.0 * scale);
-        if max_x >= min_x {
-            x = x.clamp(min_x, max_x);
-        }
+        let (position, size) = panel_bounds(monitor.work_area(), scale, rect);
+        let _ = popover.set_position(position);
+        let _ = popover.set_size(size);
     }
 
-    // AppKit 会按面板移动前的屏幕换算物理位置，跨屏时直接传目标逻辑坐标。
-    #[cfg(target_os = "macos")]
-    let position = tauri::LogicalPosition::new(x / scale, y / scale);
-    #[cfg(not(target_os = "macos"))]
-    let position = tauri::PhysicalPosition::new(x.round() as i32, y.round() as i32);
-    let _ = popover.set_position(position);
+    #[cfg(not(windows))]
+    {
+        let tray_pos = rect.position.to_physical::<f64>(scale);
+        let tray_size = rect.size.to_physical::<f64>(scale);
+        let width = 384.0 * scale;
+
+        let mut x = tray_pos.x + (tray_size.width / 2.0) - (width / 2.0);
+        let y = tray_pos.y + tray_size.height + (6.0 * scale);
+
+        if let Some(monitor) = monitor {
+            let m_pos = monitor.position();
+            let m_size = monitor.size();
+            let min_x = m_pos.x as f64 + (10.0 * scale);
+            let max_x = (m_pos.x as f64 + m_size.width as f64) - width - (10.0 * scale);
+            if max_x >= min_x {
+                x = x.clamp(min_x, max_x);
+            }
+        }
+
+        // AppKit 会按面板移动前的屏幕换算物理位置，跨屏时直接传目标逻辑坐标。
+        #[cfg(target_os = "macos")]
+        let position = tauri::LogicalPosition::new(x / scale, y / scale);
+        #[cfg(not(target_os = "macos"))]
+        let position = tauri::PhysicalPosition::new(x.round() as i32, y.round() as i32);
+        let _ = popover.set_position(position);
+    }
     let _ = popover.show();
     let _ = popover.set_focus();
     let _ = app.emit("sandglass:popover-opened", ());
@@ -162,6 +205,7 @@ pub fn set_tray_labels(app: AppHandle, labels: TrayLabels) -> Result<(), String>
         items.review.set_text(&labels.review).map_err(|e| e.to_string())?;
         items.quit.set_text(&labels.quit).map_err(|e| e.to_string())?;
     }
+    #[cfg(not(windows))]
     if let Some(tray) = app.tray_by_id("main-tray") {
         tray.set_tooltip(Some(&labels.tooltip)).map_err(|e| e.to_string())?;
         let icon = tauri::image::Image::from_bytes(tray_icon_bytes(&labels.motif)).map_err(|e| e.to_string())?;
@@ -229,6 +273,11 @@ pub fn setup_tray(app: &mut App) -> tauri::Result<()> {
             }
         });
 
+    #[cfg(windows)]
+    if let Some(icon) = app.default_window_icon().cloned() {
+        builder = builder.icon(icon);
+    }
+    #[cfg(not(windows))]
     if let Ok(tray_icon) = tauri::image::Image::from_bytes(tray_icon_bytes("sandglass")) {
         builder = builder.icon(tray_icon);
     } else if let Some(icon) = app.default_window_icon().cloned() {
@@ -290,38 +339,51 @@ pub fn open_data_directory(app: AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 pub fn open_local_path_cmd(path: String) -> Result<(), String> {
-    let trimmed = path.trim();
-    if trimmed.is_empty() {
-        return Err("路径为空".to_string());
-    }
-
-    let expanded = if let Some(rest) = trimmed.strip_prefix("~/") {
-        let home = std::env::var("HOME").map_err(|_| "无法解析当前用户主目录".to_string())?;
-        std::path::PathBuf::from(home).join(rest)
-    } else if trimmed == "~" {
-        let home = std::env::var("HOME").map_err(|_| "无法解析当前用户主目录".to_string())?;
-        std::path::PathBuf::from(home)
-    } else {
-        std::path::PathBuf::from(trimmed)
-    };
-
+    let expanded = local_path(&path)?;
     if !expanded.exists() {
         return Err(format!("本机未找到该路径：{}", expanded.display()));
     }
+    open_path(&expanded, false)
+}
 
+pub(crate) fn local_path(path: &str) -> Result<std::path::PathBuf, String> {
+    let path = path.trim();
+    let path = match path.strip_prefix("~/").or_else(|| {
+        if cfg!(windows) { path.strip_prefix("~\\") } else { None }
+    }) {
+        Some(rest) => std::env::home_dir().ok_or("无法解析当前用户主目录")?.join(rest),
+        None if path == "~" => std::env::home_dir().ok_or("无法解析当前用户主目录")?,
+        None => std::path::PathBuf::from(path),
+    };
+    if !path.is_absolute() {
+        return Err("请使用本机绝对路径".into());
+    }
+    Ok(path)
+}
+
+pub(crate) fn open_path(path: &std::path::Path, reveal: bool) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        let path = dunce::simplified(path);
+        if reveal {
+            tauri_plugin_opener::reveal_item_in_dir(path)
+        } else {
+            tauri_plugin_opener::open_path(path, None::<&str>)
+        }.map_err(|error| format!("打开路径失败：{error}"))
+    }
     #[cfg(target_os = "macos")]
     {
-        std::process::Command::new("open")
-            .arg(&expanded)
-            .spawn()
-            .map_err(|error| format!("打开路径失败：{error}"))?;
-        Ok(())
+        let mut cmd = std::process::Command::new("/usr/bin/open");
+        if reveal {
+            cmd.arg("-R");
+        }
+        let status = cmd.arg(path).status().map_err(|error| format!("打开路径失败：{error}"))?;
+        if status.success() { Ok(()) } else { Err("打开路径失败".into()) }
     }
-
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(windows, target_os = "macos")))]
     {
-        let _ = expanded;
-        Err("当前平台暂未配置本地路径打开器".to_string())
+        let _ = (path, reveal);
+        Err("当前平台暂未配置本地路径打开器".into())
     }
 }
 
@@ -353,6 +415,25 @@ pub fn handle_window_event(window: &tauri::Window, event: &WindowEvent) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn panel_fits_top_bottom_and_small_secondary_work_areas() {
+        use tauri::{PhysicalPosition as Pos, PhysicalRect, PhysicalSize as Size};
+        for scale in [1.0, 1.25, 1.5, 2.0] {
+            let mut area = PhysicalRect { position: Pos::new(-1920, 0), size: Size::new(1920, 1080) };
+            let anchor = |y| Rect { position: Pos::new(-32, y).into(), size: Size::new(32, 32).into() };
+            let (p, s) = panel_bounds(&area, scale, anchor(1080));
+            assert_eq!(p.x + s.width as i32, 0);
+            assert!(p.y >= 0 && p.y + s.height as i32 <= 1080);
+            let (p, _) = panel_bounds(&area, scale, anchor(-32));
+            assert!(p.y >= 0 && p.y <= 12);
+            area.size = Size::new(600, 480);
+            let (p, s) = panel_bounds(&area, scale, anchor(480));
+            assert_eq!(p.y, 0);
+            assert_eq!(s.height, 480);
+            assert!(p.x >= -1920 && p.x + s.width as i32 <= -1320);
+        }
+    }
 
     #[test]
     fn desktop_state_defaults_to_close_to_tray_without_quitting() {

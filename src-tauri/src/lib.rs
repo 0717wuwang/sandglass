@@ -11,7 +11,12 @@ mod updater;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let app = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(windows)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
+        desktop::show_main_window(app);
+    }));
+    let app = builder
         .manage(desktop::DesktopState::default())
         .manage(orb::OrbState::default())
         .manage(timer::TimerStore::default())

@@ -19,7 +19,13 @@ pub fn database_url(app: &AppHandle) -> Result<String, String> {
     std::fs::create_dir_all(&directory)
         .map_err(|error| format!("无法创建应用数据目录：{error}"))?;
     let path = directory.join("sandglass.db");
-    Ok(format!("sqlite:{}", path.to_string_lossy()))
+    Ok(sqlite_url(&path))
+}
+
+// sqlx splits at '?' before percent-decoding the filename, including Windows' verbatim prefix.
+pub(crate) fn sqlite_url(path: &std::path::Path) -> String {
+    let name = path.to_string_lossy().replace('%', "%25").replace('?', "%3F");
+    format!("sqlite:{name}")
 }
 
 #[tauri::command]
@@ -86,7 +92,7 @@ pub async fn execute_transaction(
 
 #[cfg(test)]
 mod tests {
-    use super::{execute_transaction_at, SqlStatement};
+    use super::{execute_transaction_at, sqlite_url, SqlStatement};
     use sqlx::{Connection, Row, SqliteConnection};
     use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -102,7 +108,7 @@ mod tests {
                 std::process::id()
             ));
             std::fs::File::create(&path).expect("create test database");
-            let url = format!("sqlite:{}", path.to_string_lossy());
+            let url = sqlite_url(&path);
             let mut connection = SqliteConnection::connect(&url).await.expect("connect");
             sqlx::query("CREATE TABLE items (id TEXT PRIMARY KEY)")
                 .execute(&mut connection)
