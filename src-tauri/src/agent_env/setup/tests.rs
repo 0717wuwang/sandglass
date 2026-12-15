@@ -152,6 +152,21 @@ fn skip_conflicting_disabled_local_and_unknown_configs_without_backup() {
 }
 
 #[test]
+fn registration_for_another_workspace_is_reported_and_left_alone() {
+    let (_tmp, mut env) = fixture(&["cursor"]);
+    assert!(run(&mut env, Action::Connect));
+    let file = env.clients[0].config_path.clone();
+    let before = fs::read(&file).unwrap();
+    env.data_dir.push_str("-different");
+    apply(&mut env, &[], None).unwrap();
+    let json = serde_json::to_value(&env.clients[0]).unwrap();
+    assert_eq!(json["registrations"][0]["otherWorkspace"], true);
+    assert!(env.clients[0].setup_action.is_none());
+    assert!(!run(&mut env, Action::Disconnect));
+    assert_eq!(fs::read(file).unwrap(), before);
+}
+
+#[test]
 fn edited_and_manually_created_entries_are_not_owned() {
     let (_tmp, mut env) = fixture(&["cursor"]);
     assert!(run(&mut env, Action::Connect));

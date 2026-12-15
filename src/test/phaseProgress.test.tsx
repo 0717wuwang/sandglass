@@ -5,6 +5,7 @@ import { computeProjectHealth } from '../domain/telemetry';
 import type { Project, Task } from '../domain/types';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { ProjectsView } from '../views/ProjectsView';
+import { PhasesPanel } from '../views/projects/PhasesPanel';
 import { DeliveryCheckDialog } from '../components/DeliveryCheckDialog';
 
 const seed = createSeedSnapshot();
@@ -33,6 +34,18 @@ afterEach(() => {
   cleanup();
   useSandglassStore.setState(initial, true);
   Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+});
+
+it.each([1, 3, 20, 28])('阶段有 %i 个任务时，点阵保持等宽高，任务总数不截断', total => {
+  const tasks = Array.from({ length: total }, (_, i) => ({
+    ...task, id: String(i), waitingOn: null, waitingFor: null,
+  }));
+  render(<PhasesPanel project={project} projectTasks={tasks} focusedTarget={null} />);
+  const meter = screen.getByText(`任务 0/${total}`).querySelector<HTMLElement>('[aria-hidden="true"]')!;
+  const dots = meter.querySelectorAll('span');
+  expect(dots).toHaveLength(Math.min(total, 20));
+  expect(dots[0].style.height).toBe('6px');
+  expect(meter.style.gridTemplateColumns).toBe(`repeat(${dots.length}, ${dots[0].style.height})`);
 });
 
 it('末阶段任务全部完成仍能直接验收封面，交付后仍待手动收尾', () => {

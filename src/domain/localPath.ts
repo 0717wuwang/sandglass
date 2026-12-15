@@ -12,6 +12,12 @@ export function pathForDisplay(value: string) {
 }
 
 export function pathKey(value: string, home: string | null) {
+  // 在 POSIX 上反斜杠可以是文件名的一部分。不能按 Windows 显示规则合并交付引用。
+  const windowsHome = home !== null && (/^[a-z]:(?:[\\/]|$)/i.test(home) || share.test(home));
+  if (!windowsHome && (value.startsWith('/') || value.startsWith('~'))) {
+    const literal = home !== null && (value === '~' || value.startsWith('~/')) ? home + value.slice(1) : value;
+    return literal.replace(/\/+$/, '') || '/';
+  }
   const path = pathForDisplay(value);
   const expanded = home !== null && (path === '~' || path.startsWith('~/'))
     ? pathForDisplay(home + path.slice(1)) : path;

@@ -54,6 +54,15 @@ afterEach(() => {
 });
 
 describe('本地 Agent 接入', () => {
+  it('桥文件相同但指向另一工作台时提示核对，不提供断开或重复登记', async () => {
+    openSettings([client('cursor', 'Cursor', { registered: true, registrations: [{
+      name: 'sandglass', configPath: '/tmp/cursor.json', project: null, section: 'mcpServers',
+      stale: false, enabled: true, otherWorkspace: true,
+    }] })]);
+    expect(await screen.findByText('指向其他工作台')).toBeVisible();
+    expect(screen.queryByRole('button', { name: /一键接入|断开/ })).toBeNull();
+  });
+
   it('复制一个带真实路径的批量提示词，跳过未检测到的助手及只有配置的 CLI', async () => {
     const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined);
     vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { clipboard: { writeText } }));

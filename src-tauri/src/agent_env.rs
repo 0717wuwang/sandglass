@@ -72,6 +72,9 @@ struct Registration {
     enablement_config_path: Option<String>,
     enabled: bool,
     stale: bool,
+    #[serde(skip)]
+    data_dir: Option<String>,
+    other_workspace: bool,
 }
 
 #[derive(Serialize)]
@@ -371,6 +374,14 @@ fn bridge_script<'a>(entry: &'a Value, section: &str) -> Option<&'a str> {
     }
 }
 
+fn same_path(left: &str, right: &str) -> bool {
+    if cfg!(windows) {
+        left.replace('\\', "/").eq_ignore_ascii_case(&right.replace('\\', "/"))
+    } else {
+        left == right
+    }
+}
+
 fn registration(
     name: &str,
     entry: &Value,
@@ -388,6 +399,14 @@ fn registration(
         Some(flag) => flag.as_bool()?,
         None => default,
     };
+    let args = if matches!(section, "mcp" | "mcp.servers") { &entry["command"] } else { &entry["args"] };
+    let args = strings(args).unwrap_or_default();
+    let start = args.iter().position(|&arg| arg == script).map_or(0, |i| i + 1);
+    let data_dir = if args.get(start) == Some(&"--data-dir") {
+        Some(args.get(start + 1).copied().unwrap_or_default())
+    } else {
+        entry["env"]["SANDGLASS_DATA_DIR"].as_str()
+    };
     Some(Registration {
         name: name.to_owned(),
         config_path: config.to_string_lossy().into_owned(),
@@ -395,9 +414,9 @@ fn registration(
         section,
         enablement_config_path: None,
         enabled: flag != disabled && entry.get("disabled") != Some(&Value::Bool(true)),
-        stale: !bridge.is_empty() && if cfg!(windows) {
-            !script.replace('\\', "/").eq_ignore_ascii_case(&bridge.replace('\\', "/"))
-        } else { script != bridge },
+        stale: !bridge.is_empty() && !same_path(script, bridge),
+        data_dir: data_dir.map(str::to_owned),
+        other_workspace: false,
     })
 }
 
@@ -542,6 +561,8 @@ fn claude_code(installed: bool, config: PathBuf, bridge: &str) -> ClientInfo {
                     enablement_config_path: None,
                     enabled: false,
                     stale: false,
+                    data_dir: None,
+                    other_workspace: false,
                 });
             }
         }

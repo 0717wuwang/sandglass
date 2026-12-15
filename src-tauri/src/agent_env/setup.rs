@@ -272,6 +272,12 @@ pub(super) fn apply(env: &mut AgentEnv, ids: &[String], action: Option<Action>) 
             *c = fresh;
             next = plan(c, &env.node, &env.bridge_path, &env.data_dir);
         }
+        for r in &mut c.registrations {
+            r.other_workspace = r
+                .data_dir
+                .as_deref()
+                .is_some_and(|dir| !super::same_path(dir, &env.data_dir));
+        }
         match next {
             Ok(change) => c.setup_action = Some(change.action),
             Err(note) => c.setup_note = Some(note),

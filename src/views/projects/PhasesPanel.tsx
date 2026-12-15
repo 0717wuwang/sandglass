@@ -344,8 +344,8 @@ export function PhasesPanel({ project, projectTasks, toolbar, phaseNav, work = p
 
               {(row.total > 0 || row.deliveries > 0 || row.blocked > 0) && <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--ink-secondary)]">
                 {row.total > 0 && <div className="inline-flex items-center gap-2">
-                  <div className="w-20"><PixelMeter blocks={Math.min(20, row.total)} height={6}
-                    value={100 * row.done / row.total} color={ms.done ? 'var(--success)' : 'var(--progress)'} /></div>
+                  <PixelMeter dots blocks={Math.min(20, row.total)} height={6}
+                    value={100 * row.done / row.total} color={ms.done ? 'var(--success)' : 'var(--progress)'} />
                   任务 {row.done}/{row.total}
                 </div>}
                 {row.deliveries > 0 && <span>交付 {row.delivered}/{row.deliveries}</span>}

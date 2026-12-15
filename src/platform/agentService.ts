@@ -313,6 +313,7 @@ export interface AgentClientInfo {
     enablementConfigPath?: string | null;
     enabled: boolean;
     stale: boolean;
+    otherWorkspace?: boolean;
   }[];
 }
 export interface AgentEnv {

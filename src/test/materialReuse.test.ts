@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { handleAgentRequest } from '../platform/agentService';
 import { createSeedSnapshot } from '../data/seed';
+import { normalizeSnapshot } from '../data/normalize';
 import { alsoUsedIn, setMaterialHomeDirectory } from '../domain/deliverables';
 import { useSandglassStore } from '../store/useSandglassStore';
 
@@ -12,6 +13,19 @@ const other = { ...source, id: 'b', title: '乙',
   deliverables: [{ ...source.deliverables[0], materialRefs: [{ id: 'y', evidence: true }] }] };
 const initial = useSandglassStore.getState();
 afterEach(() => { useSandglassStore.setState(initial, true); setMaterialHomeDirectory(null); });
+
+it.each([
+  ['~\\work\\report.txt', '~/work/report.txt'],
+  ['//Users/demo/a\\b', '//Users/demo/a/b'],
+])('Mac 上重新加载保留反斜杠原件 %s 与另一份交付证据', (first, second) => {
+  setMaterialHomeDirectory('/Users/demo');
+  const localPaths = [first, second].map((path, i) => ({ ...source.localPaths[0], id: String(i), path }));
+  const materialRefs = [{ id: '1', evidence: true }];
+  const project = { ...source, localPaths, deliverables: [{ ...source.deliverables[0], materialRefs }] };
+  const reloaded = normalizeSnapshot({ ...seed, projects: [project] }).projects[0];
+  expect(reloaded.localPaths).toEqual(localPaths);
+  expect(reloaded.deliverables[0].materialRefs).toEqual(materialRefs);
+});
 
 it('归一化路径并区分项目与交付引用，排除本项目、不同路径和归档', () => {
   setMaterialHomeDirectory('/Users/test');

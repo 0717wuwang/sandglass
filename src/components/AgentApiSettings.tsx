@@ -76,7 +76,8 @@ function RegistrationDetails({ client, entry, bridge }: { client: AgentClientInf
   }
   return (
     <div className="flex flex-col gap-1 break-words" style={{ color: 'var(--ink-muted)' }}>
-      <span>「{entry.name}」 · {location} · {entry.stale ? '旧路径' : entry.enabled ? '已登记' : '已停用'}</span>
+      <span>「{entry.name}」 · {location} · {entry.otherWorkspace ? '数据目录不同' : entry.stale ? '旧路径' : entry.enabled ? '已登记' : '已停用'}</span>
+      {entry.otherWorkspace && <span>请在助手中核对登记的数据目录是否正确。</span>}
       {entry.stale && bridge && (
         <>
           <span>在 {entry.configPath} 的 {section} 中，将对应登记的桥接路径更新为下方路径</span>
@@ -98,8 +99,9 @@ function ClientRow({ c, env, enabled, disabled, onChange }: {
   disabled: boolean;
   onChange: (action: AgentSetupAction, clients: AgentClientInfo[]) => void;
 }) {
-  const global = c.registrations.some((r) => r.project === null && r.enabled && !r.stale);
-  const issues = c.registrations.some((r) => r.stale || !r.enabled);
+  const global = c.registrations.some((r) => r.project === null && r.enabled && !r.stale && !r.otherWorkspace);
+  const otherWorkspace = c.registrations.some((r) => r.otherWorkspace);
+  const issues = otherWorkspace || c.registrations.some((r) => r.stale || !r.enabled);
   const good = global && !issues;
   const warn = c.registered && !good;
   const [open, setOpen] = useState(warn);
@@ -111,7 +113,7 @@ function ClientRow({ c, env, enabled, disabled, onChange }: {
     ? '已登记'
     : global
       ? '部分登记需检查'
-      : c.localOnly.length
+      : otherWorkspace ? '指向其他工作台' : c.localOnly.length
         ? `仅在 ${c.localOnly.length} 个目录登记`
         : c.stale
           ? '登记指向旧位置'

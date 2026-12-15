@@ -7,6 +7,7 @@ interface Segment {
 interface PixelMeterProps {
   blocks?: number;
   height?: number;
+  dots?: boolean; // 按个数显示时宽高相等，进度条仍平分可用宽度
   value?: number; // 0..100 for single-color progress
   color?: string;
   segments?: Segment[]; // multi-segment mode
@@ -19,6 +20,7 @@ interface PixelMeterProps {
 export function PixelMeter({
   blocks = 20,
   height = 8,
+  dots = false,
   value = 0,
   color = 'var(--accent)',
   segments,
@@ -46,8 +48,8 @@ export function PixelMeter({
 
   return (
     <div
-      className="grid w-full gap-[2.5px]"
-      style={{ gridTemplateColumns: `repeat(${blocks}, minmax(0, 1fr))` }}
+      className={dots ? 'grid shrink-0 gap-0.5' : 'grid w-full gap-[2.5px]'}
+      style={{ gridTemplateColumns: `repeat(${blocks}, ${dots ? height + 'px' : 'minmax(0, 1fr)'})` }}
       aria-hidden="true"
     >
       {fills.map((bg, idx) => (
