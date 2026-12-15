@@ -376,7 +376,7 @@ fn registration(
         enablement_config_path: None,
         enabled: flag != disabled,
         stale: !bridge.is_empty() && if cfg!(windows) {
-            !script.replace('/', "\\\\").eq_ignore_ascii_case(&bridge.replace('/', "\\\\"))
+            !script.replace('\\', "/").eq_ignore_ascii_case(&bridge.replace('\\', "/"))
         } else { script != bridge },
     })
 }
@@ -639,15 +639,22 @@ fn pi_client(
     info
 }
 
-fn check(app: &AppHandle) -> AgentEnv {
-    let bridge = app
+fn bridge_path(app: &AppHandle) -> Option<PathBuf> {
+    let path = app
         .path()
         .resolve(
             format!("mcp/{BRIDGE_FILE}"),
             tauri::path::BaseDirectory::Resource,
         )
-        .ok()
-        .filter(|p| p.is_file())
+        .ok()?;
+    // Tauri 规范化后的扩展盘符路径会让 Node 22/24 加载 .mjs 时返回 EISDIR。
+    #[cfg(windows)]
+    let path = dunce::simplified(&path).to_path_buf();
+    path.is_file().then_some(path)
+}
+
+fn check(app: &AppHandle) -> AgentEnv {
+    let bridge = bridge_path(app)
         .and_then(|p| p.into_os_string().into_string().ok())
         .unwrap_or_default();
     let found = probe_shell();
@@ -763,10 +770,7 @@ fn selftest(app: &AppHandle) -> SelfTest {
         millis: started.elapsed().as_millis(),
         error: Some(e.into()),
     };
-    let Ok(bridge) = app.path().resolve(
-        format!("mcp/{BRIDGE_FILE}"),
-        tauri::path::BaseDirectory::Resource,
-    ) else {
+    let Some(bridge) = bridge_path(app) else {
         return fail("找不到 MCP 桥文件");
     };
     let Ok(data_dir) = app.path().app_data_dir() else {
@@ -788,9 +792,6 @@ fn selftest_with(node: &Path, bridge: &Path, data_dir: &Path) -> SelfTest {
         millis: started.elapsed().as_millis(),
         error: Some(e.into()),
     };
-    if !bridge.is_file() {
-        return fail("找不到 MCP 桥文件");
-    }
     let child = node_command(node)
         .arg(bridge)
         .env("SANDGLASS_DATA_DIR", data_dir)
@@ -1147,6 +1148,22 @@ mod tests {
             config.to_str()
         );
         fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn registrations_require_a_node_compatible_windows_path() {
+        let bridge = r"D:\流沙 Preview\mcp\sandglass-mcp.mjs";
+        for (script, stale) in [
+            (bridge, false),
+            ("d:/流沙 Preview/mcp/sandglass-mcp.mjs", false),
+            (r"\\?\D:\流沙 Preview\mcp\sandglass-mcp.mjs", true),
+            (r"C:\流沙 Preview\mcp\sandglass-mcp.mjs", true),
+        ] {
+            let entry = serde_json::json!({"command": "node.exe", "args": [script]});
+            let info = registration("sandglass", &entry, "mcpServers", Path::new("test.json"), bridge);
+            assert_eq!(info.unwrap().stale, stale, "{script}");
+        }
     }
 
     #[test]

@@ -21,9 +21,10 @@ export function Onboarding() {
   const updateSettings = useSandglassStore((s) => s.updateSettings);
   const completeOnboarding = useSandglassStore((s) => s.completeOnboarding);
   const appearance = useAppearance();
-  const [step, setStep] = useState<0 | 1>(0);
+  // 入场动效只在进入步骤时确定，换主题时保留当前页面、焦点与动画进度。
+  const [{ step, tm }, setPage] = useState({ step: 0, tm: THEME_MOTION[settings.motif] });
+  const setStep = (step: 0 | 1) => setPage({ step, tm: THEME_MOTION[settings.motif] });
   const copy = MOTIFS[settings.motif];
-  const tm = THEME_MOTION[settings.motif];
 
   const finish = (startFresh: boolean) => void completeOnboarding({ startFresh });
 
@@ -41,7 +42,7 @@ export function Onboarding() {
     >
       <div data-tauri-drag-region className="absolute inset-x-0 top-0 h-10" />
 
-      <motion.div key={`${step}-${settings.motif}`} variants={tm.container} initial="hidden" animate="show" className="flex w-full max-w-[640px] flex-col items-center text-center">
+      <motion.div key={step} variants={tm.container} initial="hidden" animate="show" className="flex w-full max-w-[640px] flex-col items-center text-center">
         <motion.div
           variants={tm.item}
           style={step === 0 ? { width: 'clamp(150px, 28vh, 230px)', height: 'clamp(150px, 28vh, 230px)' } : { width: 'clamp(90px, 13vh, 130px)', height: 'clamp(90px, 13vh, 130px)' }}
@@ -78,7 +79,7 @@ export function Onboarding() {
                     key={m.key}
                     type="button"
                     aria-pressed={on}
-                    onClick={() => void updateSettings({ motif: m.key })}
+                    onClick={() => { if (!on) void updateSettings({ motif: m.key }); }}
                     data-motif={m.key}
                     data-theme={appearance}
                     className="flex flex-col items-start gap-1 rounded-[var(--radius-lg)] p-3 text-left transition-transform active:translate-y-[1px]"
@@ -115,7 +116,7 @@ export function Onboarding() {
                     key={opt.key}
                     type="button"
                     aria-pressed={on}
-                    onClick={() => void updateSettings({ themeMode: opt.key })}
+                    onClick={() => { if (!on) void updateSettings({ themeMode: opt.key }); }}
                     className="rounded-[var(--radius-sm)] px-3 py-1 font-medium"
                     style={{
                       background: on ? 'var(--bg-surface)' : 'transparent',

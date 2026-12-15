@@ -1,7 +1,12 @@
 $ErrorActionPreference = 'Stop'
-if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_OS -ne 'Windows') { throw 'Only run on a clean Windows CI runner' }
+if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_OS -ne 'Windows' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Only run on a clean Windows CI runner' }
 $data = Join-Path $env:APPDATA 'com.sandglass.workbench'
 if (Test-Path $data) { throw 'Expected a fresh profile' }
+# Match the reported installation: Node on D:, roaming data on C:, Unicode and spaces.
+$nodeDir = 'D:\流沙 Node'
+New-Item -ItemType Directory $nodeDir | Out-Null
+Copy-Item (Get-Command node.exe).Source $nodeDir
+$env:Path = "$nodeDir;$env:Path"
 $dir = Join-Path $env:RUNNER_TEMP '流沙 Preview'
 $setup = Get-Item 'src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe'
 $install = Start-Process $setup.FullName -ArgumentList "/S /D=$dir" -PassThru -Wait
@@ -89,7 +94,6 @@ $task = '重启后复查'
 try {
     # Elevated hosted runners ignore WebView2 environment overrides. Apply only to
     # this test executable on the disposable VM, only while creating its webviews.
-    if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Hosted CI only' }
     $key = 'HKLM:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
     if (!(Test-Path $key)) { New-Item -Path $key -Force | Out-Null }
     New-ItemProperty -Path $key -Name sandglass.exe -Value '--remote-debugging-port=9248' -PropertyType String | Out-Null
@@ -105,10 +109,8 @@ try {
         throw 'MCP connection file is not restricted to the current account'
     }
     Test-Bridge get_today @{} 'todo'
-    $browser = Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Where-Object { $_.CommandLine -match 'remote-debugging-port=9248' }
-    Write-Host "WebView2 with debug flag: $(@($browser).Count)"
     node ./scripts/check-windows-preview.mjs $bridge
-    if ($LASTEXITCODE -ne 0) { throw 'Installed app checks failed' }
+    if ($LASTEXITCODE -ne 0 -or ![PreviewWindow]::FindWorkbench($app.Id)) { throw 'Installed app checks failed' }
     Test-Bridge create_project @{ title = $project } 'id'
     Test-Bridge add_task @{ project_id = $project; title = $task } 'id'
     $app.Kill()

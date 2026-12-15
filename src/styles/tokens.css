@@ -19,6 +19,12 @@
   --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+:root[data-platform='windows'] {
+  --font-sans: 'Segoe UI Variable', 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif;
+  --font-mono: 'Cascadia Mono', Consolas, 'Microsoft YaHei UI', 'Microsoft YaHei', monospace;
+  --font-serif-fallback: var(--font-sans);
+}
+
 /* 流沙：方角、实体微偏移、宋体标题、沉降 */
 :root,
 [data-motif='sandglass'] {
@@ -29,7 +35,7 @@
   --radius-btn: 4px;
   --radius-bar: 1px;
   --radius-dot: 1px;
-  --font-display: 'Songti SC', 'STSong', 'Noto Serif SC', serif;
+  --font-display: 'Songti SC', 'STSong', 'Noto Serif SC', var(--font-serif-fallback, serif);
   --display-weight: 600;
   --label-font: var(--font-sans);
   --label-track: 0.02em;
@@ -514,7 +520,7 @@
   --radius-btn: 6px;
   --radius-bar: 3px;
   --radius-dot: 45% 12%;
-  --font-display: 'Songti SC', 'STSong', 'Noto Serif SC', serif;
+  --font-display: 'Songti SC', 'STSong', 'Noto Serif SC', var(--font-serif-fallback, serif);
   --display-weight: 700;
   --label-font: var(--font-mono);
   --label-track: 0.05em;

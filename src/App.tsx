@@ -316,7 +316,7 @@ export default function App() {
   }, [setHyperfocusOpen, setView]);
 
   // Apply theme & motif attributes to <html>
-  useEffect(() => {
+  useLayoutEffect(() => {
     const apply = () => {
       document.documentElement.dataset.theme = resolveTheme(settings.themeMode);
       document.documentElement.dataset.motif = settings.motif;

@@ -38,7 +38,7 @@ export function OrbView({
   onDragStart: () => void;
   onMenu: () => void;
 }) {
-  const press = useRef<{ x: number; y: number } | null>(null);
+  const press = useRef<{ id: number; x: number; y: number } | null>(null);
   const focus = face.kind === 'focus' ? face : null;
   const muted = focus?.paused ? 'var(--ink-muted)' : undefined;
 
@@ -50,22 +50,29 @@ export function OrbView({
       title={face.label}
       className={isWindows ? 'sg-orb sg-orb-windows' : 'sg-orb'}
       onPointerDown={(e) => {
-        if (e.button !== 0) return;
-        press.current = { x: e.clientX, y: e.clientY };
+        if (e.button !== 0 || e.isPrimary === false) return;
+        // WebView2 的第一帧移动就可能越过整个小条，让数字外层持续接收事件。
+        if (isWindows) e.currentTarget.setPointerCapture(e.pointerId);
+        press.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
       }}
       onPointerMove={(e) => {
         const p = press.current;
-        if (!p || Math.hypot(e.clientX - p.x, e.clientY - p.y) <= ORB_DRAG_THRESHOLD) return;
+        if (!p || p.id !== e.pointerId || Math.hypot(e.clientX - p.x, e.clientY - p.y) <= ORB_DRAG_THRESHOLD) return;
         press.current = null;
         onDragStart();
       }}
-      onPointerUp={() => {
-        if (!press.current) return;
+      onPointerUp={(e) => {
+        const p = press.current;
+        if (!p || p.id !== e.pointerId) return;
         press.current = null;
+        if (isWindows && Math.hypot(e.clientX - p.x, e.clientY - p.y) > ORB_DRAG_THRESHOLD) return;
         onRestore();
       }}
-      onPointerCancel={() => {
-        press.current = null;
+      onPointerCancel={(e) => {
+        if (press.current?.id === e.pointerId) press.current = null;
+      }}
+      onLostPointerCapture={(e) => {
+        if (press.current?.id === e.pointerId) press.current = null;
       }}
       onContextMenu={(e) => {
         e.preventDefault();

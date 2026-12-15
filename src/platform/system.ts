@@ -1,5 +1,7 @@
 // WebView2 supplies the native Windows user agent even when the app is started outside Tauri CLI.
 export const isWindows = typeof navigator !== 'undefined' && navigator.userAgent.includes('Windows NT');
+if (isWindows && typeof document !== 'undefined') document.documentElement.dataset.platform = 'windows';
+
 export const keys = isWindows
   ? { search: 'Ctrl+K', create: 'Ctrl+N', submit: 'Ctrl+Enter', sidebar: 'Ctrl+B' }
   : { search: '⌘K', create: '⌘N', submit: '⌘↵', sidebar: '⌃⌘S' };

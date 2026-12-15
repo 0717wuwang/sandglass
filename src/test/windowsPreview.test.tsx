@@ -1,5 +1,8 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import App from '../App';
+import { OrbView } from '../orb/OrbView';
+import { orbFace } from '../orb/orbFace';
+import { IDLE_TIMER } from '../platform/timerService';
 import '../views/SettingsView'; // Preload the real lazy route before timing the UI assertion.
 import { useSandglassStore } from '../store/useSandglassStore';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -66,6 +69,37 @@ it('Windows 提示使用 Ctrl 和资源管理器，MCP 登记保留空格、单�
   expect(setupFor({ ...client, commandPath: null }, env)?.text).toContain(JSON.stringify(env.bridgePath));
   const json = setupFor({ ...client, id: 'cursor' }, env)!;
   expect(JSON.parse(json.text).mcpServers.sandglass.args).toEqual([env.bridgePath]);
+});
+
+it('按住计时数字首帧就移出小条仍能拖动，失去捕获后不误展开', () => {
+  const timer = { ...IDLE_TIMER, running: true, startedAt: 1, resumedAt: 1, targetSeconds: 1500 };
+  const restore = vi.fn();
+  const drag = vi.fn();
+  const menu = vi.fn();
+  render(<OrbView face={orbFace(timer, 0, 'auto', 1)} motif="sandglass" onRestore={restore} onDragStart={drag} onMenu={menu} />);
+  const bar = screen.getByRole('button');
+  const digits = screen.getByText('25');
+  let target = document.body;
+  bar.setPointerCapture = () => { target = bar; };
+  function pointer(el: HTMLElement, type: string, x = 40, y = 16) {
+    fireEvent(el, Object.assign(new MouseEvent(type, { bubbles: true, button: 0, clientX: x, clientY: y }), { pointerId: 1 }));
+  }
+  pointer(digits, 'pointerdown');
+  pointer(target, 'pointermove', 75, 41);
+  pointer(target, 'pointermove', 82, 46);
+  pointer(target, 'pointerup', 82, 46);
+  expect(drag).toHaveBeenCalledTimes(1);
+  for (const type of ['lostpointercapture', 'pointercancel']) {
+    pointer(digits, 'pointerdown');
+    pointer(bar, type);
+    pointer(bar, 'pointerup');
+  }
+  expect(restore).not.toHaveBeenCalled();
+  pointer(digits, 'pointerdown');
+  pointer(bar, 'pointerup');
+  expect(restore).toHaveBeenCalledTimes(1);
+  fireEvent.contextMenu(digits);
+  expect(menu).toHaveBeenCalledTimes(1);
 });
 
 it('Windows 设置隐藏 Mac 更新入口，Ctrl+B 切换侧栏且不抢输入法按键', async () => {
