@@ -63,7 +63,11 @@ pub(super) fn read_config(path: &Path) -> Result<Option<String>, &'static str> {
     let mut text = String::new();
     File::open(path)
         .and_then(|f| f.take(LIMIT + 1).read_to_string(&mut text))
-        .map_err(|_| UNSAFE)?;
+        .map_err(|_error| {
+            #[cfg(all(test, windows))]
+            eprintln!("read configuration OS={:?}", _error.raw_os_error());
+            UNSAFE
+        })?;
     if text.len() as u64 > LIMIT {
         return Err(UNSAFE);
     }
@@ -171,6 +175,7 @@ fn replace(path: &Path, staged: NamedTempFile) -> Result<PathBuf, &'static str> 
 fn replace(path: &Path, staged: NamedTempFile) -> Result<PathBuf, &'static str> {
     use std::os::windows::{ffi::OsStrExt, fs::OpenOptionsExt};
     use windows::core::PCWSTR;
+    use windows::Win32::Foundation::GENERIC_READ;
     use windows::Win32::Storage::FileSystem::{
         ReplaceFileW, FILE_FLAG_OPEN_REPARSE_POINT, REPLACE_FILE_FLAGS, WRITE_DAC,
     };
@@ -189,13 +194,31 @@ fn replace(path: &Path, staged: NamedTempFile) -> Result<PathBuf, &'static str> 
             None,
         )
     }
-    .map_err(|_| if backup.exists() { RECOVER } else { FAILED })?;
+    .map_err(|_error| {
+        #[cfg(test)]
+        eprintln!("ReplaceFileW HRESULT={:x}", _error.code().0);
+        if backup.exists() {
+            RECOVER
+        } else {
+            FAILED
+        }
+    })?;
+    // GENERIC_READ 同时包含 READ_CONTROL 和读取文件属性的权限，仍只允许修改 DACL。
     let file = File::options()
-        .access_mode(WRITE_DAC.0)
+        .access_mode(GENERIC_READ.0 | WRITE_DAC.0)
         .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT.0)
+        .share_mode(0)
         .open(&backup)
-        .map_err(|_| RECOVER)?;
-    crate::agent::restrict_config(&file).map_err(|_| RECOVER)?;
+        .map_err(|_error| {
+            #[cfg(test)]
+            eprintln!("open backup OS={:?}", _error.raw_os_error());
+            RECOVER
+        })?;
+    crate::agent::restrict_config(&file).map_err(|_error| {
+        #[cfg(test)]
+        eprintln!("protect backup HRESULT={:x}", _error.code().0);
+        RECOVER
+    })?;
     Ok(backup)
 }
 
@@ -218,7 +241,11 @@ fn replace_existing(
         .ok_or(RECOVER)?
         .to_string_lossy()
         .into_owned();
-    let actual = read(&backup).map_err(|_| RECOVER)?.ok_or(RECOVER)?;
+    let actual = read(&backup).ok().flatten().ok_or_else(|| {
+        #[cfg(test)]
+        eprintln!("read displaced configuration failed");
+        RECOVER
+    })?;
     if read(path).map_err(|_| RECOVER)?.as_deref() != Some(after) {
         // 替换后又有其他写入，不能拿旧版本覆盖它。
         return Ok((name, true));
@@ -272,6 +299,32 @@ pub(super) fn save(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_displaced_config_is_private_to_the_current_user() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().canonicalize().unwrap().join("配置 文件.json");
+        fs::write(&path, "{}").unwrap();
+        let (backup, conflict) = save(&path, Some("{}"), "{ }", || Ok(())).unwrap();
+        assert!(!conflict);
+        let backup = path.with_file_name(backup.unwrap());
+        let checked = std::process::Command::new("powershell.exe")
+            .args(["-NoProfile", "-NonInteractive", "-Command", r#"
+                $ErrorActionPreference = 'Stop'
+                $acl = Get-Acl -LiteralPath $env:SG_TEST_BACKUP
+                $rules = $acl.GetAccessRules($true,$true,[System.Security.Principal.SecurityIdentifier])
+                if (!$acl.AreAccessRulesProtected -or $rules.Count -ne 1 -or $rules[0].IsInherited -or
+                    $rules[0].AccessControlType -ne 'Allow' -or
+                    $rules[0].IdentityReference.Value -ne [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value) { exit 1 }
+            "#])
+            .env("SG_TEST_BACKUP", dunce::simplified(&backup))
+            .output().unwrap();
+        assert!(
+            checked.status.success(),
+            "backup ACL is not restricted to the current user"
+        );
+    }
 
     #[test]
     fn a_change_after_the_last_read_survives_the_replace() {
