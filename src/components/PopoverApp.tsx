@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Check, Pause, Play, Volume2, VolumeX, ArrowUpRight, CalendarClock, FolderOpen, ListTodo } from 'lucide-react';
 import { listen } from '@tauri-apps/api/event';
@@ -47,6 +47,8 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
   const [winMinutes, setWinMinutes] = useState('');
   const [tab, setTab] = useState<'next' | 'todo' | 'due'>('next');
   const captureInput = useRef<HTMLInputElement>(null);
+  const dirty = !!(capture.trim() || (captureKind === 'win' && winMinutes.trim()));
+  useLayoutEffect(() => { desktopBridge.reportPopoverDraft(dirty); }, [dirty]);
   const todos = useMemo(() => personalTodos(tasks, todayIso()), [tasks]);
   // 到期事项只看不改：点一行打开主窗口的到期事项页（F8）
   const dueList = useMemo(() => dueItems.filter((i) => !i.endedAt).sort((a, b) => a.dueDate.localeCompare(b.dueDate)), [dueItems]);

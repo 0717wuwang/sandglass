@@ -229,6 +229,11 @@ pub async fn inspect_material(
     action: Action,
     offset: usize,
 ) -> Result<ResultView, Failure> {
+    let _write = if matches!(action, Action::SaveCopy) {
+        Some(crate::updater::WRITES.read().await)
+    } else {
+        None
+    };
     let path = target.resolve(&window).await?;
     blocking(move || {
         if matches!(action, Action::SaveCopy) {

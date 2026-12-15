@@ -796,6 +796,7 @@ pub async fn agent_setup(
     clients: Vec<String>,
     action: setup::Action,
 ) -> Result<AgentEnv, String> {
+    let _write = crate::updater::WRITES.read().await;
     main_only(&window)?;
     tauri::async_runtime::spawn_blocking(move || {
         static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());

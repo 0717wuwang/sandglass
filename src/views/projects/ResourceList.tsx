@@ -51,7 +51,7 @@ function EditRow({ project, item, onSave, onCancel }: { project: Project; item: 
   };
 
   return (
-    <form data-unsaved
+    <form data-unsaved={label !== item.label || value !== valueOf(item) || (isLink(item) ? linkKind : kind) !== item.kind || undefined}
       onSubmit={(e) => {
         e.preventDefault();
         const v = value.trim();

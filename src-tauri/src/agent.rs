@@ -276,19 +276,18 @@ fn handle(
     let (tx, rx) = mpsc::channel();
     pending.lock().unwrap().insert(id, tx);
     if app.emit_to("main", "agent-request", AgentRequest { id, body: req.body, generation, expires_at }).is_err() {
-        pending.lock().unwrap().remove(&id);
-        return respond(&stream, "503 Service Unavailable", &error_body("主窗口不可用"));
-    }
-    match rx.recv_timeout(REPLY_TIMEOUT) {
-        Ok(_) if stop.load(Ordering::SeqCst) => {
-            respond(&stream, "403 Forbidden", &error_body("本地 Agent 接口已关闭"));
-        }
-        Ok(body) => respond(&stream, "200 OK", &body),
-        Err(_) => {
-            pending.lock().unwrap().remove(&id);
-            respond(&stream, "504 Gateway Timeout", &error_body("应用没有及时响应，请先读取确认操作是否已生效"))
+        respond(&stream, "503 Service Unavailable", &error_body("主窗口不可用"));
+    } else {
+        match rx.recv_timeout(REPLY_TIMEOUT) {
+            Ok(_) if stop.load(Ordering::SeqCst) => {
+                respond(&stream, "403 Forbidden", &error_body("本地 Agent 接口已关闭"));
+            }
+            Ok(body) => respond(&stream, "200 OK", &body),
+            Err(_) => respond(&stream, "504 Gateway Timeout", &error_body("应用没有及时响应，请先读取确认操作是否已生效")),
         }
     }
+    // 直至 HTTP 响应写完才允许退出安装。
+    pending.lock().unwrap().remove(&id);
 }
 
 fn start(app: &AppHandle, state: &AgentState, path: &PathBuf) -> Result<Running, String> {
@@ -324,6 +323,7 @@ fn stop_running(path: &std::path::Path, running: &mut Option<Running>) {
 
 #[tauri::command]
 pub fn agent_api_set(app: AppHandle, state: State<'_, AgentState>, enabled: bool, restore: bool) -> Result<AgentAccess, String> {
+    let _write = crate::updater::WRITES.try_read().map_err(|_| "正在安装更新")?;
     let mut running = state.inner.lock().unwrap();
     let path = config_path(&app)?;
     let access_path = path.with_file_name("agent-access");
@@ -354,9 +354,61 @@ pub fn agent_api_set(app: AppHandle, state: State<'_, AgentState>, enabled: bool
 
 #[tauri::command]
 pub fn agent_respond(state: State<'_, AgentState>, id: u64, body: String) {
-    if let Some(tx) = state.pending.lock().unwrap().remove(&id) {
+    if let Some(tx) = state.pending.lock().unwrap().get(&id) {
         let _ = tx.send(body);
     }
+}
+
+// Windows 更新器成功时直接退出进程，内核关闭句柄后删除连接文件。
+// 启动失败则 Rust 正常析构，撤销删除标记，监听器和令牌始终无需重建。
+#[cfg(windows)]
+pub(crate) struct PendingRemoval(fs::File);
+
+#[cfg(windows)]
+impl PendingRemoval {
+    fn set(&self, remove: bool) -> windows::core::Result<()> {
+        use std::os::windows::io::AsRawHandle;
+        use windows::Win32::{Foundation::HANDLE, Storage::FileSystem::{
+            FileDispositionInfo, SetFileInformationByHandle, FILE_DISPOSITION_INFO,
+        }};
+        let info = FILE_DISPOSITION_INFO { DeleteFile: remove };
+        // SAFETY: 借用的文件句柄与固定大小的结构体均在同步调用期间有效。
+        unsafe {
+            SetFileInformationByHandle(
+                HANDLE(self.0.as_raw_handle()), FileDispositionInfo,
+                std::ptr::from_ref(&info).cast(), std::mem::size_of_val(&info) as u32,
+            )
+        }
+    }
+
+    fn arm(path: &std::path::Path) -> Result<Self, &'static str> {
+        use std::os::windows::fs::OpenOptionsExt;
+        use windows::Win32::Storage::FileSystem::{DELETE, FILE_FLAG_OPEN_REPARSE_POINT};
+        let busy = "助手连接正在使用，请稍后重试";
+        let guard = Self(fs::File::options().access_mode(DELETE.0)
+            .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT.0).share_mode(0)
+            .open(path).map_err(|_| busy)?);
+        guard.set(true).map_err(|_| busy)?;
+        Ok(guard)
+    }
+}
+
+#[cfg(windows)]
+impl Drop for PendingRemoval {
+    fn drop(&mut self) {
+        let _ = self.set(false);
+    }
+}
+
+#[cfg(windows)]
+pub(crate) fn prepare_update(app: &AppHandle) -> Result<Option<PendingRemoval>, &'static str> {
+    let state = app.state::<AgentState>();
+    let running = state.inner.try_lock().map_err(|_| "助手连接正在变化，请稍后重试")?;
+    if running.is_none() {
+        return Ok(None);
+    }
+    let path = config_path(app).map_err(|_| "无法定位助手连接文件")?;
+    PendingRemoval::arm(&path).map(Some)
 }
 
 /// 应用退出时删掉连接信息，桥就知道应用没在运行
@@ -369,6 +421,18 @@ pub fn cleanup(app: &AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn failed_installer_leaves_the_same_connection_file_available() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("agent.json");
+        fs::write(&path, b"fixture").unwrap();
+        let pending = PendingRemoval::arm(&path).unwrap();
+        assert!(fs::File::open(&path).is_err());
+        drop(pending);
+        assert_eq!(fs::read(&path).unwrap(), b"fixture");
+    }
 
     #[test]
     fn update_needs_an_idle_agent() {

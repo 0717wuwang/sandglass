@@ -236,6 +236,7 @@ pub fn setup_tray(app: &mut App) -> tauri::Result<()> {
         .tooltip("流沙 · Sandglass")
         .icon_as_template(true)
         .on_menu_event(|app, event| match event.id().as_ref() {
+            _ if crate::updater::handing_off() => {}
             "show" => show_main_window(app),
             "capture" => {
                 // 菜单事件没有图标位置，向托盘要一次；拿不到就退回主窗口
@@ -262,6 +263,7 @@ pub fn setup_tray(app: &mut App) -> tauri::Result<()> {
             _ => {}
         })
         .on_tray_icon_event(|tray, event| {
+            if crate::updater::handing_off() { return; }
             if let TrayIconEvent::Click {
                 button: MouseButton::Left,
                 button_state: MouseButtonState::Up,
@@ -395,6 +397,7 @@ fn quit_app(app: &AppHandle) {
 pub fn handle_window_event(window: &tauri::Window, event: &WindowEvent) {
     match event {
         WindowEvent::CloseRequested { api, .. } if window.label() == "main" => {
+            if crate::updater::handing_off() { api.prevent_close(); return; }
             let state = window.state::<DesktopState>();
             if !state.is_quitting.load(Ordering::Relaxed) {
                 api.prevent_close();

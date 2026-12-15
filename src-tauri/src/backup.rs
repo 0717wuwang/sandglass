@@ -75,6 +75,7 @@ fn prune(dir: &PathBuf) {
 
 #[tauri::command]
 pub fn backup_write(app: AppHandle, name: String, contents: String) -> Result<String, String> {
+    let _write = crate::updater::WRITES.try_read().map_err(|_| "正在安装更新")?;
     if !valid_name(&name) {
         return Err("备份文件名不合法".into());
     }

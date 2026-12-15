@@ -82,16 +82,12 @@ pub async fn execute_transaction_at(
         .map_err(|error| format!("无法提交事务：{error}"))
 }
 
-// 事务之间仍可并行，Windows 退出安装前须独占，避免中途退出。
-pub(crate) static TRANSACTIONS: tauri::async_runtime::RwLock<()> =
-    tauri::async_runtime::RwLock::const_new(());
-
 #[tauri::command]
 pub async fn execute_transaction(
     app: AppHandle,
     statements: Vec<SqlStatement>,
 ) -> Result<(), String> {
-    let _transaction = TRANSACTIONS.read().await;
+    let _transaction = crate::updater::WRITES.read().await;
     execute_transaction_at(&database_url(&app)?, statements).await
 }
 

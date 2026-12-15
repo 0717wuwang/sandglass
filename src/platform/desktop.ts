@@ -20,6 +20,11 @@ export function currentWindowLabel(): WindowLabel {
 export const desktopBridge = {
   isDesktop: () => isTauriRuntime(),
 
+  // 快捷面板和工作台各有独立的 WebView。安装退出只需知道是否有未提交文字。
+  reportPopoverDraft(dirty: boolean) {
+    if (isWindows && isTauriRuntime()) void invoke('set_popover_draft', { dirty }).catch(() => {});
+  },
+
   async setAgentAccess(enabled: boolean, restore: boolean): Promise<AgentAccess> {
     if (!isTauriRuntime()) return { enabled, info: null, error: null };
     return invoke<AgentAccess>('agent_api_set', { enabled, restore });

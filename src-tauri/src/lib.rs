@@ -77,6 +77,7 @@ pub fn run() {
             materials::material_content,
             materials::release_video,
             desktop::set_tray_labels,
+            updater::set_popover_draft,
             updater::windows_update_matches,
             updater::install_update,
             updater::finish_windows_update,

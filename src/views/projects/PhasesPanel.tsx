@@ -133,7 +133,8 @@ export function PhasesPanel({ project, projectTasks, toolbar, phaseNav, work = p
 
   return (
     <>
-      <div className="sg-workbench">
+      <div className="sg-workbench" data-unsaved={templateDraft?.projectId === project.id &&
+        !!templateDraft.name.trim() && templateDraft.name !== project.title || undefined}>
         <div className="sg-work-actions">
           {toolbar}
           <div className="flex items-center gap-3">

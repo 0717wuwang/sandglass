@@ -37,6 +37,7 @@ export function SideColumn({ m }: { m: HomeModel }) {
     <section className="min-w-0 xl:order-2">
       <TodayTodo m={m} />
       <motion.form
+        data-unsaved={!!(text.trim() || (kind === 'win' && minutes.trim())) || undefined}
         variants={tm.item}
         onSubmit={(e) => {
           e.preventDefault();

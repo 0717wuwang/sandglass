@@ -1,11 +1,56 @@
 //! 只允许主窗口安装本仓库发布、签名版本与提示一致的更新。Windows 另行确认退出安装。
-use std::{path::Path, time::Duration};
+use std::{
+    path::Path,
+    sync::atomic::{AtomicBool, Ordering},
+    time::Duration,
+};
 use tauri::{async_runtime::Mutex, ipc::Channel, Manager, State, WebviewWindow};
 use tauri_plugin_updater::{Error, Update, UpdaterExt};
 
 #[derive(Default)]
 pub struct UpdateState {
     stage: Mutex<Stage>,
+    popover_dirty: AtomicBool,
+}
+
+// 后台写入之间可以并行，只有即将交给 Windows 安装器时要求独占。
+pub(crate) static WRITES: tauri::async_runtime::RwLock<()> =
+    tauri::async_runtime::RwLock::const_new(());
+
+pub(crate) fn handing_off() -> bool {
+    WRITES.try_read().is_err()
+}
+
+#[tauri::command]
+pub fn set_popover_draft(window: WebviewWindow, state: State<'_, UpdateState>, dirty: bool) {
+    if window.label() == "popover" {
+        state.popover_dirty.store(dirty, Ordering::Release);
+    }
+}
+
+struct FrozenWindows(Vec<WebviewWindow>);
+
+impl FrozenWindows {
+    fn freeze(window: &WebviewWindow) -> Result<Self, &'static str> {
+        let mut frozen = Self(Vec::new());
+        let error = "请先完成其他窗口中的操作，再退出安装";
+        for view in window.webview_windows().into_values() {
+            if !view.is_enabled().map_err(|_| error)? {
+                return Err(error);
+            }
+            view.set_enabled(false).map_err(|_| error)?;
+            frozen.0.push(view);
+        }
+        Ok(frozen)
+    }
+}
+
+impl Drop for FrozenWindows {
+    fn drop(&mut self) {
+        for view in &self.0 {
+            let _ = view.set_enabled(true);
+        }
+    }
 }
 
 #[derive(Default)]
@@ -119,12 +164,8 @@ pub async fn install_update(
     }
     let mut builder = window.updater_builder();
     if windows {
-        let app = window.app_handle().clone();
-        // 插件在 Windows 直接退出，不经过 RunEvent::Exit。保留默认清理并撤销在线会话。
-        builder = builder.on_before_exit(move || {
-            crate::agent::cleanup(&app);
-            app.cleanup_before_exit();
-        });
+        // 默认钩子在 ShellExecuteW 之前就清空托盘和窗口资源。失败仍需保留完整会话。
+        builder = builder.on_before_exit(|| {});
     }
     let mut update = builder
         .timeout(Duration::from_secs(20))
@@ -203,18 +244,22 @@ pub async fn finish_windows_update(
             return Err("版本已变化，请重新检查");
         }
         // 只执行本进程已验签的内容。保持空闲状态直到安装器启动或返回错误。
+        let _writes = WRITES
+            .try_write()
+            .map_err(|_| "还有修改正在写入，请稍后再试")?;
+        let _windows = FrozenWindows::freeze(&window)?;
+        if state.popover_dirty.load(Ordering::Acquire) {
+            return Err("请先保存或清空托盘快捷面板里的草稿");
+        }
         let timer = window.state::<crate::timer::TimerStore>();
         let agent = window.state::<crate::agent::AgentState>();
         let _timer = timer.idle_for_update()?;
         let _agent = agent.idle_for_update()?;
-        let _transactions = crate::database::TRANSACTIONS
-            .try_write()
-            .map_err(|_| "还有修改正在写入，请稍后再试")?;
-        update.install(bytes).map_err(|_| {
-            // 插件可能已经调用 cleanup_before_exit 隐藏窗口。
-            let _ = window.show();
-            "无法启动安装器，请重新打开流沙后重试"
-        })
+        #[cfg(windows)]
+        let _connection = crate::agent::prepare_update(window.app_handle())?;
+        update
+            .install(bytes)
+            .map_err(|_| "无法启动安装器，请稍后重试")
     })
     .await
     .map_err(|_| "安装中断，请重试")?
@@ -282,14 +327,14 @@ mod tests {
     }
 
     #[test]
-    fn updates_exclude_in_flight_transactions() {
-        let gate = &crate::database::TRANSACTIONS;
+    fn updates_exclude_in_flight_writes() {
+        let gate = &WRITES;
         let first = gate.try_read().unwrap();
         let second = gate.try_read().unwrap();
         assert!(gate.try_write().is_err());
         drop((first, second));
         let _install = gate.try_write().unwrap();
-        assert!(gate.try_read().is_err());
+        assert!(handing_off());
     }
 
     #[test]

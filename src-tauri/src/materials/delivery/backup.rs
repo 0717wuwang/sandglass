@@ -61,6 +61,7 @@ pub async fn transfer_copies(
     window: WebviewWindow,
     restore: bool,
 ) -> Result<Option<Vec<String>>, Failure> {
+    let _write = crate::updater::WRITES.read().await;
     let dir = directory(&window)?;
     let hashes = referenced(&window).await?;
     blocking(move || {
@@ -141,6 +142,7 @@ pub async fn clean_copies(
     window: WebviewWindow,
     hashes: HashSet<String>,
 ) -> Result<usize, Failure> {
+    let _write = crate::updater::WRITES.read().await;
     let dir = directory(&window)?;
     let keep = referenced(&window).await?;
     blocking(move || {

@@ -135,7 +135,7 @@ export function ProjectSettingsPanel({ project, focusSource }: { project: Projec
             <DateRangeField from={startDate} to={deadline} labels={['起始日期', '项目截止日期']} endOptional onChange={editDates}
               invalid={!!dateError} describedBy={dateError ? 'project-date-error' : undefined} />
           </div>
-          {dateError && <p id="project-date-error" role="alert" className="text-xs text-[var(--danger)]">{dateError}</p>}
+          {dateError && <p data-unsaved id="project-date-error" role="alert" className="text-xs text-[var(--danger)]">{dateError}</p>}
           <div>
             <label className="mb-1 block font-medium" style={{ color: 'var(--ink-muted)' }}>
               项目说明
@@ -203,7 +203,7 @@ export function ProjectSettingsPanel({ project, focusSource }: { project: Projec
 
           <ResourceList project={project} kind="localPaths" />
 
-          <form data-unsaved={!!(pathLabel || pathValue) || undefined}
+          <form data-unsaved={!!(pathLabel?.trim() || pathValue.trim()) || undefined}
             onSubmit={(e) => {
               e.preventDefault();
               if (!pathValue.trim()) return;
@@ -259,7 +259,7 @@ export function ProjectSettingsPanel({ project, focusSource }: { project: Projec
 
           <ResourceList project={project} kind="links" />
 
-          <form data-unsaved={!!(linkLabel || linkUrl) || undefined}
+          <form data-unsaved={!!(linkLabel.trim() || linkUrl.trim()) || undefined}
             onSubmit={(e) => {
               e.preventDefault();
               if (!linkUrl.trim()) return;

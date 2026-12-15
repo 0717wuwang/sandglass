@@ -95,6 +95,21 @@ it('预估时长保留快捷项，也能自填 5–480 分钟', async () => {
   expect(st().tasks[0].estimatedMinutes).toBe(150);
 });
 
+it('存为模板只保护已改的名称，收起管理后仍保护，清空则解除', () => {
+  render(<PhasesPanel project={project} projectTasks={[]} focusedTarget={null} />);
+  const toggle = () => fireEvent.click(screen.getByRole('button', { name: '阶段管理' }));
+  toggle();
+  fireEvent.click(screen.getByRole('button', { name: '存为模板' }));
+  expect(document.querySelector('[data-unsaved]')).toBeNull();
+  const edit = (value: string) => fireEvent.change(screen.getByLabelText('模板名称'), { target: { value } });
+  edit('计划草稿');
+  toggle();
+  expect(document.querySelector('[data-unsaved]')).not.toBeNull();
+  toggle();
+  edit('');
+  expect(document.querySelector('[data-unsaved]')).toBeNull();
+});
+
 it('阶段目标：旧数据补空，面板里写目标，Agent 也能写，阶段汇报先写目标再写结论', async () => {
   const legacy = { id: 'old', title: '旧阶段', startDate: '2026-11-01', date: '2026-11-10', done: false, summary: '' } as unknown as Milestone;
   expect(normalizeSnapshot({ ...seed, projects: [{ ...project, milestones: [legacy] }] }).projects[0].milestones[0].goal).toBe('');
@@ -179,14 +194,18 @@ it('首页右栏一个输入框：记待办或补记已完成，补记完回到�
 
   const todo = screen.getByRole('textbox', { name: '记一条临时待办' });
   fireEvent.change(todo, { target: { value: '买打印纸' } });
+  expect(todo.closest('[data-unsaved]')).not.toBeNull();
   await act(async () => fireEvent.submit(todo));
+  expect(todo.closest('[data-unsaved]')).toBeNull();
   await vi.waitFor(() => expect(st().tasks.find((t) => t.title === '买打印纸')?.personalTodoLane).toBeTruthy());
 
   fireEvent.click(screen.getByRole('button', { name: '补记已完成' }));
   const win = screen.getByRole('textbox', { name: '补记一条计划外产出' });
   fireEvent.change(win, { target: { value: '帮同组排查显存' } });
   fireEvent.change(screen.getByLabelText('补记时长（分钟）'), { target: { value: '20' } });
+  expect(win.closest('[data-unsaved]')).not.toBeNull();
   await act(async () => fireEvent.submit(win));
+  expect(document.querySelector('[data-unsaved]')).toBeNull();
   await vi.waitFor(() => expect(st().focusSessions).toHaveLength(1));
   expect(st().focusSessions[0]).toMatchObject({ durationMinutes: 20, source: 'manual' });
   expect(screen.getByRole('button', { name: '记待办' })).toHaveAttribute('aria-pressed', 'true');

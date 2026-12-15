@@ -54,7 +54,7 @@ export function SettleButton({ item, className = '' }: { item: DueItem; classNam
       </button>
       {ask && (
         <AnchoredPopover anchor={anchor} open={open} onClose={() => setOpen(false)} width={240} label={`「${item.title}」这期多少`}>
-          <form
+          <form data-unsaved={!!draft.trim() || undefined}
             onSubmit={(e) => {
               e.preventDefault();
               if (valid) submit();

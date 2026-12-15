@@ -75,17 +75,24 @@ export const useUpdateStore = create<UpdateState>((set, get) => ({
     const error = installationBlocker();
     if (error) return set({ error });
     set({ phase: 'installing', error: '' });
+    const inert = document.body.inert;
+    const blockShortcut = (e: KeyboardEvent) => { e.preventDefault(); e.stopImmediatePropagation(); };
+    window.addEventListener('keydown', blockShortcut, true);
+    document.body.inert = true;
     try {
-      await useSandglassStore.getState().flushPersist(true);
-    } catch {
-      return set({ phase: 'downloaded', error: '修改尚未保存，已取消安装。请先重试保存' });
-    }
-    const blocked = installationBlocker(true);
-    if (blocked) return set({ phase: 'downloaded', error: blocked });
-    try {
+      try {
+        await useSandglassStore.getState().flushPersist(true);
+      } catch {
+        return set({ phase: 'downloaded', error: '修改尚未保存，已取消安装。请先重试保存' });
+      }
+      const blocked = installationBlocker(true);
+      if (blocked) return set({ phase: 'downloaded', error: blocked });
       await finishWindowsUpdate(last.info.version);
     } catch (err) {
       set({ phase: 'downloaded', error: typeof err === 'string' ? err : '无法启动安装器，请重试' });
+    } finally {
+      document.body.inert = inert;
+      window.removeEventListener('keydown', blockShortcut, true);
     }
   },
   restart: async () => {

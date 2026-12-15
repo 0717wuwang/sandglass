@@ -295,6 +295,7 @@ pub async fn capture_delivery(
     job: String,
     files: Vec<Request>,
 ) -> Result<Vec<Captured>, Failure> {
+    let _write = crate::updater::WRITES.read().await;
     let dir = directory(&window)?;
     let stop = Arc::new(AtomicBool::new(false));
     JOBS.lock()
