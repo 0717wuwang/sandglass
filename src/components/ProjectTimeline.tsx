@@ -20,7 +20,7 @@ const titles = { submit: '提交验收', resubmit: '再次提交', reject: '退�
   reopen: '重开阶段', create: '新建', edit: '修改', remove: '删除', steps: '追加子步骤' };
 const all = { phase: '', object: '', type: '', source: '' };
 type Filters = typeof all;
-type Page = { filters: Filters; single: boolean; selected?: string; limit: number; start?: number; receipt?: string };
+type Page = { projectId: string | null; filters: Filters; single: boolean; selected?: string; limit: number; start?: number; receipt?: string };
 const batch = 40;
 const source = (r: TimelineItem) => r.legacy ? '未知' : r.agent || '本人';
 const day = (date: string) => !date ? '日期未知' : date + (date === todayIso() ? ' · 今天' : '');
@@ -76,6 +76,10 @@ function Detail({ item: r, project, record, card, related, follow, receipt, clos
     <p className="mt-1 text-xs text-[var(--ink-muted)]">{r.date || '日期未知'} · {time(r)}{!r.agent && (r.legacy ? ' · 来源未知' : ' · 本人')}</p>
     {r.object !== 'delivery' && <h4 className="mt-3 border-t border-[var(--hairline)] pt-3 text-sm font-semibold">{r.title}</h4>}
     {r.object === 'delivery' && <p className="mt-2 font-medium">{record?.title ?? r.title}</p>}
+    {record && <p className="mt-1 text-xs text-[var(--ink-muted)]">{!record.criteria ? '验收条件 · 当时未记录' :
+      record.criteria.length ? '当时勾选 ' + record.criteria.filter(c => c.checkedOn).length + '/' + record.criteria.length + ' 条验收条件' : '当时未设验收条件'}
+      {!!record.trace?.released.length && ' · 解除等待 ' + record.trace.released.length + ' 项'}
+    </p>}
     {file && record && project && <ReceiptPreview key={record.id} project={project} receipt={record} file={file} />}
     {(r.note || record?.note || r.action === 'reject') && <div className="mt-3">
       <p className="mb-1 text-xs text-[var(--ink-muted)]">{r.action === 'reject' ? '退回原因' : record ? '验收说明' : r.action === 'finish' ? '阶段进度' : '提交说明'}</p>
@@ -128,7 +132,7 @@ function TimelineFilters({ rows, project, filters, apply }: {
 }
 
 
-type Target = { projectId: string | null; cardId?: string; agentId?: string };
+type Target = NonNullable<ReturnType<typeof store>['timeline']>;
 export function ProjectTimeline() {
   const target = useSandglassStore(s => s.timeline);
   const close = useDialogCancel(!!target, () => store().showTimeline(null));
@@ -139,10 +143,10 @@ function Timeline({ target, close }: { target: Target; close: () => void }) {
   const saved = useSandglassStore(s => s.activity);
   const pending = useSandglassStore(s => s.pendingActivity);
   const notes = useSandglassStore(s => s.notes);
-  const project = useSandglassStore(s => s.projects.find(p => p.id === target.projectId));
+  const [page, setPage] = useState<Page>({ projectId: target.projectId, filters: { ...all, type: target.rejected ? 'reject' : '', source: target.agentId ? 'agent' : '' },
+    single: !!target.cardId, selected: target.agentId, limit: batch });
+  const project = useSandglassStore(s => s.projects.find(p => p.id === page.projectId));
   const initial = project?.deliverables.find(d => d.id === target.cardId);
-  const [page, setPage] = useState<Page>({ filters: { ...all, source: target.agentId ? 'agent' : '' }, single: !!initial,
-    selected: target.agentId, limit: batch });
   const [previous, setPrevious] = useState<Page[]>([]);
   const [narrow, setNarrow] = useState(() => window.innerWidth < 626);
   useLayoutEffect(() => {
@@ -159,14 +163,17 @@ function Timeline({ target, close }: { target: Target; close: () => void }) {
     setPrevious(pages => [...pages, { ...page, start, selected: current?.id }]);
     setPage({ ...page, selected: current?.id, start, ...patch });
   }
-  function back() {
+  const back = () => returnToVersion();
+  function returnToVersion(recordId?: string) {
     const last = previous.at(-1);
     if (!last) return close();
-    setPage(last);
+    // 点击页签跟随清单里选中的版本；Esc 则保持原来的筛选、滚动和选中行。
+    const row = recordId && recordId !== current?.recordId ? entries.find(e => e.recordId === recordId) : undefined;
+    setPage(row ? { ...last, selected: row.id, start: undefined, filters: filtered.includes(row) ? last.filters : all } : last);
     setPrevious(previous.slice(0, -1));
     const origin = restore.current.pop();
     requestAnimationFrame(() => {
-      if (origin && list.current) list.current.scrollTop = origin.scroll;
+      if (!row && origin && list.current) list.current.scrollTop = origin.scroll;
       (origin?.control?.isConnected ? origin.control : selectedButton.current)?.focus({ preventScroll: true });
     });
   }
@@ -177,19 +184,30 @@ function Timeline({ target, close }: { target: Target; close: () => void }) {
   const filtered = useMemo(() => (page.single ? entries : rows).filter((r: TimelineItem) =>
     (!phase || r.phaseId === phase) && (!object || objectKey(r) === object) && (!type || r.action === type) &&
     (!by || by === (r.legacy ? 'legacy' : r.agent ? 'agent' : 'user'))), [rows, entries, phase, object, type, by, page.single]);
-  const selected = filtered.findIndex(r => r.id === page.selected);
+  const selected = filtered.findIndex(r => page.selected ? r.id === page.selected :
+    page.single && page.start === undefined && !!target.recordId && r.recordId === target.recordId);
   const current = filtered[Math.max(selected, 0)];
   const start = page.start ?? Math.floor(Math.max(0, selected) / batch) * batch;
   const count = start + page.limit;
   const visible = filtered.slice(start, count);
   let related: TimelineItem | undefined;
-  for (let i = rows.indexOf(current) - 1; i >= 0; i--) {
-    const next = rows[i];
-    if (!current.date || objectKey(next) !== objectKey(current)) continue;
-    if (next.object === 'delivery' || next.changes.some(c => current.changes.some(a =>
-      a.field.split(' · ')[0] === c.field.split(' · ')[0]))) {
-      related = next;
+  // 任务可以迁移或解除项目归属。只在追查时跨出当前项目，仍按落盘顺序逐条前进。
+  if (current?.object === 'task') {
+    for (let i = saved.findIndex(e => e.id === current.id) - 1; i >= 0; i--) {
+      const next = saved[i];
+      if (next.object !== 'task' || next.objectId !== current.objectId) continue;
+      related = rows.find(row => row.id === next.id) ?? { ...next, date: isoDateOfTs(next.at) };
       break;
+    }
+  } else {
+    for (let i = rows.indexOf(current) - 1; i >= 0; i--) {
+      const next = rows[i];
+      if (!current.date || objectKey(next) !== objectKey(current)) continue;
+      if (next.object === 'delivery' || next.changes.some(c => current.changes.some(a =>
+        a.field.split(' · ')[0] === c.field.split(' · ')[0]))) {
+        related = next;
+        break;
+      }
     }
   }
   const cards = useMemo(() => new Map(project?.deliverables.map(d => [d.id, d])), [project]);
@@ -212,25 +230,25 @@ function Timeline({ target, close }: { target: Target; close: () => void }) {
     if (detailBox.current) detailBox.current.scrollTop = 0;
   }, [current?.id, page.receipt]);
   const tabs = page.single && (initial?.records?.length || initial?.status === 'delivered') ?
-    <Segmented label="交付详情" value={page.receipt ? '清单' : '历程'}
+    <Segmented label="交付详情" value="历程"
       options={[{ key: '清单', label: '清单' }, { key: '历程', label: '历程' }]}
-      onChange={v => { if (v === '清单' && !page.receipt) push({ receipt: 'latest' }); if (v === '历程' && page.receipt) back(); }} /> : null;
+      onChange={v => { if (v === '清单') push({ receipt: current?.recordId ?? 'latest' }); }} /> : null;
   const title = page.single ? initial?.title : project ? '项目历程' : '本地 Agent 改动';
   const details = current && <Detail key={current.id} item={current} project={project} card={card} record={record} related={related} close={close}
     follow={row => {
       if (filtered.includes(row)) setPage({ ...page, selected: row.id, start: visible.includes(row) ? start : undefined });
-      else push({ selected: row.id, start: undefined, filters: { ...all, object: objectKey(row) }, limit: batch });
+      else push({ projectId: row.projectId, selected: row.id, start: undefined, filters: { ...all, object: objectKey(row) }, limit: batch });
     }} receipt={() => push({ receipt: current.recordId })} />;
   return <Dialog open containFocus size="lg" ariaLabel={showing ? '交付清单' : page.single ? '交付历程' : title} onClose={back}>
     {receiptCard && project ? <DeliveryHistory card={receiptCard} project={project} notes={notes} close={back}
-      recordId={page.receipt === 'latest' ? undefined : page.receipt} tabs={tabs ?? <button className="sg-link text-xs" onClick={back}>返回历程</button>}
+      recordId={page.receipt === 'latest' ? undefined : page.receipt} onTimeline={tabs ? returnToVersion : undefined}
       repeat={() => { close(); store().openDeliveryCheck(project.id, receiptCard.id); }} /> :
       <div className="flex min-h-0 flex-col gap-3 p-4 @container min-[626px]:h-[min(80vh,638px)]">
         <header className="flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 text-xs text-[var(--ink-muted)]">
               <span className="size-2 shrink-0 rounded-[var(--radius-bar)]" style={{ background: project?.color ?? 'var(--accent)' }}/>
-              <span className="truncate">{project?.title ?? '设置'}{page.single && current?.phaseId ? ' › ' + (project?.milestones.find(m => m.id === current.phaseId)?.title ?? '原阶段已移除') : ''}</span>
+              <span className="truncate">{project?.title ?? (current?.object === 'task' ? '无项目' : '设置')}{page.single && current?.phaseId ? ' › ' + (project?.milestones.find(m => m.id === current.phaseId)?.title ?? '原阶段已移除') : ''}</span>
             </div>
             <div className="mt-1 flex items-center gap-2">
               <h2 className="truncate text-[22px] font-bold" style={{ fontFamily: 'var(--font-display)' }} title={title}>{title}</h2>

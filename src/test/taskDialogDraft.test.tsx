@@ -1,5 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { CommandPalette } from '../components/CommandPalette';
+import { shiftIso, todayIso } from '../utils/date';
 import { TaskDialog } from '../components/TaskDialog';
 import { handleAgentRequest } from '../platform/agentService';
 import { sandglassRepository } from '../data/repository';
@@ -111,7 +113,7 @@ describe('任务弹窗草稿', () => {
     useSandglassStore.setState({ tasks: [{ ...task, scheduledDate: null, scheduledStart: null, scheduledEnd: null }] });
     useSandglassStore.getState().openTaskDialog({ taskId: task.id });
     render(<TaskDialog />);
-    fireEvent.click(screen.getByRole('button', { name: /预约时段/ }));
+    fireEvent.click(screen.getByRole('button', { name: /添加时段/ }));
     const start = screen.getByRole('textbox', { name: '开始时间' });
     fireEvent.change(start, { target: { value: '930' } });
     fireEvent.blur(start);
@@ -156,4 +158,49 @@ it.each(['回到交付卡', '保存修改', '服务于', '快捷键保存'])('%s
     ['等我勾选', !onlyAppend], ['等后台勾选', true], ...(onlyAppend ? [['请移除', false]] : []),
     ['复查引文', false], ['我来整理反馈', false],
   ]);
+});
+
+it('快捷键新建不会丢失当前编辑草稿，Tab 和倒序 Tab 在任务弹窗内循环', () => {
+  render(<CommandPalette/>);
+  const title = typeDraft(task.id);
+  fireEvent.keyDown(title, { key: 'n', metaKey: true });
+  expect.soft(title).toHaveValue('草稿标题');
+  title.focus();
+  fireEvent.keyDown(title, { key: 'k', metaKey: true });
+  fireEvent.click(screen.getByRole('option', { name: /新建任务/ }));
+  expect(title).toHaveValue('草稿标题');
+  expect(title).toHaveFocus();
+  const controls = screen.getByRole('dialog', { name: '编辑任务' }).querySelectorAll<HTMLElement>('button:enabled, input:enabled, textarea:enabled, a[href]');
+  const first = controls[0], last = controls[controls.length - 1];
+  fireEvent.keyDown(title, { key: 'Tab', shiftKey: true });
+  expect(first).toHaveFocus();
+  fireEvent.keyDown(first, { key: 'Tab', shiftKey: true });
+  expect(last).toHaveFocus();
+  fireEvent.keyDown(last, { key: 'Tab' });
+  expect(first).toHaveFocus();
+});
+
+it('重选当前项目不重置手选阶段或交付物', async () => {
+  const project = snapshot.projects.find(p => p.id === task.projectId)!;
+  const milestoneId = 'manual';
+  const deliverableId = 'deliver';
+  useSandglassStore.setState({ tasks: [{ ...task, milestoneId, deliverableId }],
+    projects: [{ ...project, milestones: [{ ...project.milestones[0], done: false }, { ...project.milestones[0], id: milestoneId, title: '后期' }],
+      deliverables: [{ ...project.deliverables[0], id: deliverableId, title: '配图', criteria: [], materialRefs: [] }] }] });
+  typeDraft(task.id);
+  fireEvent.click(screen.getByText(project.title));
+  fireEvent.click(screen.getAllByText(project.title).at(-1)!);
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '保存修改' })); });
+  expect(useSandglassStore.getState().tasks[0]).toMatchObject({ title: '草稿标题', milestoneId, deliverableId });
+});
+
+it.each([false, true])('新建只安排日期不暗加截止和时段，来自日历 %s', async calendar => {
+  const get = useSandglassStore.getState;
+  const tomorrow = shiftIso(todayIso(), 1);
+  get().openTaskDialog(calendar ? { defaultScheduledDate: tomorrow } : undefined);
+  render(<TaskDialog/>);
+  fireEvent.change(screen.getByPlaceholderText(/^具体执行任务名称/), { target: { value: '明天做' } });
+  if (!calendar) fireEvent.click(screen.getByRole('button', { name: '安排到明天' }));
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '创建任务' })); });
+  expect(get().tasks.find(t => t.title === '明天做')).toMatchObject({ scheduledDate: tomorrow, dueDate: null, scheduledStart: null, scheduledEnd: null });
 });

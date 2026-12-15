@@ -21,6 +21,7 @@ import { computeProjectDailyPulse, computeProjectHealth } from '../../domain/tel
 import type { Milestone } from '../../domain/types';
 import { openLocalResource } from '../projects/shared';
 import { useSessionState } from '../../hooks/useSessionState';
+import { useTaskDefaults } from '../../hooks/useTaskDefaults';
 import { useSandglassStore } from '../../store/useSandglassStore';
 import { PhaseReportButton } from '../../components/PhaseReportButton';
 import {
@@ -152,6 +153,7 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
     inspectedProject && inspectedStage
       ? inspectedProject.milestones.find((m) => m.id === inspectedStage.milestoneId) ?? null
       : null;
+  useTaskDefaults(inspectedMilestone ? inspectedProject?.id : undefined, inspectedMilestone?.id);
   const projectPath = inspectedProject?.localPaths.find(p => !p.deliverableOnly);
 
   // 拖动阶段条改日期：整条拖动同时挪起止，拖右端只改截止日
@@ -659,7 +661,7 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1.5 px-4 py-2.5" style={{ borderBottom: '1px solid var(--hairline)' }}>
-                  <button
+                  {inspectedProject.status !== 'done' && <button
                     type="button"
                     onClick={() =>
                       openTaskDialog({
@@ -672,7 +674,7 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
                   >
                     <Plus size={12} />
                     阶段小任务
-                  </button>
+                  </button>}
                   {projectPath && (
                     <button
                       type="button"

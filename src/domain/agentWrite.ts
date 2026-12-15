@@ -349,7 +349,15 @@ export function parseAddDeliverable(s: SandglassSnapshot, a: Args) {
 export function parseUpdateDeliverable(s: SandglassSnapshot, a: Args) {
   const p = writableProject(s, a.project_id);
   const id = str(a.deliverable_id, 'deliverable_id', { required: true, max: 200 })!;
-  const d = p.deliverables.find((x) => x.id === id || x.title === id);
+  let d = p.deliverables.find(x => x.id === id);
+  if (!d) {
+    const matches = p.deliverables.filter(x => x.title === id);
+    if (matches.length > 1) {
+      const choices = matches.map(x => (p.milestones.find(m => m.id === x.milestoneId)?.title ?? '未分阶段') + ' · ' + x.id);
+      throw new AgentInputError(`交付物「${id}」重名，请使用 deliverable_id 指定其中一项：${choices.join('、')}`);
+    }
+    d = matches[0];
+  }
   if (!d) throw new AgentInputError(`项目「${p.title}」里没有交付物：${id}（用 get_project 查 id）`);
   const patch: DeliverableInput = acceptanceFields(a);
   if (given(a, 'title')) patch.title = str(a.title, 'title', { required: true, max: 200 })!;

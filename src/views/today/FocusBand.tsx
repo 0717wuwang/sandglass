@@ -30,9 +30,9 @@ export function FocusBand({ m }: { m: HomeModel }) {
     'flex h-8 w-8 items-center justify-center rounded-[var(--radius-btn)] transition-colors hover:bg-[var(--bg-hover)] disabled:opacity-40 disabled:hover:bg-transparent';
 
   return (
-    <section className="sg-l1 grid grid-cols-1 items-center gap-6 px-6 py-5 lg:grid-cols-[150px_minmax(0,1fr)_248px]">
+    <section className="sg-l1 grid grid-cols-1 items-center gap-3 px-4 py-4 min-[920px]:grid-cols-[auto_minmax(0,1fr)_174px] xl:grid-cols-[150px_minmax(0,1fr)_248px] xl:gap-6 xl:px-6 xl:py-5">
       <div className="flex justify-center">
-        <HomeHero m={m} size={150} />
+        <HomeHero m={m} size="clamp(96px, 100vw - 1120px, 150px)" />
       </div>
 
       <div className="min-w-0">
@@ -154,7 +154,7 @@ export function FocusBand({ m }: { m: HomeModel }) {
         <FocusContext m={m} />
       </div>
 
-      <div className="flex flex-col lg:border-l lg:pl-5" style={{ borderColor: 'var(--hairline)' }}>
+      <div className="flex min-w-0 flex-col min-[920px]:border-l min-[920px]:pl-3 xl:pl-5" style={{ borderColor: 'var(--hairline)' }}>
         <div className="flex items-baseline justify-between">
           <motion.span variants={tm.item} className="sg-label">
             {copy.statHours}
@@ -182,7 +182,7 @@ export function FocusBand({ m }: { m: HomeModel }) {
               <span style={{ color: 'var(--ink-muted)' }}>开始第一轮专注后，这里按项目分层</span>
             ) : (
               todayStats.strata.slice(0, 3).map((seg) => (
-                <div key={seg.label} className="flex items-center justify-between gap-2">
+                <div key={seg.projectId ?? '__general'} className="flex items-center justify-between gap-2">
                   <span className="inline-flex min-w-0 items-center gap-1.5">
                     <span className="h-2 w-2 shrink-0 rounded-[var(--radius-dot)]" style={{ background: seg.color }} />
                     <span className="truncate">{seg.label}</span>

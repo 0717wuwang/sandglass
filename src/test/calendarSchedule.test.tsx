@@ -65,6 +65,7 @@ describe('日历 · 周', () => {
   it('键盘：空格拿起，→ 一天、↓ 15 分钟，空格放下；时长不变，截止日不动，晚于截止要标出来', () => {
     renderCalendar();
     fireEvent.click(screen.getByRole('button', { name: '周' }));
+    block('补跑消融').focus();
     fireEvent.keyDown(block('补跑消融'), { key: ' ' });
     press('ArrowRight');
     press('ArrowDown');
@@ -74,6 +75,7 @@ describe('日历 · 周', () => {
     expect(screen.getByText('晚于截止 12-10')).toBeInTheDocument();
     press(' ');
     expect(get('补跑消融')).toMatchObject({ scheduledDate: '2026-12-11', scheduledStart: '09:45', scheduledEnd: '11:15', dueDate: '2026-12-10' });
+    expect(block('补跑消融')).toHaveFocus();
     expect(st().toast).toBe('「补跑消融」改到 12-11 周五 09:45–11:15');
   });
 
@@ -152,6 +154,25 @@ describe('日历 · 周', () => {
     press(' ');
     expect(get('补跑消融').scheduledDate).toBe('2026-12-14');
   });
+});
+
+describe('日历 · 连续改期', () => {
+  it.each(['周', '月'])('%s视图键盘移到排满的日期，仍能连续改期同一任务', view => {
+    useSandglassStore.setState({ tasks: [
+      ...['08:00', '09:00', '10:00', '11:00'].map(time => task(time, { scheduledDate: '2026-12-09', scheduledStart: view === '周' ? null : time })),
+      task('整理资料', { scheduledDate: '2026-12-08' })] });
+    renderCalendar();
+    fireEvent.click(screen.getByRole('button', { name: view }));
+    block('整理资料').focus();
+    for (const date of ['2026-12-09', '2026-12-10']) {
+      fireEvent.keyDown(document.activeElement!, { key: ' ' });
+      press('ArrowRight');
+      press('Enter');
+      expect(get('整理资料').scheduledDate).toBe(date);
+      expect(block('整理资料')).toHaveFocus();
+    }
+  });
+
 });
 
 describe('日历 · 月', () => {
@@ -275,4 +296,18 @@ it('关闭日详情时焦点回到原日期，切换周月以选中日为中心'
   press('Escape');
   expect(screen.queryByText('在这天新建任务')).toBeNull();
   expect(screen.getByLabelText(label)).toHaveFocus();
+});
+
+it('周历选定日期后共用新建入口，关掉当天面板后不再带入该日期', () => {
+  renderCalendar();
+  fireEvent.click(screen.getByRole('button', { name: '周' }));
+  const day = document.getElementById('calendar-date-2026-12-09')!;
+  fireEvent.click(day);
+  act(() => st().openTaskDialog());
+  expect(st().taskDialog.defaultScheduledDate).toBe('2026-12-09');
+  act(() => st().closeTaskDialog());
+  fireEvent.click(day);
+  act(() => st().openTaskDialog());
+  expect(st().taskDialog.defaultScheduledDate).toBeNull();
+  act(() => st().closeTaskDialog());
 });

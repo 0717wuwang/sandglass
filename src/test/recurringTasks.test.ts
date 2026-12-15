@@ -84,6 +84,15 @@ describe('R2 重复任务只生成一次下一期', () => {
 
 describe('R2 下一期的排期', () => {
   it.each([
+    ['daily', '2025-01-01', '2026-12-03'],
+    ['weekly', '2016-01-01', '2026-12-04'],
+    ['monthly', '1990-01-31', '2026-12-28'],
+  ] as const)('跨过 400 期的 %s 任务只排到今天之后', (recurrence, scheduledDate, expected) => {
+    const [next] = nextOf(complete([weekly({ recurrence, scheduledDate, dueDate: null })]));
+    expect(next).toMatchObject({ scheduledDate: expected, dueDate: null });
+  });
+
+  it.each([
     ['2027-01-15', '2027-01-22'],
     [null, '2026-12-09'],
   ])('同一次保存改截止日为 %s 并完成，用修改后的日期生成下一期', (dueDate, expected) => {
@@ -113,4 +122,27 @@ describe('R2 下一期的排期', () => {
     expect([stats.doneCount, stats.totalCount]).toEqual([1, 1]);
     expect(nextOf(tasks)[0].isFocus).toBe(false);
   });
+});
+
+it.each(['daily', 'weekly', 'monthly'] as const)('新建已完成的 %s 任务等同于先建再完成，重载重开也不重复', async recurrence => {
+  const seed = createSeedSnapshot(now);
+  useSandglassStore.setState({ ...seed, tasks: [], phase: 'ready', persist: async () => {} });
+  const input = weekly({ recurrence, projectId: seed.projects[0].id });
+  const created = await useSandglassStore.getState().addTask({ title: input.title, projectId: input.projectId, dueDate: input.dueDate, recurrence, boardStatus: 'done' });
+  const tasks = useSandglassStore.getState().tasks;
+  expect(tasks).toHaveLength(2);
+  expect(created.spawnedNext).toBe(true);
+  expect(nextOf(tasks, created.id)[0].dueDate).toEqual(nextOf(complete([input]))[0].dueDate);
+  const loaded = normalizeSnapshot({ ...seed, tasks }).tasks;
+  expect(complete(reopen(loaded, created.id), created.id)).toHaveLength(2);
+});
+
+it.each([true, false])('提前完成只有排期的周任务，下一期仍在原星期且没有截止日（创建即完成 %s）', async immediate => {
+  const seed = createSeedSnapshot(now);
+  useSandglassStore.setState({ ...seed, tasks: [], phase: 'ready', persist: async () => {} });
+  const get = useSandglassStore.getState;
+  const task = await get().addTask({ title: '周五回顾', scheduledDate: '2026-12-04', scheduledStart: '14:30',
+    recurrence: 'weekly', boardStatus: immediate ? 'done' : 'todo' });
+  if (!immediate) await get().updateTask(task.id, { done: true });
+  expect(nextOf(get().tasks, task.id)[0]).toMatchObject({ scheduledDate: '2026-12-11', scheduledStart: '14:30', dueDate: null });
 });

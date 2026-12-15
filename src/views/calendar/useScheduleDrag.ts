@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { PointerSensor, useSensor, useSensors, type DragStartEvent, type PointerSensorOptions, type SensorProps } from '@dnd-kit/core';
 import { DAY_MINUTES, taskSlot, toHHMM } from '../../domain/calendar';
 import { scheduleAfterMove, type ScheduleMove } from '../../domain/reschedule';
@@ -87,6 +87,12 @@ export function useScheduleDrag(options: Options) {
   const pointer = useRef({ x: 0, y: 0 });
   const releasePointer = useRef<(() => void) | null>(null);
   const endedAt = useRef(0);
+  const [keyboardDrop, setKeyboardDrop] = useState<{ id: string; date: string } | null>(null);
+  useLayoutEffect(() => {
+    if (!keyboardDrop) return;
+    const task = document.getElementById('calendar-task-' + keyboardDrop.id);
+    (task ?? document.getElementById('calendar-date-' + keyboardDrop.date))?.focus();
+  }, [keyboardDrop]);
 
   useEffect(() => () => {
     movingRef.current = null;
@@ -115,6 +121,7 @@ export function useScheduleDrag(options: Options) {
     const t = m.task;
     const patch = scheduleAfterMove(t, opts.current.toMove(slot));
     if (patch.scheduledDate === t.scheduledDate && patch.scheduledStart === t.scheduledStart && patch.scheduledEnd === t.scheduledEnd) return;
+    if (m.via === 'keyboard') setKeyboardDrop({ id: t.id, date: slot.date });
     void updateTask(t.id, patch);
     const s = taskSlot({ ...t, ...patch });
     const msg = `「${t.title}」改到 ${dayLabel(patch.scheduledDate ?? slot.date)}${s ? ` ${hhmm(s.start)}–${hhmm(s.end)}` : ''}`;
@@ -220,6 +227,15 @@ export function useScheduleDrag(options: Options) {
 
   return {
     moving,
+    // 放下后仍显示该任务，避免键盘焦点被折叠到「其余」里。
+    visibleTasks(list: Task[], date: string, room: number) {
+      const shown = list.slice(0, room);
+      if (keyboardDrop?.date === date && list.length > room) {
+        const moved = list.find(t => t.id === keyboardDrop.id);
+        if (moved && !shown.includes(moved)) shown[room - 1] = moved;
+      }
+      return shown;
+    },
     target,
     flipDir,
     live,

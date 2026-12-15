@@ -131,9 +131,15 @@ export function applyWindowOp(data: WindowOpData, op: WindowOp): Changed {
 }
 
 /** 依次套用一串操作（菜单栏读取时把队列套到快照上；主窗口补写时套到内存上） */
-export function replayWindowOps<T extends WindowOpData>(data: T, ops: WindowOp[]): T {
+export function replayWindowOps<T extends WindowOpData>(
+  data: T, ops: WindowOp[], onRelease?: (batch: { projectId: string; ids: string[] }) => void,
+): T {
   return ops.reduce((acc, op) => {
-    const { tasks, focusSessions, settings } = applyWindowOp(acc, op);
+    const { tasks, focusSessions, settings, released } = applyWindowOp(acc, op);
+    if (onRelease && op.kind === 'task.done' && released.length) {
+      const projectId = tasks.find(t => t.id === op.taskId)?.projectId;
+      if (projectId) onRelease({ projectId, ids: released.map(t => t.id) });
+    }
     return { ...acc, tasks, focusSessions, settings };
   }, data);
 }

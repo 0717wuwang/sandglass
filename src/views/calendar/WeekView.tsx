@@ -236,7 +236,7 @@ export function WeekView({ tabs, panel, anchor, setAnchor, selectedDay, onPickDa
             <div className="px-1 py-1.5 text-right text-[10.5px]" style={{ color: 'var(--ink-muted)' }}>未定时</div>
             {days.map(({ date, untimed }) => {
               const drop = target?.start === null && target.date === date;
-              const shown = untimed.slice(0, UNTIMED_LIMIT);
+              const shown = drag.visibleTasks(untimed, date, UNTIMED_LIMIT);
               return (
                 <div
                   key={date}
@@ -454,6 +454,7 @@ function WeekBlock({ task, date, start, end, lane, color, ghost, resizing, onOpe
       title={path}
       aria-label={`${task.title}，${dayLabel(date)} ${hhmm(start)}–${hhmm(end)}${late ? '，晚于截止' : ''}`}
       onClick={onOpen}
+      id={'calendar-task-' + task.id}
       onKeyDown={onKeyDown}
       className="group absolute rounded-[var(--radius-sm)] outline-none focus-visible:shadow-[0_0_0_2px_var(--bg-surface),0_0_0_3.5px_var(--accent)]"
       style={{
@@ -537,6 +538,7 @@ function UntimedChip({ task, date, color, ghost, onOpen, onKeyDown }: {
       title={path}
       aria-label={`${task.title}，${dayLabel(date)} 未定时${late ? '，晚于截止' : ''}`}
       onClick={onOpen}
+      id={'calendar-task-' + task.id}
       onKeyDown={onKeyDown}
       className="min-w-0 rounded-[var(--radius-sm)] outline-none focus-visible:shadow-[0_0_0_2px_var(--bg-surface),0_0_0_3.5px_var(--accent)]"
       style={{ cursor: task.done ? 'pointer' : 'grab' }}

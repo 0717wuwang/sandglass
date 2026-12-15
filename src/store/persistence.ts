@@ -106,8 +106,9 @@ export function createPersistence(set: SetStore, get: GetStore) {
     const fresh = ops.filter((op) => !pendingAcks.has(op.id));
     if (fresh.length) {
       const { projects, tasks, focusSessions, settings } = get();
-      const next = replayWindowOps({ projects, tasks, focusSessions, settings }, fresh);
-      activitySetter(set)({ tasks: next.tasks, focusSessions: next.focusSessions, settings: next.settings });
+      let { lastRelease } = get();
+      const next = replayWindowOps({ projects, tasks, focusSessions, settings }, fresh, batch => { lastRelease = batch; });
+      activitySetter(set)({ tasks: next.tasks, focusSessions: next.focusSessions, settings: next.settings, lastRelease });
       for (const op of fresh) {
         pendingAcks.add(op.id);
         if (op.kind === 'focus.record') pendingFocusConfirms.add(op.sessionId);

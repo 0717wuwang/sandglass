@@ -178,7 +178,14 @@ export const useSandglassStore = create<SandglassStore>((set, get) => {
       set((s) => ({ settings: { ...s.settings, homeMode: mode }, homeModeSwitchedAt: Date.now() }));
       void get().persist();
     },
-    openTaskDialog: (opts) =>
+    openTaskDialog: (opts = get().taskDefaults) => {
+      if (!opts?.taskId) {
+        if (get().taskDialog.open) return;
+        if (opts?.defaultProjectId && get().projects.find(p => p.id === opts.defaultProjectId)?.status === 'done') {
+          get().showToast('项目已归档，请先重新启用或切换项目');
+          return;
+        }
+      }
       set(s => ({
         backStack: opts?.origin ? pushBack(s, s.view, opts.origin) : s.backStack,
         taskDialog: {
@@ -187,11 +194,12 @@ export const useSandglassStore = create<SandglassStore>((set, get) => {
           projectTarget: opts?.origin?.projectTarget ?? opts?.projectTarget ?? (s.taskDialog.open ? s.taskDialog.projectTarget : undefined),
           taskId: opts?.taskId ?? null,
           defaultProjectId: opts?.defaultProjectId ?? null,
-          defaultMilestoneId: opts?.defaultMilestoneId ?? null,
+          defaultMilestoneId: opts?.defaultMilestoneId,
           defaultDeliverableId: opts?.defaultDeliverableId ?? null,
           defaultScheduledDate: opts?.defaultScheduledDate ?? null,
         },
-      })),
+      }));
+    },
     closeTaskDialog: (mode) => {
       const fromCard = get().taskDialog.fromCard;
       set({

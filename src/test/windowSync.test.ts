@@ -176,6 +176,25 @@ describe('F9 主窗口唯一写入', () => {
     expect(task.done).toBe(true);
   });
 
+  it('菜单栏完成上游任务时主窗口能接续最新一批，重放不覆盖后来的接续信息', async () => {
+    const projectId = seed.projects[0].id;
+    const upstream = { ...seed.tasks[0], id: 'source', projectId, done: false, boardStatus: 'doing', recurrence: 'none' };
+    const downstream = { ...upstream, id: 'dependent', waitingFor: upstream.title, waitingOn: { projectId, id: upstream.id, kind: 'task' } };
+    db.snapshot = JSON.stringify({ ...seed, tasks: [upstream, downstream] });
+    const main = await openWindow('main');
+    const pop = await openWindow('popover');
+    db.failSaves = true;
+    await pop.store.getState().toggleTaskDone(upstream.id);
+    await settle();
+    expect(main.store.getState().tasks[1].waitingOn).toBeNull();
+    expect(main.store.getState().lastRelease).toEqual({ projectId, ids: ['dependent'] });
+    main.store.setState({ lastRelease: null });
+    db.failSaves = false;
+    await main.store.getState().drainOutbox();
+    expect(main.store.getState().lastRelease).toBeNull();
+    expect(savedSnapshot()).not.toHaveProperty('lastRelease');
+  });
+
   it('菜单栏重开后接着勾下一期；主窗口补写两次完成和第三期', async () => {
     const task = { ...seed.tasks[0], recurrence: 'daily' as const, done: false, spawnedNext: false };
     db.snapshot = JSON.stringify({ ...seed, tasks: [task] });

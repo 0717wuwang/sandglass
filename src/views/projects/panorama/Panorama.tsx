@@ -8,6 +8,7 @@ import { indexWaits, waitTarget } from '../../../domain/waiting';
 import { useDialogEscape } from '../../../hooks/useDialogKeyboard';
 import { WaitPath } from '../WaitPath';
 import { useLocalPref } from '../../../hooks/useLocalPref';
+import { useReleasedTasks } from '../../../hooks/useReleasedTasks';
 import { useToday } from '../../../hooks/useToday';
 import { useSandglassStore } from '../../../store/useSandglassStore';
 import type { NavigationOrigin } from '../../../store/types';
@@ -28,19 +29,11 @@ export default function Panorama({ ref, project, work, restore, milestoneFilter,
 }) {
   const tasks = useSandglassStore(s => s.tasks);
   const projects = useSandglassStore(s => s.projects);
-  const release = useSandglassStore(s => s.lastRelease);
+  const ready = useReleasedTasks(project.id);
   const today = useToday();
   const allPhases = useMemo(() => buildPanorama(project, projects, tasks, work), [project, projects, tasks, work]);
   const phases = useMemo(() => milestoneFilter === 'all' ? allPhases :
     allPhases.filter(p => p.phase?.id === milestoneFilter), [allPhases, milestoneFilter]);
-  const ready = useMemo(() => {
-    if (!release) return [];
-    const ids = new Set(release.ids);
-    const live = new Set(projects.filter(p => p.status !== 'done').map(p => p.id));
-    return tasks.filter(t => ids.has(t.id) && !t.done && !t.waitingFor && (!t.projectId || live.has(t.projectId))
-      && (release.projectId === project.id || t.projectId === project.id));
-  }, [release, project.id, projects, tasks]);
-
   const [preference, saveLayout] = useLocalPref('sandglass.phases.layout', 'down', isMapLayout);
   const [layout, setLayout] = useState(restore?.layout ?? preference);
   const [expanded, setExpanded] = useState(() => new Set(restore?.expanded ?? initialBranches(phases)));

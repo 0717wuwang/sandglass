@@ -204,7 +204,7 @@ function TaskBoardColumn({
           <span className="font-mono-num">{tasks.length}</span>
         </span>
         <div className="flex items-center gap-1.5">
-          {status === 'todo' && (
+          {status === 'todo' && project.status !== 'done' && (
             <button
               type="button"
               onClick={onAdd}

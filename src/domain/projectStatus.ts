@@ -81,7 +81,7 @@ export const MAX_PINNED = 3;
 
 /**
  * 首页和计时共用目标。正在计时或本轮手选的任务可以是在等；上轮遗留的等待任务跳过。
- * 推荐从未归档项目和无项目任务中选，今日主推优先。
+ * 自动推荐跳过阻塞和归档项目，保留手动指定的目标。
  */
 export function pickFocusTask(tasks: Task[], projects: Project[], timerTaskId: string | null = null, honorWaitingTarget = false): Task | null {
   if (timerTaskId) {
@@ -89,7 +89,8 @@ export function pickFocusTask(tasks: Task[], projects: Project[], timerTaskId: s
     if (t && !t.personalTodoLane && (honorWaitingTarget || !t.waitingFor)) return t;
   }
   const status = new Map(projects.map((p) => [p.id, p.status]));
-  const live = tasks.filter((t) => !t.personalTodoLane && !t.done && !t.waitingFor && status.get(t.projectId ?? '') !== 'done');
+  const live = tasks.filter((t) => !t.personalTodoLane && !t.done && !t.waitingFor &&
+    status.get(t.projectId ?? '') !== 'done' && status.get(t.projectId ?? '') !== 'blocked');
   const today = todayIso();
   let next: Task | undefined;
   for (const task of live) {

@@ -113,7 +113,8 @@ export function computeWeeklyReport(input: WeeklyReportInput, weekStart: string,
   const reportTasks = ended
     ? tasks.filter((t) => t.createdAt < weekEndTs).map((t) => {
         const done = t.completedAt !== null && t.completedAt < weekEndTs;
-        return { ...t, done, completedAt: done ? t.completedAt : null };
+        // 没有历史等待区间，不能用今天的等待决定上周是否逾期。
+        return { ...t, done, completedAt: done ? t.completedAt : null, waitingFor: null, waitingOn: null, followUpDate: null };
       })
     : tasks;
   const archived = archivedProjectIds(
@@ -284,6 +285,7 @@ export function weeklyReportMarkdown(r: WeeklyReport, { mood = true }: { mood?: 
       lines.push(`- ${mmdd(d.targetDate!)} 交付「${md(d.title)}」${overdue} — ${project.title} · ${DELIVERABLE_STATUS_LABEL[d.status]}`);
     }
     if (r.overdueTasks.length > 0) {
+      if (r.asOf > r.weekEnd) lines.push('以下任务按现有截止日和完成时间回算，未还原当时的等待状态。');
       const names = r.overdueTasks.slice(0, 5).map((t) => md(t.title)).join('、');
       lines.push(`- 已逾期未完成的任务 ${r.overdueTasks.length} 项：${names}${r.overdueTasks.length > 5 ? ' 等' : ''}`);
     }

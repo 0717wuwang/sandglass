@@ -5,7 +5,7 @@ import { needsFollowUp, archivedProjectIds, inArchivedProject, onHomeTracks } fr
 import type { ProjectHealthItem } from './telemetry';
 import type { Deliverable, Project, Task } from './types';
 
-export type AttentionKind = 'phase_overdue' | 'deliverable_overdue' | 'blocked' | 'deliverable_due' | 'review' | 'stale';
+export type AttentionKind = 'rework' | 'phase_overdue' | 'deliverable_overdue' | 'blocked' | 'deliverable_due' | 'review' | 'stale';
 export interface AttentionReason {
   kind: AttentionKind;
   tone: 'danger' | 'warning' | 'accent';
@@ -21,7 +21,7 @@ export interface AttentionItem {
 }
 
 const priority: Record<AttentionKind, number> = {
-  phase_overdue: 0, deliverable_overdue: 1, blocked: 2, deliverable_due: 3, review: 4, stale: 5,
+  rework: 0, phase_overdue: 1, deliverable_overdue: 2, blocked: 3, deliverable_due: 4, review: 5, stale: 6,
 };
 
 function compareReasons(a: AttentionReason, b: AttentionReason) {
@@ -53,6 +53,13 @@ export function computeAttention(health: ProjectHealthItem[], tasks: Task[], tod
     for (const d of project.deliverables) {
       if (d.status === 'delivered') continue;
       const title = `交付「${d.title}」`;
+      if (d.status === 'rework') {
+        const days = d.targetDate ? daysFromToday(d.targetDate, today) : null;
+        const due = days === null ? '' : ' · ' + (days < 0 ? `已过 ${-days} 天` : dueLabel(days));
+        reasons.push({ kind: 'rework', deliverableId: d.id, head: title + '需返工' + due, tail: '',
+          tone: 'danger', urgency: days === null ? 0 : -days });
+        continue;
+      }
       if (d.status === 'review') {
         reasons.push({ kind: 'review', deliverableId: d.id, head: title + '待验收', tail: '', tone: 'accent', urgency: 0 });
         continue;
@@ -123,7 +130,10 @@ export function focusDeliveryLine(project: Project | null, task: Task | null, to
   const acceptance = group.length ? { delivered: group.filter((d) => d.status === 'delivered').length, total: group.length } : null;
   let when = '';
   let tone: AttentionReason['tone'] | 'muted' = 'muted';
-  if (deliverable.status === 'review') {
+  if (deliverable.status === 'rework') {
+    when = '需返工';
+    tone = 'danger';
+  } else if (deliverable.status === 'review') {
     when = '待验收';
     tone = 'accent';
   } else if (deliverable.targetDate) {

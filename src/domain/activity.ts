@@ -166,6 +166,13 @@ export function projectChanges(p: Project, old: Project | undefined, tasks: Task
 
 export function taskChanges(t: Task, old: Task | undefined, projects: Project[], agent?: string): Activity[] {
   const project = projects.find(p => p.id === t.projectId);
+  const previous = old?.projectId === t.projectId ? project : projects.find(p => p.id === old?.projectId);
+  const delivery = (p?: Project, id?: string | null) => p?.deliverables.find(d => d.id === id)?.title;
+  function relation(field: string, fromId?: string | null, toId?: string | null, from?: string, to?: string) {
+    if ((fromId ?? null) === (toId ?? null)) return [];
+    const label = (id?: string | null, name?: string) => id && (from === to && name ? name + ' · ' + id : name || id);
+    return diff(field, label(fromId, from), label(toId, to));
+  }
   const before = new Map(old?.subtasks.map(s => [s.id, s]));
   const waiting = (x?: Task) => x?.waitingOn
     ? [projects.find(p => p.id === x.waitingOn?.projectId)?.title, x.waitingFor].filter(Boolean).join(' / ')
@@ -179,7 +186,9 @@ export function taskChanges(t: Task, old: Task | undefined, projects: Project[],
     ...diff('截止日期', old?.dueDate, t.dueDate), ...diff('排期', old?.scheduledDate, t.scheduledDate),
     ...diff('状态', old && board[old.boardStatus], board[t.boardStatus]),
     ...diff('名称', old?.title, t.title), ...diff('优先级', old && priority[old.priority], priority[t.priority]),
-    ...diff('所属阶段', phaseTitle(project, old?.milestoneId), phaseTitle(project, t.milestoneId)),
+    ...relation('所属项目', old?.projectId, t.projectId, previous?.title, project?.title),
+    ...relation('所属阶段', old?.milestoneId, t.milestoneId, phaseTitle(previous, old?.milestoneId), phaseTitle(project, t.milestoneId)),
+    ...relation('支撑交付物', old?.deliverableId, t.deliverableId, delivery(previous, old?.deliverableId), delivery(project, t.deliverableId)),
     ...diff('预估分钟', old?.estimatedMinutes, t.estimatedMinutes), ...diff('跟进日期', old?.followUpDate, t.followUpDate),
     ...diff('开始时间', old?.scheduledStart, t.scheduledStart), ...diff('结束时间', old?.scheduledEnd, t.scheduledEnd),
     ...diff('今日主推', old?.isFocus, t.isFocus), ...diff('重复', old?.recurrence, t.recurrence),
@@ -204,13 +213,12 @@ export function projectTimeline(project: Project, saved: Activity[], pending: Ac
   const events = saved.filter(e => e.projectId === project.id);
   const rows: TimelineItem[] = events.map(e => ({ ...e, date: isoDateOfTs(e.at) }));
   const statuses = new Set<string>(), records = new Set<string>(), closed = new Set<string>();
-  const priorUndated = new Set<string>(), firstMark = new Map<string, number>();
+  const priorUndated = new Set<string>();
   for (const e of [...events, ...pending]) {
     if (e.projectId !== project.id) continue;
     if (e.statusIndex != null) statuses.add(e.objectId + ':' + e.statusIndex);
     if (e.priorUndated) priorUndated.add(e.objectId);
     if (e.recordId) records.add(e.recordId);
-    else if (e.action === 'deliver') firstMark.set(e.objectId, Math.min(firstMark.get(e.objectId) ?? Infinity, e.at));
     if (e.object === 'phase' && e.action === 'finish') closed.add(e.objectId);
   }
   for (const d of project.deliverables) {
@@ -229,9 +237,15 @@ export function projectTimeline(project: Project, saved: Activity[], pending: Ac
       if (records.has(r.id)) continue;
       const date = r.confirmedAt ? isoDateOfTs(r.confirmedAt) : '';
       const matched = date ? matches.get(date)?.pop() ?? matches.get('')?.pop() : [...matches.values()].find(a => a.length)?.shift();
-      // 先保留旧清单与旧状态的对应关系。只有首次重交补出的重复依据才跳过。
-      if (!date && matched == null && firstReceipt?.confirmedAt && records.has(firstReceipt.id) &&
-          (firstMark.get(d.id) ?? Infinity) <= firstReceipt.confirmedAt) continue;
+      // 首次重交补出的旧清单，关联到它之前最近一次交付。事件由新到旧，同毫秒也按写入顺序区分。
+      if (!date && matched == null && firstReceipt?.confirmedAt && records.has(firstReceipt.id)) {
+        const first = rows.findIndex(e => e.recordId === firstReceipt.id);
+        const mark = rows.find((e, i) => i > first && e.objectId === d.id && e.action === 'deliver' && !e.recordId);
+        if (mark) {
+          mark.recordId = r.id;
+          continue;
+        }
+      }
       if (matched != null) statuses.add(d.id + ':' + matched);
       rows.push({ ...base, title: r.title, recordId: r.id, id: 'receipt:' + r.id, action: 'deliver', at: r.confirmedAt ?? 0,
         date: date || (matched != null ? dateOf(matched) : '') });

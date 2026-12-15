@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../App';
+import { todayIso } from '../utils/date';
 import { desktopBridge } from '../platform/desktop';
 import { sandglassRepository } from '../data/repository';
 import { createSeedSnapshot } from '../data/seed';
@@ -302,14 +303,14 @@ describe('首页与项目工作台导航', () => {
     expect(screen.getByText(/还没有推进中的项目/)).toBeInTheDocument();
   });
 
-  it('项目均正常时仅汇总在节奏内的项目，保留主推项目入口', async () => {
+  it('无提醒时保留重点项目入口，不推断进度', async () => {
     useSandglassStore.setState({ projects: [
       { ...normal, pinned: true },
       { ...second, deliverables: [], pinned: false },
       { ...normal, id: 'later', status: 'planned' },
     ] });
     render(<App />);
-    expect(await screen.findByText('2 个项目都在节奏内')).toBeInTheDocument();
+    expect(await screen.findByText('暂无需要处理的提醒')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: '需要注意' })).toBeInTheDocument();
     expect(screen.getByTitle(normal.title)).toHaveTextContent(normal.title);
   });
@@ -381,6 +382,18 @@ describe('首页与项目工作台导航', () => {
     expect(screen.getByRole('region', { name: '全部项目' })).toBeInTheDocument();
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(useSandglassStore.getState().selectedProjectId).toBe(second.id);
+  });
+
+  it('首页同名项目的专注占比换序后仍对应原项目', async () => {
+    const projects = [first, second].map(p => ({ ...p, title: '同名项目' }));
+    const focusSessions = projects.map((p, i) => ({
+      ...snapshot.focusSessions[0], id: p.id, projectId: p.id, endedAt: +now - 1000, durationMinutes: i ? 20 : 30,
+    }));
+    useSandglassStore.setState({ projects, focusSessions });
+    render(<App />);
+    const row = (await screen.findByText('60%')).parentElement;
+    act(() => useSandglassStore.setState({ focusSessions: [{ ...focusSessions[0], durationMinutes: 5 }, focusSessions[1]] }));
+    expect(screen.getByText('20%').parentElement).toBe(row);
   });
 
   it.each([['甘特时间轴 →', '周'], ['还有 1 个项目需要注意', '月']])('记住周 / 月视图后，从首页「%s」仍打开甘特（停在%s）', async (entry, tab) => {
@@ -590,4 +603,60 @@ it('从筛选后的笔记通过第二个服务于按钮往返，恢复查找、�
   expect(await screen.findByDisplayValue(projectNote.title)).toBeInTheDocument();
   expect(screen.getByPlaceholderText('搜索标题或正文')).toHaveValue('');
   expect(filter()).toHaveTextContent('全部笔记');
+});
+
+it('新建快捷键、命令面板与页头沿用工作台所选的项目和阶段', async () => {
+  const store = useSandglassStore.getState;
+  const phase = { ...first.milestones[0], id: 'chosen', title: '后期', done: false };
+  useSandglassStore.setState({ projects: [first, { ...second, milestones: [first.milestones[0], phase] }] });
+  store().openProject(second.id, phase.id);
+  render(<App/>);
+  const button = await screen.findByRole('button', { name: '新建任务' });
+  fireEvent.click(button);
+  const defaults = { defaultProjectId: second.id, defaultMilestoneId: phase.id };
+  expect(store().taskDialog).toMatchObject(defaults);
+  act(() => store().closeTaskDialog());
+  fireEvent.keyDown(window, { key: 'n', metaKey: true });
+  expect(store().taskDialog).toMatchObject(defaults);
+  act(() => store().closeTaskDialog());
+  fireEvent.keyDown(window, { key: 'k', metaKey: true });
+  fireEvent.click(within(await screen.findByRole('listbox')).getByText('新建任务'));
+  expect(store().taskDialog).toMatchObject(defaults);
+});
+
+it('归档项目不能静默新增任务', async () => {
+  const store = useSandglassStore.getState;
+  useSandglassStore.setState({ projects: [{ ...first, status: 'done' }, second] });
+  await expect(store().addTask({ projectId: first.id, title: '应拦截' })).rejects.toThrow(/归档/);
+  expect(store().tasks).toHaveLength(0);
+});
+
+it('无日期的返工可以从首页直接回看退回原因', async () => {
+  const d = { ...second.deliverables[0], status: 'rework' as const, targetDate: null, statusHistory: [{ date: '2026-11-28', status: 'rework' as const }] };
+  useSandglassStore.setState({ projects: [{ ...second, deliverables: [d] }],
+    activity: [{ id: 'reject', projectId: second.id, object: 'delivery', objectId: d.id, title: d.title, phaseId: null,
+      action: 'reject', at: +now, statusIndex: 0, changes: [], note: '缺少原始图' }] });
+  render(<App/>);
+  fireEvent.click(await screen.findByRole('button', { name: '看返工原因' }));
+  expect(await screen.findByLabelText('记录详情')).toHaveTextContent('缺少原始图');
+});
+
+it.each(['today', 'tasks'] as const)('在 %s 查看解除等待，自己决定是否排到今天', async view => {
+  const task = { ...snapshot.tasks[0], projectId: first.id, scheduledDate: '2027-02-03', dueDate: '2027-03-01', done: false, waitingOn: null, waitingFor: null };
+  useSandglassStore.setState({ view, tasks: [task], lastRelease: { projectId: second.id, ids: [task.id] } });
+  render(<App/>);
+  const trigger = await screen.findByRole('button', { name: '现在可继续 1 项' });
+  fireEvent.click(trigger);
+  fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+  expect(trigger).toHaveFocus();
+  fireEvent.click(trigger);
+  expect(useSandglassStore.getState().tasks[0].scheduledDate).toBe('2027-02-03');
+  const schedule = screen.getByRole('button', { name: '排到今天' });
+  schedule.focus();
+  await act(async () => { fireEvent.click(schedule); });
+  expect(schedule).toHaveFocus();
+  expect(schedule).toHaveAttribute('aria-disabled', 'true');
+  expect(useSandglassStore.getState().tasks[0]).toMatchObject({ scheduledDate: todayIso(), dueDate: task.dueDate });
+  act(() => useSandglassStore.setState({ tasks: [{ ...task, waitingFor: '需要补充说明' }] }));
+  expect(screen.queryByText('现在可继续 1 项')).toBeNull();
 });

@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ProjectTimeline } from '../components/ProjectTimeline';
 import { createSeedSnapshot } from '../data/seed';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { ProjectsView } from '../views/ProjectsView';
@@ -25,6 +26,21 @@ afterEach(() => {
 });
 
 describe('项目头的停手现场', () => {
+  it('接回项目可查看上次专注后助手改过的截止日期，补记工时不影响提醒', () => {
+    const now = Date.now();
+    const session = { ...seed.focusSessions[0], projectId: project.id, taskId: task.id, endedAt: now - 5000 };
+    useSandglassStore.setState({
+      projects: [{ ...project, resumeTaskId: task.id }],
+      tasks: [{ ...task, waitingOn: null, waitingFor: null }],
+      focusSessions: [session, { ...session, id: 'manual', source: 'manual', taskId: '补记', endedAt: now - 1000 }],
+      activity: [{ id: 'shift', projectId: project.id, object: 'task', objectId: task.id, title: task.title, phaseId: null,
+        agent: 'Codex', action: 'edit', at: now - 2000, changes: [{ field: '截止日期', before: '2026-11-28', after: '2026-11-29' }] }],
+    });
+    render(<><ProjectsView /><ProjectTimeline /></>);
+    fireEvent.click(screen.getByRole('button', { name: /上次专注后.*Codex.*截止日期/ }));
+    expect(screen.getByLabelText('记录详情')).toHaveTextContent('2026-11-29');
+  });
+
   it('显示全文；点铅笔后聚焦末尾，回车只保存一次并带上选中的任务', () => {
     const update = vi.fn(initial.updateProject);
     useSandglassStore.setState({ updateProject: update });

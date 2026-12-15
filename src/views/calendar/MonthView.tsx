@@ -96,7 +96,7 @@ export function MonthView({ tabs, panel, anchor, setAnchor, selectedDay, onPickD
               const list = byDate.get(date) ?? [];
               const dayMarks = marks.get(date) ?? [];
               const room = dayMarks.length ? 2 : 3;
-              const shown = list.slice(0, room);
+              const shown = drag.visibleTasks(list, date, room);
               const more = list.length - shown.length + Math.max(0, dayMarks.length - 1);
               const isToday = date === today;
               const isTarget = moving && target?.date === date;
@@ -225,6 +225,7 @@ function MonthChip({ task, date, color, ghost, onOpen, onKeyDown }: {
       title={path}
       aria-label={`${task.title}，${dayLabel(date)}${late ? '，晚于截止' : ''}`}
       onClick={onOpen}
+      id={'calendar-task-' + task.id}
       onKeyDown={onKeyDown}
       className="mt-0.5 min-w-0 rounded-[var(--radius-sm)] outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[0_0_0_1.5px_var(--accent)]"
       style={{ cursor: task.done ? 'pointer' : 'grab' }}

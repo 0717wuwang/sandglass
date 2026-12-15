@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, FileText, Package, Pencil, RotateCcw, SquareCheck } from 'lucide-react';
 import { focusRoundProjectId } from '../../domain/focusRound';
 import { captureResumeLinks, EMPTY_RESUME_LINKS, resumeTaskOf } from '../../domain/resume';
@@ -8,12 +8,19 @@ import { useSandglassStore } from '../../store/useSandglassStore';
 import type { NavigationOrigin } from '../../store/types';
 import { isImeKey } from '../../utils/ime';
 
+const isDateChange = ({ field }: { field: string }) => field === '截止日期' || field === '排期';
 const row = 'flex min-h-9 min-w-0 gap-2 rounded-[var(--radius-md)] px-3 py-1.5 text-[12.5px]';
 
 export function ResumeRow({ project, origin }: { project: Project; origin?: NavigationOrigin }) {
   const task = useSandglassStore(s => resumeTaskOf(project, s.tasks, true));
   const note = useSandglassStore(s => s.notes.find(n => n.id === project.resumeNoteId && n.projectId === project.id));
   const delivery = project.deliverables.find(d => d.id === project.resumeDeliverableId);
+  const sessions = useSandglassStore(s => s.focusSessions);
+  const since = useMemo(() => sessions.reduce((last, item) => !item.source && item.projectId === project.id ? Math.max(last, item.endedAt) : last, 0),
+    [sessions, project.id]);
+  const dateChange = useSandglassStore(s => since && task && s.activity.find(e => e.at > since && e.agent && e.projectId === project.id &&
+    e.object === 'task' && e.objectId === task.id && e.changes.some(isDateChange)));
+  const released = useSandglassStore(s => !!task && !task.waitingFor && !task.done && s.lastRelease?.ids.includes(task.id));
   const store = useSandglassStore.getState;
   const sourceId = (kind: string) => 'resume-' + project.id + '-' + kind;
   const source = (kind: string): NavigationOrigin => ({
@@ -103,7 +110,7 @@ export function ResumeRow({ project, origin }: { project: Project; origin?: Navi
     );
   }
 
-  const action = task?.waitingFor ? '查看等待项' : '接着做';
+  const action = task?.waitingFor ? '查看等待项' : released ? '已解除等待，接着做' : '接着做';
   const label = task?.waitingFor || task?.title;
   function resume() {
     if (!task || task.done) return;
@@ -144,6 +151,12 @@ export function ResumeRow({ project, origin }: { project: Project; origin?: Navi
       </div>
       {(task || note || delivery) && (
         <div className="flex min-w-0 flex-wrap gap-x-4 gap-y-1 pl-5 text-xs text-[var(--ink-secondary)]">
+          {delivery?.status === 'rework' && <button type="button" className="sg-link shrink-0 text-[var(--danger)]"
+            onClick={() => store().showTimeline({ projectId: project.id, cardId: delivery.id, rejected: true })}>看返工原因</button>}
+          {!!dateChange && <button type="button" className="sg-link truncate"
+            onClick={() => store().showTimeline({ projectId: project.id, agentId: dateChange.id })}>
+            上次专注后 · {dateChange.agent} 改了{dateChange.changes.find(isDateChange)?.field}
+          </button>}
           {task && <button tabIndex={0} id={sourceId('task')} type="button" aria-label={`任务：${task.title}`} className={linkStyle}
             onClick={() => store().openTaskDialog({ taskId: task.id, origin: source('task') })}>
             <SquareCheck size={12} /><span className="truncate">{task.title}</span>

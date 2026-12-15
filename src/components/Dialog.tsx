@@ -43,12 +43,19 @@ export function Dialog({ open, onClose, size = 'md', ariaLabel, containFocus, ch
             aria-modal="true"
             aria-label={ariaLabel}
             onKeyDown={containFocus ? e => {
-              if (e.key !== 'Tab' || !e.currentTarget.contains(e.target as Node)) return;
-              const controls = e.currentTarget.querySelectorAll<HTMLElement>('button:enabled, input:enabled, select:enabled, textarea:enabled, a[href]');
-              const first = controls[0], last = controls[controls.length - 1];
-              if (e.shiftKey ? document.activeElement === first : document.activeElement === last) {
-                e.preventDefault();
-                (e.shiftKey ? last : first)?.focus();
+              if (e.key !== 'Tab' || e.defaultPrevented || !e.currentTarget.contains(e.target as Node)) return;
+              // WebKit 默认 Tab 可跳过按钮，不能只拦截首尾两个控件。
+              const controls = [...e.currentTarget.querySelectorAll<HTMLElement>(
+                'button:enabled, input:enabled, select:enabled, textarea:enabled, a[href], [tabindex]',
+              )].filter(el => el.tabIndex >= 0 && !el.matches(':disabled') && !el.closest('[inert], [hidden]'));
+              if (!controls.length) return;
+              e.preventDefault();
+              const at = controls.findIndex(el => el === document.activeElement);
+              const start = at < 0 && e.shiftKey ? 0 : at;
+              for (let i = 1; i <= controls.length; i++) {
+                const next = controls[(start + (e.shiftKey ? -i : i) + controls.length) % controls.length];
+                next.focus();
+                if (document.activeElement === next) break;
               }
             } : undefined}
             initial={{ opacity: 0, scale: 0.97, y: 8 }}

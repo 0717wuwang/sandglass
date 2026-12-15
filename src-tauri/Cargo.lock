@@ -3931,7 +3931,7 @@ dependencies = [
 
 [[package]]
 name = "sandglass"
-version = "3.4.0"
+version = "3.6.0"
 dependencies = [
  "objc2",
  "objc2-app-kit",

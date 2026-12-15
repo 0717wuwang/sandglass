@@ -32,7 +32,7 @@
 .sg-map-icon:hover:enabled, .sg-map-node[data-kind='task']:hover { background: var(--bg-hover); }
 .sg-map-icon:disabled { opacity: .45; cursor: default; }
 .sg-map-viewport {
-  height: max(220px, calc(100vh - 352px));
+  height: max(220px, calc(100vh - 280px));
   position: relative;
   overflow: auto;
   overscroll-behavior: contain;
@@ -145,7 +145,7 @@
 .sg-map-wire[data-tone='done'] { stroke: var(--success); }
 .sg-map-wire[data-tone='wait'] { stroke: var(--warning); stroke-dasharray: 4 3; }
 @container (width < 740px) {
-  .sg-map-viewport { height: max(220px, calc(100vh - 380px)); }
+  .sg-map-viewport { height: max(220px, calc(100vh - 310px)); }
   .sg-map-tools { padding: 6px; gap: 3px; }
   .sg-map-wide { display: none; }
 }

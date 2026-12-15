@@ -12,6 +12,10 @@
 .sg-impact-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,168px),1fr)); gap: 8px; }
 .sg-impact-grid .sg-l1 { border: 1px solid var(--hairline-strong); }
 .sg-rail-heading { display: none; }
+/* 窄窗由工具栏切阶段，给交付清单留出首屏空间。 */
+@container desk (width < 760px) {
+  .sg-work-body .sg-phase-strip { display: none; }
+}
 @container desk (min-width: 760px) {
   .sg-work-body[data-rail=true] {
     grid-template-columns: clamp(160px, 19cqi, 226px) minmax(0,1fr);

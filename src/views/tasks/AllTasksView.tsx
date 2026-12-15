@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useSessionScroll, useSessionState } from '../../hooks/useSessionState';
 import { Check, ChevronDown, ChevronRight, CircleAlert } from 'lucide-react';
+import { ReleasedTasksButton } from '../../components/ReleasedTasks';
 import { WaitingChip } from '../../components/WaitingChip';
 import { StatusMark } from '../../components/StatusMark';
 import { TASK_TONE } from '../../components/statusOptions';
@@ -14,6 +15,7 @@ import { compareTasks, isTaskOrder, orderOptions, rank, type TaskOrder } from '.
 import { phaseCode, phaseName } from '../../domain/phase';
 import { TASK_BOARD_LABEL, type Project, type Task } from '../../domain/types';
 import { useToday } from '../../hooks/useToday';
+import { useTaskDefaults } from '../../hooks/useTaskDefaults';
 import { useSandglassStore } from '../../store/useSandglassStore';
 import { useTaskColumns } from './useTaskColumns';
 import { TaskTableHeader } from './TaskColumns';
@@ -82,6 +84,7 @@ export function AllTasksView() {
   const active = projects.filter(p => p.status !== 'done');
   const byId = new Map(active.map(p => [p.id, p]));
   const project = byId.get(projectId);
+  useTaskDefaults(project?.id ?? null, phase === 'none' ? null : project?.milestones.find(m => m.id === phase)?.id);
   const layout = useTaskColumns(viewport, !!project && phase !== 'all');
   useEffect(() => {
     if (projectId !== 'all' && !project) {
@@ -150,6 +153,7 @@ export function AllTasksView() {
         if (next === 'done') setRisk({ ...risk, overdue: false });
         goToPage(1);
       }} options={states.map((key) => ({ key, label: STATE_LABEL[key] }))} />
+      <ReleasedTasksButton scope={rows}/>
       <i className="h-4 w-px bg-[var(--hairline-strong)]" />
       {(Object.keys(risks) as (keyof typeof risks)[]).map((key) => {
         const tone = key === 'deferred' ? 'warning' : 'danger';

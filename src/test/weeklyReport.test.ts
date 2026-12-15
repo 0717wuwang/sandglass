@@ -82,6 +82,14 @@ describe('周报', () => {
     const task = { ...seed.tasks[0], createdAt: ts('2026-11-18'), dueDate: '2026-11-20' };
     const input = { projects: [project], tasks: [], focusSessions: [], notes: [], dailyReviews: [], dayGrades: [] };
 
+    it('今天新增等待不会重写上周逾期，导出注明回算范围', () => {
+      const data = { ...input, tasks: [{ ...task, waitingFor: '等回复' }] };
+      const report = computeWeeklyReport(data, weekStart, today);
+      expect(report.overdueTasks).toHaveLength(1);
+      expect(weeklyReportMarkdown(report)).toContain('回算');
+      expect(computeWeeklyReport(data, '2026-11-30', today).overdueTasks).toHaveLength(0);
+    });
+
     it('周末之后创建的逾期任务只出现在当周周报', () => {
       const late = { ...task, createdAt: ts('2026-11-30') };
       const data = { ...input, tasks: [late] };

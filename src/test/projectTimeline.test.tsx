@@ -9,6 +9,7 @@ import { activity, projectTimeline } from '../domain/activity';
 import { handleAgentRequest } from '../platform/agentService';
 import { backupPayload, backupService } from '../platform/backupService';
 import { useSandglassStore } from '../store/useSandglassStore';
+import { deliveryMarkdown } from '../utils/artifactExport';
 import { todayIso } from '../utils/date';
 
 const store = useSandglassStore.getState;
@@ -114,7 +115,11 @@ it('助手新建默认状态交付物记为新建，首次重交不会给之前�
   expect(store().activity[0]).toMatchObject({ action: 'create', objectId: result.id });
   await handleAgentRequest('update_deliverable', { project_id: project.id, deliverable_id: card.id, status: 'delivered' });
   await confirm('定稿');
-  expect(timeline().filter(r => r.action === 'deliver')).toHaveLength(2);
+  const deliveries = timeline().filter(r => r.action === 'deliver');
+  expect(deliveries).toHaveLength(2);
+  const records = store().projects[0].deliverables[0].records!;
+  expect(deliveries.map(e => e.recordId)).toEqual([records[1].id, records[0].id]);
+  expect(store().activity.find(e => e.agent && e.objectId === card.id)?.recordId).toBeUndefined();
 });
 
 it('写盘失败时不显示成功事件，保留的任务改动重试成功后只有一条，交付回退后不留下假清单', async () => {
@@ -312,4 +317,250 @@ it('恢复或替换数据后只展示对应快照中的记录，重复事件 ID 
   expect(await store().importSnapshot(seed)).toMatchObject({ ok: true });
   expect(store().activity).toHaveLength(0);
   expect(store().pendingActivity).toHaveLength(0);
+});
+
+it('核对中修改同 ID 条件时只撤销变化项，不把旧勾选记到新条件上', async () => {
+  const criteria = ['图片比例', '字号'].map(title => ({ id: title, title, checkedOn: null }));
+  useSandglassStore.setState({ projects: [{ ...project, deliverables: [{ ...card, criteria }] }] });
+  store().openDeliveryCheck(project.id, card.id);
+  render(<DeliveryCheckDialog/>);
+  screen.getAllByRole('checkbox').forEach(el => fireEvent.click(el));
+  await act(async () => { await handleAgentRequest('update_deliverable', {
+    project_id: project.id, deliverable_id: card.id, criteria: [{ id: '图片比例', title: '书面许可', checked: false }, criteria[1]],
+  }); });
+  expect(screen.getByRole('checkbox', { name: '书面许可' })).not.toBeChecked();
+  expect(screen.getByRole('checkbox', { name: '字号' })).toBeChecked();
+  await act(async () => { fireEvent.click(button('确认交付')); });
+  expect(store().projects[0].deliverables[0].criteria.map(c => c.checkedOn)).toEqual([null, todayIso()]);
+});
+
+it.each(['状态', '材料'])('核对中变更%s后旧弹窗不能交付', async kind => {
+  store().openDeliveryCheck(project.id, card.id);
+  render(<DeliveryCheckDialog/>);
+  await act(async () => {
+    if (kind === '状态') await save('rework', '缺图');
+    else await handleAgentRequest('update_deliverable', { project_id: project.id, deliverable_id: card.id,
+      materials: [{ name: '新图', kind: 'file', value: '/tmp/new.png' }] });
+  });
+  expect(button('确认交付')).toBeDisabled();
+  expect(store().projects[0].deliverables[0].records).toHaveLength(0);
+});
+
+it('核对中改写此前已勾选的条件，不能静默沿用原勾选交付', async () => {
+  const criteria = [{ id: 'a', title: '比例正确', checkedOn: todayIso() }];
+  useSandglassStore.setState({ projects: [{ ...project, deliverables: [{ ...card, criteria }] }] });
+  store().openDeliveryCheck(project.id, card.id);
+  render(<DeliveryCheckDialog/>);
+  await act(async () => { await handleAgentRequest('update_deliverable', { project_id: project.id, deliverable_id: card.id,
+    criteria: [{ id: 'a', title: '授权已签字' }] }); });
+  expect(button('确认交付')).toBeDisabled();
+  expect(screen.getByRole('alert')).toHaveTextContent('验收条件');
+  expect(store().projects[0].deliverables[0].records).toHaveLength(0);
+});
+
+it('同卡确认写盘时助手不能覆盖临时状态，失败回滚后可以重新提交修改', async () => {
+  const waitingOn = { kind: 'deliverable' as const, id: card.id, projectId: project.id };
+  useSandglassStore.setState({ tasks: [{ ...task, waitingOn, waitingFor: card.title }] });
+  let fail!: (error: Error) => void;
+  const writing = new Promise<void>((_, reject) => { fail = reject; });
+  const saver = vi.spyOn(sandglassRepository, 'save').mockImplementationOnce(() => writing);
+  const saving = confirm('第一次尝试');
+  await vi.waitFor(() => expect(saver).toHaveBeenCalledOnce());
+  const rename = () => handleAgentRequest('update_deliverable', { project_id: project.id, deliverable_id: card.id, title: '新封面' });
+  const concurrent = rename().catch(e => e);
+  await act(async () => {});
+  fail(new Error('空间不足'));
+  await expect(saving).rejects.toThrow('空间不足');
+  const conflict = await concurrent;
+  expect(store().projects[0].deliverables[0]).toMatchObject({ status: 'review', records: [] });
+  expect(store().tasks[0].waitingOn).toEqual(waitingOn);
+  expect(conflict).toBeInstanceOf(Error);
+  await rename();
+  expect(saver.mock.calls.at(-1)![0].projects[0].deliverables[0]).toMatchObject({ title: '新封面', status: 'review', records: [] });
+  expect(timeline().some(e => e.action === 'deliver')).toBe(false);
+});
+
+it('助手面对同名交付物拒绝写入，ID 优先于名称', async () => {
+  const second = { ...card, id: 'final', milestoneId: null };
+  const waitingOn = { kind: 'deliverable' as const, projectId: project.id, id: card.id };
+  useSandglassStore.setState({ projects: [{ ...project, deliverables: [card, second] }],
+    tasks: [{ ...task, waitingFor: card.title, waitingOn }] });
+  const update = (id: string) => handleAgentRequest('update_deliverable', { project_id: project.id, deliverable_id: id, status: 'delivered' });
+  await expect(update(card.title)).rejects.toThrow(/后期制作.*cover.*final/);
+  expect(store().projects[0].deliverables).toEqual([card, second]);
+  expect(store().activity).toHaveLength(0);
+  expect(store().tasks[0].waitingOn).toEqual(waitingOn);
+  useSandglassStore.setState({ projects: [{ ...project, deliverables: [{ ...card, title: second.id }, second] }] });
+  await update(second.id);
+  expect(store().projects[0].deliverables.map(d => d.status)).toEqual(['review', 'delivered']);
+  expect(store().tasks[0].waitingOn).toEqual(waitingOn);
+});
+
+it.each(['new', null])('任务转入 %s 后还能从原助手记录依次追到去向和截止日', async projectId => {
+  const other = { ...project, id: 'new', title: '新项目', milestones: [], deliverables: [] };
+  useSandglassStore.setState({ projects: [project, other], tasks: [{ ...task, deliverableId: card.id }] });
+  await changeDate();
+  await store().updateTask(task.id, { projectId, milestoneId: null, deliverableId: null });
+  await store().updateTask(task.id, { dueDate: '2026-12-17' });
+  await store().flushPersist(true);
+  expect(store().activity[1].changes.map(c => c.field)).toEqual(expect.arrayContaining(['所属项目', '所属阶段', '支撑交付物']));
+  render(<><AgentHistory/><ProjectTimeline/></>);
+  fireEvent.click(button(/修改截止日期.*发布预告/));
+  fireEvent.click(button(/后续改动.*本人/));
+  expect(screen.getByLabelText('记录详情')).toHaveTextContent('所属项目');
+  fireEvent.click(button(/后续改动.*本人/));
+  expect(screen.getByLabelText('记录详情')).toHaveTextContent('2026-12-17');
+});
+
+it('验收写盘失败后仍可用原勾选重试，不把保存中的临时状态视为外部修改', async () => {
+  const criteria = [{ id: 'size', title: '尺寸', checkedOn: null }];
+  const waitingOn = { kind: 'deliverable' as const, id: card.id, projectId: project.id };
+  useSandglassStore.setState({ projects: [{ ...project, deliverables: [{ ...card, criteria }] }],
+    tasks: [{ ...task, waitingOn, waitingFor: card.title }], lastRelease: null });
+  store().openDeliveryCheck(project.id, card.id);
+  render(<DeliveryCheckDialog/>);
+  let fail!: (reason: Error) => void;
+  const gate = new Promise<void>((_, reject) => { fail = reject; });
+  const saver = vi.spyOn(sandglassRepository, 'save').mockImplementationOnce(() => gate);
+  fireEvent.click(screen.getByRole('checkbox'));
+  fireEvent.click(button('确认交付'));
+  await waitFor(() => expect(saver).toHaveBeenCalled());
+  await act(async () => { fail(new Error('磁盘已满')); });
+  expect(screen.getByRole('checkbox')).toBeChecked();
+  expect(store().projects[0].deliverables[0].records).toEqual([]);
+  expect(store().tasks[0].waitingOn).toEqual(waitingOn);
+  expect(store().lastRelease).toBeNull();
+  await act(async () => { fireEvent.click(button('重试交付')); });
+  const saved = store().projects[0].deliverables[0];
+  expect(saved.criteria[0].checkedOn).toBe(todayIso());
+  expect(saved.records).toHaveLength(1);
+  expect(saved.records![0].criteria).toEqual(saved.criteria);
+  expect(saved.records![0].trace?.released.map(t => t.id)).toEqual([task.id]);
+  expect(store().tasks[0].waitingOn).toBeNull();
+});
+
+it('仅切换同名支撑交付物也记录两边的 ID，后续修改可从原记录打开', async () => {
+  const other = { ...card, id: 'other' };
+  useSandglassStore.setState({ projects: [{ ...project, deliverables: [card, other] }], tasks: [{ ...task, deliverableId: card.id }] });
+  await changeDate();
+  await store().updateTask(task.id, { deliverableId: other.id });
+  await store().flushPersist(true);
+  expect(store().activity[0].changes).toEqual([{ field: '支撑交付物', before: '视频封面 · cover', after: '视频封面 · other' }]);
+  render(<><AgentHistory/><ProjectTimeline/></>);
+  fireEvent.click(button(/修改截止日期.*发布预告/));
+  fireEvent.click(button(/后续改动.*本人/));
+  expect(screen.getByLabelText('记录详情')).toHaveTextContent('视频封面 · other');
+});
+
+it('验收快照保留各次勾选、当时未勾项及当时的退回，改卡与恢复备份不重写旧事实', async () => {
+  await save('rework', '字太小');
+  await save('review', '已调整');
+  await store().updateDeliverable(project.id, card.id, {
+    status: 'delivered', confirmIncomplete: true,
+    criteria: [{ title: '标题清楚', checked: true }, { title: '窄屏可读' }],
+    confirmation: { note: '初版', files: [] },
+  });
+  const first = store().projects[0].deliverables[0];
+  const id = first.criteria[1].id;
+  await store().updateDeliverable(project.id, card.id, {
+    criteria: [{ id, title: '手机可读', checked: true }], confirmation: { note: '修订版', files: [] },
+  });
+  await store().updateDeliverable(project.id, card.id, { criteria: [{ title: '后来新增' }] });
+  const restored = normalizeSnapshot(JSON.parse(backupPayload(store())));
+  const [a, b] = restored.projects[0].deliverables[0].records!;
+  expect(a.criteria).toEqual([{ id: first.criteria[0].id, title: '标题清楚', checkedOn: todayIso() }, { id, title: '窄屏可读', checkedOn: null }]);
+  expect(b.criteria).toEqual([{ id, title: '手机可读', checkedOn: todayIso() }]);
+  expect(a.trace?.returns.map(r => r.note)).toEqual(['字太小']);
+  expect(b.trace?.returns).toEqual([]);
+  expect(deliveryMarkdown(a)).toContain('未勾选 · 窄屏可读');
+  expect(deliveryMarkdown(a)).not.toContain('后来新增');
+  useSandglassStore.setState({ projects: restored.projects });
+  store().openDeliveryCheck(project.id, card.id, true);
+  render(<DeliveryCheckDialog/>);
+  await waitFor(() => expect(screen.getByText('手机可读')).toBeVisible());
+  fireEvent.click(button(/对比上次/));
+  expect(screen.getByText('初版')).toBeVisible();
+  expect(screen.getByText(/未勾选 · 窄屏可读/)).toBeVisible();
+  fireEvent.click(button('上次交付'));
+  expect(screen.getByText('窄屏可读')).toBeVisible();
+  expect(screen.queryByText('手机可读')).toBeNull();
+  expect(screen.queryByText('后来新增')).toBeNull();
+  expect(screen.queryByRole('button', { name: /对比上次/ })).toBeNull();
+  fireEvent.click(button(/交付追溯/));
+  expect(screen.getByText('字太小')).toBeVisible();
+});
+
+it('交付追溯按实际解除的任务和确认批次跨项目返回，同名、改名、删除不串联', async () => {
+  const next = { ...project, id: 'site', title: '流沙官网', deliverables: [{ ...card, id: 'site-cover' }] };
+  const waiting = { ...task, projectId: next.id, deliverableId: 'site-cover', waitingFor: card.title,
+    waitingOn: { kind: 'deliverable' as const, projectId: project.id, id: card.id } };
+  useSandglassStore.setState({ projects: [project, next], tasks: [waiting, { ...waiting, id: 'done', done: true }, { ...task, id: 'other' }] });
+  await save('rework', '标题出界');
+  await save('review', '缩小');
+  await confirm('上游第一版');
+  await confirm('没有解除等待的第二版');
+  await store().updateDeliverable(next.id, 'site-cover', { status: 'delivered', confirmation: { note: '网站投放', files: [] } });
+  const [up, down] = normalizeSnapshot(JSON.parse(backupPayload(store()))).projects;
+  const [one, two] = up.deliverables[0].records!;
+  expect(one.trace?.released.map(t => t.id)).toEqual([task.id]);
+  expect(two.trace?.released).toEqual([]);
+  expect(down.deliverables[0].records![0].trace?.sources.map(s => s.recordId)).toEqual([one.id]);
+  useSandglassStore.setState({ projects: [{ ...up, title: '改名之后' }, down], tasks: [], timeline: { projectId: next.id, cardId: 'site-cover' } });
+  render(<ProjectTimeline/>);
+  fireEvent.click(button('查看当次清单'));
+  fireEvent.click(button(/交付追溯/));
+  const link = button(/发布视频.*视频封面/);
+  fireEvent.click(link);
+  await waitFor(() => expect(screen.getByText('上游第一版')).toBeVisible());
+  expect(screen.getByText('标题出界')).toBeVisible();
+  expect(screen.queryByText('没有解除等待的第二版')).toBeNull();
+  fireEvent.keyDown(window, { key: 'Escape' });
+  expect(link).toHaveFocus();
+  expect(screen.getByText(/网站投放/)).toBeVisible();
+  act(() => useSandglassStore.setState({ projects: [down] }));
+  expect(screen.getByText(/上游清单已移除/)).toBeVisible();
+  fireEvent.keyDown(window, { key: 'Escape' });
+  expect(screen.getByLabelText('记录详情')).toBeVisible();
+});
+
+it('旧清单的条件未知，空清单明确未设条件，拒绝损坏快照', async () => {
+  await confirm('空条件');
+  const raw = JSON.parse(backupPayload(store()));
+  const d = raw.projects[0].deliverables[0];
+  const r = d.records[0];
+  expect(r.criteria).toEqual([]);
+  for (const bad of [{ criteria: [{ id: 'x', title: '旧', checkedOn: '2026-02-31' }] }, { trace: { sources: [{}] } }]) {
+    d.records = [{ ...r, ...bad }];
+    expect(() => normalizeSnapshot(raw)).toThrow(/交付清单/);
+  }
+  d.records = [{ ...r, id: 'old', criteria: undefined, trace: undefined }, r];
+  d.criteria = [{ id: 'later', title: '现在才有的条件', checkedOn: null }];
+  useSandglassStore.setState({ projects: normalizeSnapshot(raw).projects });
+  store().openDeliveryCheck(project.id, card.id, true);
+  render(<DeliveryCheckDialog/>);
+  await waitFor(() => expect(screen.getByText(/当时未设验收条件/)).toBeVisible());
+  fireEvent.click(button('上次交付'));
+  expect(screen.getByText(/验收条件 · 当时未记录/)).toBeVisible();
+  expect(screen.queryByText('现在才有的条件')).toBeNull();
+  expect(deliveryMarkdown(d.records[0])).toContain('当时未记录');
+});
+
+it('在清单中翻到旧版，切换历程与清单仍定位同一次确认，Esc 返回原记录', async () => {
+  await confirm('第一版');
+  await confirm('第二版');
+  store().openDeliveryCheck(project.id, card.id, true);
+  render(<><DeliveryCheckDialog/><ProjectTimeline/></>);
+  fireEvent.click(button('上次交付'));
+  fireEvent.click(button('历程'));
+  await waitFor(() => expect(screen.getByLabelText('记录详情')).toHaveTextContent('第一版'));
+  await waitFor(() => expect(screen.getAllByRole('button', { name: '清单' })).toHaveLength(1));
+  fireEvent.click(button('清单'));
+  expect(screen.getByText('第 1 / 2 次')).toBeInTheDocument();
+  fireEvent.click(button('下次交付'));
+  fireEvent.click(button('历程'));
+  expect(screen.getByLabelText('记录详情')).toHaveTextContent('第二版');
+  fireEvent.click(button('清单'));
+  fireEvent.click(button('上次交付'));
+  fireEvent.keyDown(window, { key: 'Escape' });
+  expect(screen.getByLabelText('记录详情')).toHaveTextContent('第二版');
 });

@@ -1,7 +1,7 @@
 import type { PersonalTodoLane, Task, TaskBoardStatus } from './types';
 import { patchWaiters, releaseWaiters } from './waiting';
 import { deferCountAfter } from './reschedule';
-import { shiftIso, shiftMonthIso, todayIso } from '../utils/date';
+import { daysFromToday, shiftIso, shiftMonthIso, todayIso } from '../utils/date';
 
 export const uid = (prefix = 'id'): string =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto
@@ -66,22 +66,21 @@ export function buildTask(input: NewTaskInput, id: string, now: number): Task {
   };
 }
 
-function step(baseIso: string, rule: Task['recurrence']): string | null {
-  if (rule === 'daily') return shiftIso(baseIso, 1);
-  if (rule === 'weekly') return shiftIso(baseIso, 7);
-  if (rule === 'monthly') return shiftMonthIso(baseIso, 1);
-  return null;
-}
-
-/** 下一次重复日期：从原截止日按规则推进，直到落在今天之后（逾期很久的任务不会生成一串过去日期） */
+/** 从原排期推进至今天之后的第一期，不补建过去的任务。 */
 export function nextRecurrenceDate(baseIso: string, rule: Task['recurrence'], today = todayIso()): string | null {
-  let next = step(baseIso, rule);
-  let guard = 0;
-  while (next && next <= today && guard < 400) {
-    next = step(next, rule);
-    guard += 1;
+  if (rule === 'daily' || rule === 'weekly') {
+    const days = rule === 'daily' ? 1 : 7;
+    const periods = Math.max(1, Math.floor(daysFromToday(today, baseIso) / days) + 1);
+    return shiftIso(baseIso, periods * days);
   }
-  return next;
+  if (rule !== 'monthly') return null;
+  // 月末逐月截短，降至 28 日后即可直接跳到目标月份。
+  let next = shiftMonthIso(baseIso, 1);
+  while (next <= today && next.slice(-2) > '28') next = shiftMonthIso(next, 1);
+  if (next > today) return next;
+  const [year, month, day] = next.split('-').map(Number);
+  const [y, m, d] = today.split('-').map(Number);
+  return shiftMonthIso(next, (y - year) * 12 + m - month + (day <= d ? 1 : 0));
 }
 
 /**
@@ -116,10 +115,10 @@ export function applyTaskPatch(
   const spawned: Task[] = [];
   if (newlyDone && merged.recurrence !== 'none' && !target.spawnedNext) {
     const today = todayIso(new Date(now));
-    const nextDue = nextRecurrenceDate(merged.dueDate ?? today, merged.recurrence, today);
-    if (nextDue) {
-      // 排期日和截止日一样往后推，但不晚于下一期截止日；没有排期的保持没有
-      const rolled = merged.scheduledDate ? nextRecurrenceDate(merged.scheduledDate, merged.recurrence, today) : null;
+    // 只有排期的任务沿用原周期，不凭完成日期补造截止日。两者都没填时仍从今天起算。
+    const rolled = merged.scheduledDate ? nextRecurrenceDate(merged.scheduledDate, merged.recurrence, today) : null;
+    const nextDue = !merged.dueDate && rolled ? null : nextRecurrenceDate(merged.dueDate ?? today, merged.recurrence, today);
+    if (nextDue || rolled) {
       merged.spawnedNext = true;
       spawned.push({
         ...merged,
@@ -133,7 +132,7 @@ export function applyTaskPatch(
         spawnedNext: false,
         completedAt: null,
         dueDate: nextDue,
-        scheduledDate: rolled && rolled > nextDue ? nextDue : rolled,
+        scheduledDate: nextDue && rolled && rolled > nextDue ? nextDue : rolled,
         actualMinutes: 0,
         deferCount: 0,
         subtasks: merged.subtasks.map((st) => ({ ...st, done: false })),

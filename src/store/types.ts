@@ -129,16 +129,17 @@ export interface SandglassStore extends TaskActions, ProjectActions, FocusAction
   /** 阶段超期处理弹窗 */
   phaseSlip: { projectId: string; milestoneId: string } | null;
   /** 确认交付 / 修改验收依据的弹窗 */
-  timeline: { projectId: string | null; cardId?: string; agentId?: string } | null;
+  timeline: { projectId: string | null; cardId?: string; recordId?: string; agentId?: string; rejected?: boolean } | null;
   showTimeline: (timeline: SandglassStore['timeline']) => void;
   deliveryCheck: { projectId: string; deliverableId: string; transition?: 'rework' | 'review'; history?: boolean; picked?: string[] } | null;
+  taskDefaults?: Pick<SandglassStore['taskDialog'], 'defaultProjectId' | 'defaultMilestoneId' | 'defaultScheduledDate'>;
   taskDialog: {
     open: boolean;
     fromCard?: boolean;
     projectTarget?: ProjectTarget;
     taskId: string | null;
     defaultProjectId: string | null;
-    defaultMilestoneId: string | null;
+    defaultMilestoneId?: string | null; // undefined 取当前阶段，null 明确未分阶段
     defaultDeliverableId: string | null;
     defaultScheduledDate: string | null;
   };

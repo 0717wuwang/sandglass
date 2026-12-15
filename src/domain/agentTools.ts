@@ -276,7 +276,7 @@ export const AGENT_TOOLS: AgentTool[] = [
     inputSchema: obj(
       {
         project_id: s('项目 id 或名称'),
-        deliverable_id: s('交付物 id 或名称'),
+        deliverable_id: s('优先使用交付物 id，也接受项目内唯一的名称，重名时请用 id'),
         title: s('新名称'),
         status: e(['not_started', 'in_progress', 'review', 'delivered', 'rework'], '未启动 / 推进中 / 待验收 / 已交付 / 需返工'),
         target_date: s('目标日期 YYYY-MM-DD；空字符串 = 去掉'),

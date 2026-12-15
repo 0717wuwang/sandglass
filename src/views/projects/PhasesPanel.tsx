@@ -230,7 +230,7 @@ export function PhasesPanel({ project, projectTasks, toolbar, phaseNav, work = p
         </div>
 
         <div className="sg-work-body" data-rail={!showMap && !!phaseNav && !!project.milestones.length}>
-        {phaseNav}
+        {!showMap && phaseNav}
         <div className={showMap ? 'min-w-0' : 'sg-phase-list'}>
         {showMap ? <Suspense fallback={<p role="status" className="sg-label">正在载入全景…</p>}>
           <Panorama key={milestoneFilter} ref={captureMap} project={project} work={work} restore={target !== handled ? restore : savedMap}
@@ -307,7 +307,7 @@ export function PhasesPanel({ project, projectTasks, toolbar, phaseNav, work = p
                     </button>
                   )}
                   {manage && <>
-                  <button
+                  {project.status !== 'done' && <button
                     type="button"
                     onClick={() =>
                       openTaskDialog({
@@ -319,7 +319,7 @@ export function PhasesPanel({ project, projectTasks, toolbar, phaseNav, work = p
                     style={{ background: 'var(--badge-bg)', color: 'var(--ink-primary)' }}
                   >
                     + 添加任务
-                  </button>
+                  </button>}
                   <PhaseReportButton project={project} milestoneId={ms.id}
                     className="flex items-center gap-1 rounded-[var(--radius-sm)] px-2 py-1 font-medium hover:bg-[var(--accent-soft)]"
                     style={{ background: 'var(--accent-soft)', color: 'var(--accent-ink)' }}

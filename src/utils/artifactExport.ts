@@ -31,6 +31,9 @@ function deliveryLines(record: DeliveryRecord, includeLinks: boolean, full: bool
   return [
     (record.confirmedAt === null ? '旧验收依据 · 未记录当时版本' : '确认交付 · ' + deliveryTime(record.confirmedAt)) + ' · ' + record.title,
     ...(record.note ? ['验收说明 · ' + record.note] : []),
+    ...(record.criteria === undefined ? ['验收条件 · 当时未记录'] : record.criteria.length
+      ? record.criteria.map(c => (c.checkedOn ? '已勾选 ' + c.checkedOn : '未勾选') + ' · ' + c.title)
+      : ['当时未设验收条件']),
     ...record.materials.map(m => {
       const label = reportMaterial(m, includeLinks);
       const name = m.kind === 'link' ? label : materialName(m.kind, m.value);

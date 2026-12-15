@@ -89,9 +89,13 @@ export function HeroScene({
     const palette = HERO_PALETTES[motif][appearance];
     let css = 0;
     let visible = true;
+    // 减少动态效果时也要立即画出首帧，画布调整尺寸后同样需要重绘。
+    let last = -Infinity;
     const measure = () => {
       // 用布局尺寸而非 getBoundingClientRect：共享元素形变时外层带 transform，不能把缩放算进画布分辨率
-      css = Math.min(wrap.clientWidth, wrap.clientHeight);
+      const size = Math.min(wrap.clientWidth, wrap.clientHeight);
+      if (size !== css) last = -Infinity;
+      css = size;
       dc.resize(css, Math.min(2, window.devicePixelRatio || 1));
       canvas.style.width = `${css}px`;
       canvas.style.height = `${css}px`;
@@ -106,7 +110,6 @@ export function HeroScene({
     io.observe(wrap);
 
     let raf = 0;
-    let last = 0;
     const frozenT = 12.3;
     const render = (now: number) => {
       raf = requestAnimationFrame(render);

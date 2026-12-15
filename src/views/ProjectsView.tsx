@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import { Plus, FolderKanban, PanelsTopLeft, Waypoints } from 'lucide-react';
 import { computeProjectHealth } from '../domain/telemetry';
 import { useLocalPref } from '../hooks/useLocalPref';
+import { useTaskDefaults } from '../hooks/useTaskDefaults';
 import { useSandglassStore } from '../store/useSandglassStore';
 import type { OverviewReturn, ProjectTarget } from '../store/types';
 import { isWidthIn } from '../utils/resizable';
@@ -104,6 +105,7 @@ export function ProjectsView() {
   const milestoneFilter =
     typeof memo?.phase === 'string' && activeProject?.milestones.some((m) => m.id === memo.phase) ? memo.phase :
       !memo && currentPhase ? currentPhase.id : 'all';
+  useTaskDefaults(activeId ?? null, milestoneFilter === 'all' ? undefined : milestoneFilter);
   const remember = (projectId: string, next: { tab: StudioTab; phase: string }) =>
     setProjectViews({ ...projectViews, [projectId]: next });
 
@@ -242,24 +244,9 @@ export function ProjectsView() {
           )}
         </PageTitle>
       )}
-      <PageAction>
-        <PageActionButton
-          icon={Plus}
-          label="新建任务"
-          onClick={() =>
-            openTaskDialog(
-              activeProject
-                ? {
-                    defaultProjectId: activeProject.id,
-                    // 筛了阶段就建在这个阶段，否则建在当前阶段
-                    defaultMilestoneId:
-                      milestoneFilter !== 'all' ? milestoneFilter : activeProject.milestones.find((m) => !m.done)?.id ?? null,
-                  }
-                : undefined,
-            )
-          }
-        />
-      </PageAction>
+      {activeProject?.status !== 'done' && <PageAction>
+        <PageActionButton icon={Plus} label="新建任务" onClick={() => openTaskDialog()} />
+      </PageAction>}
       {sidebarMode ? (
         <>
           <ProjectSidebar

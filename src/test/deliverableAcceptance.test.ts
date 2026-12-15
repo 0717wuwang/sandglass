@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { normalizeSnapshot } from '../data/normalize';
 import { createSeedSnapshot } from '../data/seed';
+import { compareReceipts } from '../domain/delivery';
 import { deliverableMaterials, externalUrl, projectMaterialCount, setMaterialHomeDirectory, writeDeliverable } from '../domain/deliverables';
 import { sandglassRepository } from '../data/repository';
 import { desktopBridge } from '../platform/desktop';
@@ -302,4 +303,28 @@ it('交付清单写盘失败时不提前完成，释放空间后重试只生成�
   expect(card().records).toBeUndefined();
   await st().updateDeliverable('crm', 'report', patch);
   expect(card().records).toHaveLength(1);
+});
+
+it('同名文件按 ID 对比，内容按完整摘要判断，单侧仅有引用不能推断文件未变', () => {
+  const file = { id: 'a', name: '图.png', kind: 'file' as const, value: '/工作稿/图.png', sha256: 'a'.repeat(64) };
+  const other = { ...file, id: 'b', value: '/发布版/图.png', sha256: 'b'.repeat(64) };
+  const base = { id: 'r', title: '封面', note: '', notes: [], confirmedAt: +now, materials: [file, other] };
+  expect(compareReceipts(base, { ...base, materials: [other, file] }).changes).toEqual([]);
+  const changed = compareReceipts(base, { ...base, criteria: [], materials: [
+    { ...file, sha256: 'a'.repeat(63) + 'b' }, { ...other, sha256: undefined },
+  ] });
+  expect(changed).toMatchObject({ known: false, unverified: 1 });
+  expect(changed.changes[0].field).toContain('工作稿');
+  expect(changed.changes[0].before).not.toEqual(changed.changes[0].after);
+  expect(changed.changes[1].field).toContain('发布版');
+  const replacement = compareReceipts({ ...base, materials: [file] }, { ...base, materials: [other] });
+  expect(replacement.changes.map(c => c.field)).toEqual(['新增材料', '移除材料']);
+  expect(replacement.changes[0].after).not.toBe(replacement.changes[1].before);
+});
+
+it('仅变更引用与留存方式时不宣称文件内容发生变化，笔记只对比标题', () => {
+  const item = { id: 'slot', kind: 'file' as const, name: '报告', value: '/1/report', sha256: 'b'.repeat(64), kept: false };
+  const base = { id: 'r', title: '报告', note: '通过', notes: [{ id: 'n', title: '说明' }], criteria: [], confirmedAt: +now, materials: [item] };
+  const next = { ...base, notes: [{ id: 'n', title: '甲方说明' }], materials: [{ ...item, value: '/2/report', kept: true }] };
+  expect(compareReceipts(base, next).changes.map(c => c.field)).toEqual(['笔记引用', '引用位置', '报告 · 副本']);
 });

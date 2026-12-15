@@ -105,7 +105,7 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
   const [deliverableId, setDeliverableId] = useState<string | null>(null);
   const [boardStatus, setBoardStatus] = useState<TaskBoardStatus>('doing');
   const [priority, setPriority] = useState<TaskPriority>('medium');
-  const [dueDate, setDueDate] = useState<string>(todayIso());
+  const [dueDate, setDueDate] = useState('');
   const [scheduledDate, setScheduledDate] = useState<string>('');
   const [scheduledStart, setScheduledStart] = useState<string>('');
   const [scheduledEnd, setScheduledEnd] = useState<string>('');
@@ -134,9 +134,8 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
     const date = taskDialog.defaultScheduledDate;
     const initial = editingTask ?? buildTask({
       title: '', projectId: taskDialog.defaultProjectId ?? defProject?.id ?? null,
-      milestoneId: taskDialog.defaultMilestoneId ?? defProject?.milestones.find((m) => !m.done)?.id ?? null,
-      deliverableId: taskDialog.defaultDeliverableId, scheduledDate: date, dueDate: date,
-      scheduledStart: date ? '14:00' : null, scheduledEnd: date ? '15:00' : null, estimatedMinutes: 45,
+      milestoneId: taskDialog.defaultMilestoneId === undefined ? defProject?.milestones.find(m => !m.done)?.id ?? null : taskDialog.defaultMilestoneId,
+      deliverableId: taskDialog.defaultDeliverableId, scheduledDate: date, estimatedMinutes: 45,
     }, '', 0);
     initialTaskRef.current = { ...initial, title: initial.title.trim() };
     setTitle(initial.title);
@@ -219,6 +218,11 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
       titleInputRef.current?.focus();
       return false;
     }
+    if (scheduledEnd && !scheduledStart) {
+      setActivePopover('schedule');
+      showToast('请先填写开始时间');
+      return false;
+    }
     if (fields.scheduledStart && fields.scheduledEnd && fields.scheduledEnd <= fields.scheduledStart) {
       showToast('结束时间需要晚于开始时间');
       return false;
@@ -299,10 +303,12 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
   const today = todayIso();
   const tomorrow = shiftIso(today, 1);
   const nextWeek = shiftIso(today, 7);
+  const dateShortcut = 'rounded-[var(--radius-sm)] bg-[var(--badge-bg)] px-2 py-1 font-medium text-[var(--ink-secondary)] hover:bg-[var(--bg-hover)] aria-pressed:bg-[var(--accent-soft)] aria-pressed:text-[var(--accent-ink)]';
 
   return (
     <Dialog
       open={taskDialog.open}
+      containFocus
       onClose={cancelTask}
       size="lg"
       ariaLabel={taskDialog.taskId ? '编辑任务' : '新建任务'}
@@ -437,6 +443,7 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
                       key={p.id}
                       type="button"
                       onClick={() => {
+                        if (projectId === p.id) return setActivePopover(null);
                         setProjectId(p.id);
                         setMilestoneId(p.milestones.find((m) => !m.done)?.id ?? null);
                         setDeliverableId(null);
@@ -586,96 +593,76 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
               <span>{isFocus ? '今日主推' : '常规队列'}</span>
             </button>
 
-            {/* Optional Time Slot */}
-            <button
-              type="button"
-              onClick={() => setActivePopover(activePopover === 'schedule' ? null : 'schedule')}
-              className="font-mono-num flex h-8 items-center gap-1.5 rounded-[var(--radius-sm)] px-2.5 text-xs font-medium transition-colors"
-              style={{
-                background: scheduledDate ? 'var(--accent-soft)' : 'var(--badge-bg)',
-                color: scheduledDate ? 'var(--accent-ink)' : 'var(--ink-secondary)',
-              }}
-            >
-              <Clock size={12} />
-              <span>
-                {scheduledDate
-                  ? `${scheduledDate.slice(5)}${scheduledStart ? ` ${scheduledStart}` : ''}`
-                  : '预约时段'}
-              </span>
-            </button>
           </div>
 
-          {/* Inline Schedule Panel */}
-          {activePopover === 'schedule' && (
-            <div
-              className="mt-3 grid grid-cols-1 gap-2.5 rounded-[var(--radius-md)] p-3 text-xs sm:grid-cols-3"
-              style={{ background: 'var(--badge-bg)', border: '1px solid var(--hairline)' }}
-            >
-              <div>
-                <label className="mb-1 block font-medium" style={{ color: 'var(--ink-muted)' }}>
-                  排期日期
-                </label>
-                <DateField label="排期日期" value={scheduledDate} onChange={setScheduledDate} className="w-full" />
-              </div>
-              <div>
-                <label className="mb-1 block font-medium" style={{ color: 'var(--ink-muted)' }}>
-                  开始时间
-                </label>
-                <TimeField
-                  label="开始时间"
-                  allowEmpty
-                  value={scheduledStart}
-                  onChange={(v) => {
-                    setScheduledStart(v);
-                    if (v && !scheduledDate) setScheduledDate(today);
-                  }}
-                  className="font-mono-num w-full rounded-[var(--radius-sm)] px-2 py-1 text-xs outline-none"
-                  style={{ background: 'var(--bg-surface)', color: 'var(--ink-primary)' }}
-                />
-              </div>
-              <div>
-                <label className="mb-1 block font-medium" style={{ color: 'var(--ink-muted)' }}>
-                  结束时间
-                </label>
-                <TimeField
-                  label="结束时间"
-                  allowEmpty
-                  value={scheduledEnd}
-                  onChange={setScheduledEnd}
-                  className="font-mono-num w-full rounded-[var(--radius-sm)] px-2 py-1 text-xs outline-none"
-                  style={{ background: 'var(--bg-surface)', color: 'var(--ink-primary)' }}
-                />
-              </div>
-            </div>
-          )}
-
-          {/* Structured Properties */}
-          <div
-            className="mt-5 flex flex-col gap-3 pt-4 text-xs"
-            style={{ borderTop: '1px solid var(--hairline)' }}
-          >
-            {/* Due Date */}
+          <div className="mt-4 flex flex-col gap-3 border-t border-[var(--hairline)] pt-4 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="flex items-center gap-1.5 font-medium" style={{ color: 'var(--ink-muted)' }}>
-                <Calendar size={13} />
-                截止日期
+              <span className="flex items-center gap-1.5 font-medium text-[var(--ink-secondary)]">
+                <Clock size={13} />安排时间
               </span>
               <div className="flex flex-wrap items-center gap-1.5">
-                {[
-                  { label: '今天', val: today },
-                  { label: '明天', val: tomorrow },
-                  { label: '一周后', val: nextWeek },
-                ].map((opt) => (
-                  <button
-                    key={opt.label}
-                    type="button"
-                    onClick={() => setDueDate(opt.val)}
-                    className="rounded-[var(--radius-sm)] px-2 py-1 font-medium transition-colors"
-                    style={{
-                      background: dueDate === opt.val ? 'var(--accent-soft)' : 'var(--badge-bg)',
-                      color: dueDate === opt.val ? 'var(--accent-ink)' : 'var(--ink-secondary)',
+                <button type="button" aria-expanded={activePopover === 'schedule'}
+                  onClick={() => setActivePopover(activePopover === 'schedule' ? null : 'schedule')}
+                  className="sg-link font-mono-num mr-1 text-xs">
+                  {scheduledStart ? scheduledStart + (scheduledEnd ? '–' + scheduledEnd : '') : '添加时段'}
+                </button>
+                {['今天', '明天'].map((label, index) => {
+                  const date = index ? tomorrow : today;
+                  return <button key={date} type="button" aria-label={'安排到' + label} aria-pressed={scheduledDate === date}
+                    onClick={() => setScheduledDate(date)}
+                    className={dateShortcut}>
+                    {label}
+                  </button>;
+                })}
+                <DateField label="排期日期" value={scheduledDate} onChange={value => {
+                  setScheduledDate(value);
+                  if (!value) { setScheduledStart(''); setScheduledEnd(''); }
+                }} />
+              </div>
+            </div>
+            {activePopover === 'schedule' && (
+              <div className="grid grid-cols-2 gap-3 rounded-[var(--radius-md)] bg-[var(--badge-bg)] p-3">
+                <div>
+                  <label className="mb-1 block font-medium" style={{ color: 'var(--ink-muted)' }}>
+                    开始时间
+                  </label>
+                  <TimeField
+                    label="开始时间"
+                    allowEmpty
+                    value={scheduledStart}
+                    onChange={(v) => {
+                      setScheduledStart(v);
+                      if (!v) setScheduledEnd('');
+                      if (v && !scheduledDate) setScheduledDate(today);
                     }}
-                  >
+                    className="font-mono-num w-full rounded-[var(--radius-sm)] px-2 py-1 text-xs outline-none"
+                    style={{ background: 'var(--bg-surface)', color: 'var(--ink-primary)' }}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block font-medium" style={{ color: 'var(--ink-muted)' }}>
+                    结束时间
+                  </label>
+                  <TimeField
+                    label="结束时间"
+                    allowEmpty
+                    value={scheduledEnd}
+                    onChange={setScheduledEnd}
+                    className="font-mono-num w-full rounded-[var(--radius-sm)] px-2 py-1 text-xs outline-none"
+                    style={{ background: 'var(--bg-surface)', color: 'var(--ink-primary)' }}
+                  />
+                </div>
+              </div>
+            )}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="flex items-center gap-1.5 font-medium text-[var(--ink-secondary)]">
+                <Calendar size={13} />截止日期
+              </span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[{ label: '今天', val: today }, { label: '明天', val: tomorrow }, { label: '一周后', val: nextWeek }].map(opt => (
+                  <button key={opt.label} type="button" aria-label={opt.label + '截止'} aria-pressed={dueDate === opt.val}
+                    onClick={() => setDueDate(opt.val)}
+                    className={dateShortcut}>
                     {opt.label}
                   </button>
                 ))}

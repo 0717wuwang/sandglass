@@ -34,12 +34,10 @@ export function DeliveryCheckDialog() {
     containFocus ariaLabel={check?.history ? '交付清单' : '确认交付'}>
     {project && card && (check?.history
       ? <DeliveryHistory key={card.id} project={project} card={card} notes={notes} close={close}
-          tabs={<Segmented label="交付详情" value="清单" options={[{ key: '清单', label: '清单' }, { key: '历程', label: '历程' }]}
-            onChange={v => {
-              if (v === '清单') return;
-              close();
-              useSandglassStore.getState().showTimeline({ projectId: project.id, cardId: card.id });
-            }} />}
+          onTimeline={recordId => {
+            close();
+            useSandglassStore.getState().showTimeline({ projectId: project.id, cardId: card.id, recordId });
+          }}
           repeat={() => useSandglassStore.getState().openDeliveryCheck(project.id, card.id)} />
       : <CheckBody initial={check?.picked} key={card.id} project={project} card={card} notes={notes} operation={operation} close={close} />)}
   </Dialog>;
@@ -95,11 +93,23 @@ function CheckBody({ project, card, notes, operation, close, initial }: {
 }) {
   const get = useSandglassStore.getState;
   const again = !!card.records?.length || card.status === 'delivered';
+  const [busy, setBusy] = useState(false);
   const [verified, setVerified] = useState(new Set<string>());
   const unchecked = card.criteria.filter(c => !c.checkedOn);
+  // 只保留同一条、内容没有改变的本地勾选。改回原名也需要重新确认。
+  const [previous, setPrevious] = useState(card.criteria);
+  if (!busy && previous !== card.criteria) {
+    setPrevious(card.criteria);
+    setVerified(new Set(unchecked.filter(c => verified.has(c.id) &&
+      previous.some(old => old.id === c.id && old.title === c.title)).map(c => c.id)));
+  }
   const open = unchecked.filter(c => !verified.has(c.id));
   const materials = useMemo(() => deliverableMaterials(project, card), [project, card]);
   const related = deliverableNotes(notes, project.id, card.id);
+  const basis = JSON.stringify([card.status, card.statusHistory.length, card.records?.at(-1)?.id, card.title,
+    card.milestoneId, card.criteria.filter(c => c.checkedOn), materials, related.map(n => [n.id, n.updatedAt, isNoteEvidence(n, card.id)])]);
+  const [startedWith] = useState(basis);
+  const stale = !busy && startedWith !== basis;
   const [picked, setPicked] = useState(() => new Set(initial ?? (again ? [] : materials.filter(m => m.evidence).map(m => m.id))));
   const [noteIds, setNoteIds] = useState(() => new Set(again ? [] : related.filter(n => isNoteEvidence(n, card.id)).map(n => n.id)));
   const [kept, setKept] = useState(new Set<string>());
@@ -108,7 +118,6 @@ function CheckBody({ project, card, notes, operation, close, initial }: {
   const [stamps, setStamps] = useState(new Map<string, FileStamp | null | string>());
   const [attempt, setAttempt] = useState(0);
   const [failure, setFailure] = useState('');
-  const [busy, setBusy] = useState(false);
   const desktop = isTauriRuntime();
   const selected = materials.filter(m => picked.has(m.id));
   const names = materials.filter(m => m.kind !== 'link').map(m => materialName(m.kind, m.value).toLowerCase());
@@ -145,7 +154,7 @@ function CheckBody({ project, card, notes, operation, close, initial }: {
   useEffect(() => () => operation.current?.abort(), [operation]);
 
   async function confirm(onlyReferences = false) {
-    if (operation.current || waiting) return;
+    if (stale || operation.current || waiting) return;
     const controller = new AbortController();
     operation.current = controller;
     setBusy(true);
@@ -194,7 +203,7 @@ function CheckBody({ project, card, notes, operation, close, initial }: {
       </div>
       <DeliveryClose disabled={busy} close={close} />
     </div>
-    <fieldset disabled={busy} className="@container min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto px-5 pb-4 text-xs">
+    <fieldset disabled={busy || stale} className="@container min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto px-5 pb-4 text-xs">
       {!!unchecked.length && <div>
         {open.length ? <p className="flex items-center gap-1.5 text-[var(--warning)]"><AlertTriangle size={13} />
           还有 {open.length} 条验收条件没勾，直接交付会保留未勾选状态
@@ -237,7 +246,8 @@ function CheckBody({ project, card, notes, operation, close, initial }: {
         ? '副本留在本机，普通备份和导出只含清单。可在设置单独备份，删除时另行确认清理。'
         : '默认只记引用。原件更改或移走后，未留副本的文件无法还原。'}</p>}
     </fieldset>
-    {failure && <div role="alert" className="px-5 pb-2 text-xs text-[var(--danger)]">{failure}
+    {stale && <div role="alert" className="px-5 pb-2 text-xs text-[var(--danger)]">交付状态、验收条件或材料已变更，请关闭后重新核对</div>}
+    {!stale && failure && <div role="alert" className="px-5 pb-2 text-xs text-[var(--danger)]">{failure}
       {!!files.length && desktop && <button type="button" className="sg-link ml-2" disabled={waiting} onClick={() => void confirm(true)}>全部只记引用并交付</button>}
     </div>}
     <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[var(--hairline)] px-5 py-3 text-xs">
@@ -246,7 +256,7 @@ function CheckBody({ project, card, notes, operation, close, initial }: {
       <button type="button" onClick={() => busy ? operation.current?.abort() : close()} className="rounded-[var(--radius-btn)] px-3 py-1.5 hover:bg-[var(--bg-hover)]">
         {busy ? '停止核对' : open.length ? '返回核对' : '取消'}
       </button>
-      <button type="submit" disabled={busy || waiting} className="px-btn-primary rounded-[var(--radius-btn)] bg-[var(--accent)] px-3 py-1.5 disabled:opacity-50">
+      <button type="submit" disabled={busy || waiting || stale} className="px-btn-primary rounded-[var(--radius-btn)] bg-[var(--accent)] px-3 py-1.5 disabled:opacity-50">
         {failure ? '重试交付' : '确认交付'}
       </button>
     </div>

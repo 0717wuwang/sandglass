@@ -33,6 +33,10 @@ function AttentionRow({ item, tasks, first }: { item: AttentionItem; tasks: Task
     const id = reason.milestoneId;
     label = '延期或收尾';
     onClick = () => openPhaseSlip(project.id, id);
+  } else if (reason.kind === 'rework' && reason.deliverableId) {
+    const cardId = reason.deliverableId;
+    label = '看返工原因';
+    onClick = () => useSandglassStore.getState().showTimeline({ projectId: project.id, cardId, rejected: true });
   } else if (reason.deliverableId) {
     const id = reason.deliverableId;
     label = reason.kind === 'review' ? '去验收' : '看交付物';
@@ -180,7 +184,7 @@ export function AttentionColumn({ health, tasks, todayStats, lookaheadDays, vari
               </button>
             )}
             <div className="flex items-center gap-2 px-4 py-2.5 text-[12.5px]" style={{ borderTop, background: 'var(--bg-elevated)', color: 'var(--ink-muted)' }}>
-              {normalCount > 0 && <><CircleCheck size={13} style={{ color: 'var(--success)' }} />{items.length > 0 ? '其余 ' : ''}{normalCount} 个项目都在节奏内</>}
+              {normalCount > 0 && <><CircleCheck size={13} style={{ color: 'var(--success)' }} />{items.length > 0 ? '其余 ' : ''}{normalCount} 个项目暂无提醒</>}
               {pinnedLinks}
               <button type="button" className="sg-link ml-auto shrink-0" onClick={() => jumpTo('projects')}>项目工作台 →</button>
             </div>
@@ -188,7 +192,7 @@ export function AttentionColumn({ health, tasks, todayStats, lookaheadDays, vari
         ) : active.length > 0 ? (
           <div className="flex items-center gap-2.5 rounded-[var(--radius-lg)] px-4 py-3 text-[12.5px]" style={{ border: '1px dashed var(--hairline-strong)', color: 'var(--ink-muted)' }}>
             <CircleCheck size={14} style={{ color: 'var(--success)' }} />
-            <span className="font-semibold" style={{ color: 'var(--ink-primary)' }}>{normalCount} 个项目都在节奏内</span>
+            <span className="font-semibold" style={{ color: 'var(--ink-primary)' }}>暂无需要处理的提醒</span>
             {pinnedLinks}
             <span className="ml-auto flex shrink-0 gap-4">
               <span>完成 <b className="font-mono-num" style={{ color: 'var(--ink-primary)' }}>{todayStats.doneCount}</b></span>

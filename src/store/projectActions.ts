@@ -1,3 +1,4 @@
+import { deliveryTrace } from '../domain/delivery';
 import { deliveryChanges } from '../domain/activity';
 import { copyImpact, offerCopyCleanup } from './deliveryCopies';
 import { planLocalRemoval } from '../domain/localMaterials';
@@ -11,9 +12,12 @@ import { phaseName, sortPhases } from '../domain/phase';
 import { MAX_PINNED } from '../domain/projectStatus';
 import { closePhase, deadlineAfterSlip, planPhaseSlip } from '../domain/reschedule';
 import { uid } from '../domain/taskPatch';
-import type { DeliverableStatus, LocalResource, Project, ProjectLink } from '../domain/types';
+import type { Deliverable, DeliverableStatus, LocalResource, Project, ProjectLink } from '../domain/types';
 import { shiftIso, todayIso } from '../utils/date';
 import type { ProjectActions, GetStore, SetStore } from './types';
+
+// 手动操作与助手分别创建 actions，共享正在写盘的卡片，避免失败回滚时丢失原对象。
+const savingDeliveries = new WeakSet<Deliverable>();
 
 const DELIVERABLE_CYCLE: DeliverableStatus[] = [
   'not_started',
@@ -55,11 +59,17 @@ export function createProjectActions(set: SetStore, get: GetStore, agent?: strin
       }
       const result = moves.length || get().notes !== notes ? writeDeliverable(p, get().notes, id, patch) : draft;
       const previous = p.deliverables.find(d => d.id === id);
+      if (previous && savingDeliveries.has(previous)) throw new Error('这项交付物正在保存，请稍后重试');
       const released = previous && previous.status !== 'delivered' && result.deliverable.status === 'delivered'
         ? releaseWaiters('deliverable', id, get().tasks, projectId) : [];
       const ready = released.filter(t => !t.done);
       const before = get();
+      // 只给尚未放入 store 的新清单补充事实，失败时随同一批修改一起回滚。
+      const receipt = patch.confirmation && result.deliverable.records?.at(-1);
+      if (receipt) receipt.trace = deliveryTrace(projectId, id, ready, before);
       const events = deliveryChanges(p, result.project, result.deliverable, previous, patch, before.notes, result.notes, agent);
+      const mustFlush = !!patch.confirmation || patch.transitionNote !== undefined;
+      if (mustFlush) savingDeliveries.add(result.deliverable);
       set(s => ({
         pendingActivity: events.length ? [...events, ...s.pendingActivity] : s.pendingActivity,
         projects: moveSharedMaterials(s.projects, confirmed).map(item => item.id === projectId ? result.project : item),
@@ -69,10 +79,11 @@ export function createProjectActions(set: SetStore, get: GetStore, agent?: strin
           t.waitingOn?.kind === 'deliverable' && t.waitingOn.id === id && t.waitingOn.projectId === projectId ? { ...t, waitingFor: result.deliverable.title } : t), released),
       }));
       const applied = get();
-      await get().persist();
-      if (patch.confirmation || patch.transitionNote !== undefined) {
-        try { await get().flushPersist(true); }
-        catch (error) {
+      if (mustFlush) {
+        try {
+          await get().persist();
+          await get().flushPersist(true);
+        } catch (error) {
           // 写盘失败时撤回本次乐观更新，保留同时到达的其他项目、笔记和任务改动。
           function restore<T extends { id: string }>(current: T[], saved: T[], original: T[]) {
             if (current === saved) return original;
@@ -92,8 +103,10 @@ export function createProjectActions(set: SetStore, get: GetStore, agent?: strin
             lastRelease: s.lastRelease === applied.lastRelease ? before.lastRelease : s.lastRelease,
           }));
           throw error;
+        } finally {
+          savingDeliveries.delete(result.deliverable);
         }
-      }
+      } else await get().persist();
       const message = releasedMessage(result.deliverable.title, '已交付', ready);
       if (message) get().showToast(message);
       return result.deliverable;

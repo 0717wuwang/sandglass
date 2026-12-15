@@ -39,8 +39,8 @@ describe('菜单栏操作可以重复套用', () => {
     const main = replayWindowOps(base, [first, second]);
     expect(main.tasks).toEqual(local.tasks);
     expect(main.tasks.filter((t) => t.done).map((t) => t.id).sort()).toEqual([open.id, next.id].sort());
-    expect(main.tasks.find((t) => t.id === next.id)).toMatchObject({ dueDate: '2026-12-02', scheduledDate: '2026-12-02' });
-    expect(main.tasks.find((t) => !t.done)?.dueDate).toBe('2026-12-03');
+    expect(main.tasks.find((t) => t.id === next.id)).toMatchObject({ dueDate: null, scheduledDate: '2026-12-02' });
+    expect(main.tasks.find((t) => !t.done)).toMatchObject({ dueDate: null, scheduledDate: '2026-12-03' });
   });
 
   it('每种操作套两次和套一次结果相同', () => {

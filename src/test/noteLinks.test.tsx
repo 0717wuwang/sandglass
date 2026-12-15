@@ -268,3 +268,14 @@ describe('笔记正文关联', () => {
     expect(preview().getByRole('link')).toHaveAttribute('href', 'https://example.org');
   });
 });
+
+it('归档项目笔记不再转换成任务，保留原清单', () => {
+  setNote('- [ ] 新任务');
+  store.setState({ projects: [{ ...project, status: 'done' }] });
+  const tasks = store.getState().tasks;
+  expect(store.getState().convertNoteTodo(current(), 0)).toBeNull();
+  expect(store.getState().tasks).toBe(tasks);
+  expect(current().content).toBe('- [ ] 新任务');
+  render(<NotesView/>);
+  expect(preview().queryByText('转成任务')).toBeNull();
+});

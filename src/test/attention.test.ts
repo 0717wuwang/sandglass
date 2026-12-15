@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { pickFocusTask } from '../domain/projectStatus';
 import { computeAttention, dueLabel, focusDeliveryLine, todayPickCount } from '../domain/attention';
 import { createSeedSnapshot } from '../data/seed';
 import { computeProjectHealth } from '../domain/telemetry';
@@ -127,4 +128,21 @@ describe('焦点带的交付行', () => {
     expect(focusDeliveryLine(project(), null, today, 3)).toBeNull();
     expect(focusDeliveryLine(null, null, today, 3)).toBeNull();
   });
+});
+
+it('自动推荐跳过阻塞项目，主动选择和正在计时仍保留', () => {
+  const projects = [project({ status: 'blocked' }), project({ id: 'ready' })];
+  const blocked = task();
+  const active = task({ id: 'work', projectId: 'ready', isFocus: false, dueDate: null, scheduledDate: null });
+  expect(pickFocusTask([blocked, active], projects)).toBe(active);
+  expect(pickFocusTask([blocked], projects)).toBeNull();
+  expect(pickFocusTask([blocked, active], projects, blocked.id, true)).toBe(blocked);
+});
+
+it('需返工优先提示，保留过期天数，也包含没填日期的卡', () => {
+  const p = project({ deliverables: [delivery('输出', null, 'rework'), delivery('封面', '2026-11-30', 'rework')] });
+  const reasons = attention([p])[0].reasons;
+  expect(reasons.map(r => r.kind)).toEqual(['rework', 'rework']);
+  expect(reasons[0].head).toContain('已过 2 天');
+  expect(focusDeliveryLine(p, task({ deliverableId: '输出' }), today, 3)).toMatchObject({ when: '需返工', tone: 'danger' });
 });

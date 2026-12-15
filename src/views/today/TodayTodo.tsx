@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { CalendarCheck, Star } from 'lucide-react';
 import { useSandglassStore } from '../../store/useSandglassStore';
+import { ReleasedTasksButton } from '../../components/ReleasedTasks';
 import { WaitingChip } from '../../components/WaitingChip';
 import { useToday } from '../../hooks/useToday';
 import { daysFromToday } from '../../utils/date';
@@ -98,13 +99,14 @@ export function TodayTodo({ m }: { m: HomeModel }) {
 
   return (
     <div>
-      <div className="mb-1 flex items-baseline justify-between">
+      <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-2">
         <motion.h2 variants={tm.item} className="sg-section-title flex items-baseline gap-1.5">
           今天要做
           <span className="font-mono-num text-[14px]" style={{ color: 'var(--ink-muted)' }}>
             {list.length}
           </span>
         </motion.h2>
+        <ReleasedTasksButton/>
         {overdueCount > 0 ? (
           <motion.button
             variants={tm.item}

@@ -1,6 +1,6 @@
 import type { DeliveryFile, DeliveryRecord, Deliverable, LocalResource, NoteItem, Project, ProjectLink } from './types';
 import { uid } from './taskPatch';
-import { isoDateOfTs, todayIso } from '../utils/date';
+import { formatIsoDate, isoDateOfTs, parseIsoDate, todayIso } from '../utils/date';
 
 export type MaterialKind = LocalResource['kind'] | 'link';
 export interface MaterialInput {
@@ -149,6 +149,18 @@ function bindMaterial(resources: Resources, input: MaterialBinding, legacyId?: s
 function validRecord(r: DeliveryRecord) {
   return r && typeof r.id === 'string' && typeof r.title === 'string' && typeof r.note === 'string'
     && (r.confirmedAt === null || (Number.isSafeInteger(r.confirmedAt) && Number.isFinite(new Date(r.confirmedAt).getTime())))
+    && (r.criteria === undefined || (r.confirmedAt !== null && Array.isArray(r.criteria)
+      && r.criteria.every(c => c && typeof c.id === 'string' && typeof c.title === 'string'
+        && (c.checkedOn === null || (typeof c.checkedOn === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(c.checkedOn)
+          && formatIsoDate(parseIsoDate(c.checkedOn)) === c.checkedOn)))
+      && new Set(r.criteria.map(c => c.id)).size === r.criteria.length))
+    && (r.trace === undefined || (r.confirmedAt !== null && r.trace
+      && Array.isArray(r.trace.released) && r.trace.released.every(t => t && typeof t.id === 'string' && typeof t.title === 'string'
+        && (t.projectId === null || typeof t.projectId === 'string') && typeof t.projectTitle === 'string')
+      && Array.isArray(r.trace.sources) && r.trace.sources.every(s => s && [s.projectId, s.projectTitle, s.cardId, s.title,
+        s.recordId, s.taskId, s.taskTitle].every(v => typeof v === 'string'))
+      && Array.isArray(r.trace.returns) && r.trace.returns.every(e => e && Number.isSafeInteger(e.at)
+        && Number.isFinite(new Date(e.at).getTime()) && typeof e.note === 'string')))
     && Array.isArray(r.notes) && r.notes.every(n => n && typeof n.id === 'string' && typeof n.title === 'string')
     && Array.isArray(r.materials) && r.materials.every(m => m && typeof m.id === 'string' && typeof m.name === 'string'
       && typeof m.value === 'string' && ['link', 'file', 'folder', 'path'].includes(m.kind)
@@ -281,6 +293,7 @@ export function writeDeliverable(project: Project, notes: NoteItem[], id: string
     const files = new Map(input.confirmation.files.map(f => [f.id, f]));
     const record: DeliveryRecord = {
       id: uid('receipt'), title: d.title, confirmedAt: now, note: input.confirmation.note.trim(),
+      criteria: d.criteria.map(({ id, title, checkedOn }) => ({ id, title, checkedOn })),
       materials: deliverableMaterials(pool, d).filter(m => m.evidence).map(({ id, value, kind, name }) => {
         const file = files.get(id);
         files.delete(id);

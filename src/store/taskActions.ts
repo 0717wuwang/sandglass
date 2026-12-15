@@ -9,6 +9,11 @@ import type { TaskActions, GetStore, SetStore } from './types';
 import type { Persistence } from './persistence';
 
 export function createTaskActions(set: SetStore, get: GetStore, commitOp: Persistence['commitOp']): TaskActions {
+  function requireOpenProject(id: string) {
+    const project = get().projects.find(p => p.id === id);
+    if (!project) throw new Error('项目已删除，请重新选择');
+    if (project.status === 'done') throw new Error('项目已归档，请重新启用或选择其他项目');
+  }
   return {
     convertNoteTodo: (note, offset) => {
       // 位置只对本次渲染的原文有效。同步写入两边，再统一保存，连点也只会建一次。
@@ -18,7 +23,7 @@ export function createTaskActions(set: SetStore, get: GetStore, commitOp: Persis
       if (!row || row.checked || row.taskId) return null;
       const title = todoTitle(row.text);
       const project = projects.find((p) => p.id === note.projectId);
-      if (!title || (note.projectId && !project)) return null;
+      if (!title || project?.status === 'done' || (note.projectId && !project)) return null;
       const phases = project?.milestones.filter((m) => note.refs.some((r) => r.kind === 'milestone' && r.id === m.id));
       const now = Date.now();
       const task = buildTask({
@@ -58,12 +63,15 @@ export function createTaskActions(set: SetStore, get: GetStore, commitOp: Persis
     },
 
     addTask: async (input) => {
+      if (input.projectId) requireOpenProject(input.projectId);
       const fields = currentWaitFields(input.waitingOn, get().tasks, get().projects);
-      const task = buildTask({ ...input, ...fields }, uid('task'), Date.now());
-      // 追加到末尾：任务板各列从上往下就是录入顺序
-      set((s) => ({ tasks: [...s.tasks, task] }));
+      const complete = input.boardStatus === 'done' && input.recurrence && input.recurrence !== 'none';
+      const task = buildTask({ ...input, ...fields, boardStatus: complete ? 'todo' : input.boardStatus }, uid('task'), Date.now());
+      // 和先新建再完成共用下一期生成规则，同一批保存，重试不会再次生成。
+      const created = complete ? applyTaskPatch([task], task.id, { done: true }, task.createdAt).tasks : [task];
+      set((s) => ({ tasks: [...s.tasks, ...created] }));
       await get().persist();
-      return task;
+      return created.find(t => t.id === task.id)!;
     },
 
     applyPersonalTodoAction: async (action) => {
@@ -150,6 +158,8 @@ export function createTaskActions(set: SetStore, get: GetStore, commitOp: Persis
     },
 
     updateTask: async (id, patch) => {
+      if (patch.projectId && get().tasks.find(t => t.id === id)?.projectId !== patch.projectId)
+        requireOpenProject(patch.projectId);
       if (patch.waitingOn?.kind === 'task' && blockedWaitTargets(get().tasks, id).has(patch.waitingOn.id)) {
         throw new Error('这项任务也在等当前任务，不能循环等待');
       }

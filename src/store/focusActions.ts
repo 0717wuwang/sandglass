@@ -12,7 +12,8 @@ export function focusTarget(tasks: Task[], projects: Project[], timer: TimerSnap
   if (timer.finishedFree) return null;
   const preferred = tasks.find(t => t.id === timer.taskId);
   const project = projects.find(p => p.id === preferred?.projectId);
-  return pickFocusTask(tasks, projects, preferred && canStartTaskFocus(preferred, project) ? preferred.id : null, timer.targetSelected);
+  return pickFocusTask(tasks, projects, preferred && canStartTaskFocus(preferred, project) &&
+    (timer.targetSelected || project?.status !== 'blocked') ? preferred.id : null, timer.targetSelected);
 }
 
 export function createFocusActions(set: SetStore, get: GetStore, recordFocus: Persistence['recordFocus']): FocusActions {

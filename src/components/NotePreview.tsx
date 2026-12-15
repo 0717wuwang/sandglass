@@ -37,7 +37,7 @@ const components: Components = {
     );
   },
   li: function Todo({ node, children, ...props }) {
-    const { note, tasks, edit, convert, open } = useContext(Preview);
+    const { note, project, tasks, edit, convert, open } = useContext(Preview);
     const offset = node?.position?.start.offset;
     if (offset == null || !props.className?.includes('task-list-item')) {
       return <li {...props}>{children}</li>;
@@ -73,7 +73,7 @@ const components: Components = {
         ) : (
           <>
             <div className="min-w-0 flex-1">{children}</div>
-            {!checked && !row.taskId && (
+            {!checked && !row.taskId && project?.status !== 'done' && (
               <button type="button" className="px-btn-primary sg-note-convert" id={id} onClick={() => convert(offset)}>
                 <ListPlus size={14} />{note.projectId ? '转成任务' : '转成临时待办'}
               </button>

@@ -44,7 +44,16 @@ export interface DeliveryMaterial {
   sha256?: string;
   kept?: boolean;
 }
+export interface DeliveryTrace {
+  released: { id: string; title: string; projectId: string | null; projectTitle: string }[];
+  sources: { projectId: string; projectTitle: string; cardId: string; title: string; recordId: string; taskId: string; taskTitle: string }[];
+  returns: { at: number; note: string }[];
+}
+
 export interface DeliveryRecord {
+  // 缺失表示旧版未记录。空数组表示当时确实没有条件。
+  criteria?: Deliverable['criteria'];
+  trace?: DeliveryTrace;
   id: string;
   title: string;
   confirmedAt: number | null; // 旧验收依据没有确认时刻

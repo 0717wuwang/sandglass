@@ -101,7 +101,7 @@ export function PhaseStrip({ health, value, onChange, board }: {
   }, [phase, compact]);
   if (!phases.length && !(board && (scope.review || scope.blocked || scope.rework || hint))) return null;
 
-  return <nav aria-label="阶段进度" className="sg-phase-strip" data-compact={compact}>
+  return <nav aria-label="阶段进度" className="sg-phase-strip" data-board={board} data-compact={compact}>
     {!board && <div className="sg-rail-heading"><strong>项目阶段</strong><span>完成 {work.closed}/{phases.length}</span></div>}
     {phases.length > 0 && <div ref={track} className="sg-phase-track">
       {phases.map((m, i) => {

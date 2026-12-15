@@ -122,7 +122,7 @@ export function DeliverableCard({ project, item: d, tasks, work, waiting, target
         </button>}
         {(!!d.records?.length || d.status === 'delivered') && <button type="button"
           aria-label={'交付清单：' + d.title} className="sg-link text-xs"
-          onClick={e => check(e.currentTarget, true)}>清单{d.records && d.records.length > 1 ? ' · ' + d.records.length : ''}</button>}
+          onClick={e => check(e.currentTarget, true)}>查看定稿{d.records && d.records.length > 1 ? ' · ' + d.records.length : ''}</button>}
         <button type="button" aria-label={'交付历程：' + d.title} className="sg-link text-xs"
           onClick={e => { e.currentTarget.focus({ preventScroll: true }); store().showTimeline({ projectId: project.id, cardId: d.id }); }}>历程</button>
         <Select ref={status} ariaLabel={'交付物验收状态：' + d.title} variant="chip" value={d.status} options={DELIVERABLE_OPTIONS}

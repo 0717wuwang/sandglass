@@ -4,6 +4,7 @@ import { motion } from 'framer-motion';
 import { Plus } from 'lucide-react';
 import { PageAction, PageActionButton } from '../components/PageHeaderSlots';
 import { useSessionState } from '../hooks/useSessionState';
+import { useTaskDefaults } from '../hooks/useTaskDefaults';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { todayIso } from '../utils/date';
 import { DayPanel } from './calendar/DayPanel';
@@ -25,6 +26,7 @@ export function CalendarView() {
   const [anchor, setAnchor] = useSessionState('calendar.anchor', () => todayIso());
   const [day, setDay] = useSessionState<string | null>('calendar.day', null);
 
+  useTaskDefaults(viewMode === 'gantt' ? undefined : null, undefined, day);
   const [expanded, setExpanded] = useSessionState<string | null>('calendar.dayPhase', null);
   const [phaseSelection, setPhaseSelection] = useState(0);
   function changeMode(mode: CalendarMode) {
