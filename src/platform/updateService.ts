@@ -53,14 +53,18 @@ export function summarizeNotes(body: string | null | undefined, maxLines = 3): s
 export type UpdateCheckResult =
   | { status: 'available'; info: UpdateInfo }
   | { status: 'latest'; latest: string }
-  | { status: 'error'; message: string };
+  | { status: 'error' | 'unavailable'; message: string };
 
 export async function fetchLatestRelease(current = APP_VERSION): Promise<UpdateCheckResult> {
+  const unavailable = (): UpdateCheckResult => {
+    localStorage.setItem(LAST_CHECK_KEY, String(Date.now()));
+    return { status: 'unavailable', message: '当前正式发布未提供适用的 Windows x64 更新包' };
+  };
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 15000);
   try {
     const res = await fetch(LATEST_API, { headers: { Accept: 'application/vnd.github+json' }, cache: 'no-store', signal: controller.signal });
-    if (res.status === 404) return { status: 'latest', latest: current }; // 还没有正式发布
+    if (res.status === 404) return isWindows ? unavailable() : { status: 'latest', latest: current }; // 还没有正式发布
     if (!res.ok) return { status: 'error', message: `GitHub 返回 ${res.status}` };
     const data = (await res.json()) as {
       tag_name?: string; published_at?: string | null; body?: string | null;
@@ -70,14 +74,21 @@ export async function fetchLatestRelease(current = APP_VERSION): Promise<UpdateC
     if (data.draft || data.prerelease || !/^v?\d+\.\d+\.\d+$/.test(tag)) {
       return { status: 'error', message: '未找到有效的正式版本，请稍后重试' };
     }
+    const version = tag.replace(/^v/i, '');
+    const assets = new Set(data.assets?.map(asset => asset.name));
+    const canInstall = supportsAppUpdate() && assets.has('latest.json');
+    if (isWindows) {
+      if (!canInstall || !assets.has(`Sandglass_${version}_x64-setup.exe`)) return unavailable();
+      if (!await invoke<boolean>('windows_update_matches', { version })) return unavailable();
+    }
     localStorage.setItem(LAST_CHECK_KEY, String(Date.now()));
-    if (compareVersions(tag, current) <= 0) return { status: 'latest', latest: tag.replace(/^v/i, '') };
+    if (compareVersions(tag, current) <= 0) return { status: 'latest', latest: version };
     return {
       status: 'available',
       info: {
-        version: tag.replace(/^v/i, ''),
+        version,
         url: RELEASES_URL,
-        canInstall: supportsAppUpdate() && !!data.assets?.some((asset) => asset.name === 'latest.json'),
+        canInstall,
         publishedAt: data.published_at ?? null,
         summary: summarizeNotes(data.body),
       },
@@ -90,7 +101,7 @@ export async function fetchLatestRelease(current = APP_VERSION): Promise<UpdateC
 }
 
 export function supportsAppUpdate() {
-  return !isWindows && desktopBridge.isDesktop() && !import.meta.env.DEV;
+  return desktopBridge.isDesktop() && !import.meta.env.DEV;
 }
 
 export async function installRelease(version: string, onProgress: (percent: number) => void) {
@@ -99,6 +110,7 @@ export async function installRelease(version: string, onProgress: (percent: numb
   await invoke('install_update', { version, progress });
 }
 
+export const finishWindowsUpdate = (version: string) => invoke<void>('finish_windows_update', { version });
 export const restartAfterUpdate = () => invoke<void>('restart_after_update');
 
 export function shouldAutoCheck(now = Date.now()): boolean {

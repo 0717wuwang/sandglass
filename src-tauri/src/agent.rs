@@ -30,6 +30,17 @@ pub struct AgentState {
     next_id: Arc<AtomicU64>,
 }
 
+impl AgentState {
+    pub(crate) fn idle_for_update(&self) -> Result<impl Drop + '_, &'static str> {
+        let busy = "助手正在处理请求，请稍后再试";
+        let pending = self.pending.try_lock().map_err(|_| busy)?;
+        if !pending.is_empty() {
+            return Err(busy);
+        }
+        Ok(pending)
+    }
+}
+
 struct Running {
     port: u16,
     generation: u64,
@@ -358,6 +369,16 @@ pub fn cleanup(app: &AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn update_needs_an_idle_agent() {
+        let state = AgentState::default();
+        state.pending.lock().unwrap().insert(1, mpsc::channel().0);
+        assert!(state.idle_for_update().is_err());
+        state.pending.lock().unwrap().clear();
+        let _guard = state.idle_for_update().unwrap();
+        assert!(state.pending.try_lock().is_err());
+    }
 
     #[test]
     fn token_compare_is_exact() {

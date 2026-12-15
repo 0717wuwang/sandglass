@@ -102,7 +102,7 @@ it('按住计时数字首帧就移出小条仍能拖动，失去捕获后不误�
   expect(menu).toHaveBeenCalledTimes(1);
 });
 
-it('Windows 设置隐藏 Mac 更新入口，Ctrl+B 切换侧栏且不抢输入法按键', async () => {
+it('Windows 设置提供独立的更新检查，Ctrl+B 切换侧栏且不抢输入法按键', async () => {
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
   const snapshot = createSeedSnapshot();
   useSandglassStore.setState({
@@ -111,8 +111,8 @@ it('Windows 设置隐藏 Mac 更新入口，Ctrl+B 切换侧栏且不抢输入�
     settings: { ...snapshot.settings, onboarded: true, autoCheckUpdates: true },
   });
   render(<App />);
-  expect(await screen.findByText('Windows 测试版，暂不提供应用内更新', {}, { timeout: 3000 })).toBeInTheDocument();
-  expect(screen.queryByText('启动时自动检查更新')).toBeNull();
+  expect(await screen.findByText('启动时自动检查更新', {}, { timeout: 3000 })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '检查更新' })).toBeInTheDocument();
   expect(screen.getByText('Ctrl+K')).toBeInTheDocument();
   const sidebar = screen.getByLabelText('收起侧栏');
   const key = { key: 'b', code: 'KeyB', ctrlKey: true };

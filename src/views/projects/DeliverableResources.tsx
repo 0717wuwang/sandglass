@@ -1,26 +1,27 @@
-import { materialDirectory } from '../../domain/delivery';
+import { useMaterialIndex } from './useMaterialIndex';
+import { memo } from 'react';
 import { ProjectLinkKind } from '../../components/ProjectLinkKind';
 import { LocalMaterial } from './LocalMaterial';
 import { MaterialReuse } from './MaterialReuse';
 import { ChevronRight } from 'lucide-react';
-import { deliverableMaterials } from '../../domain/deliverables';
 import type { Project } from '../../domain/types';
 import type { NavigationOrigin } from '../../store/types';
 import { useSandglassStore } from '../../store/useSandglassStore';
 import { displayUrl, openMaterial } from './shared';
 
 /** 两个资料入口都直接读交付卡的引用。点组名回卡片，点材料名查看内容。 */
-export function DeliverableResources({ project, origin, onChoose }: { project: Project; origin?: NavigationOrigin; onChoose?: () => void }) {
+export const DeliverableResources = memo(function DeliverableResources({ project, origin, onChoose }: { project: Project; origin?: NavigationOrigin; onChoose?: () => void }) {
   const openDeliverable = useSandglassStore(s => s.openDeliverable);
+  const index = useMaterialIndex(project);
   return project.deliverables.map(d => {
-    const materials = deliverableMaterials(project, d);
+    const materials = d.materialRefs.flatMap(ref => index.byId.get(ref.id) ?? []);
     if (!materials.length) return null;
     return <div key={d.id} className="sg-row py-2">
       <button type="button" tabIndex={0} role={onChoose ? 'menuitem' : undefined} aria-label={'查看交付卡：' + d.title}
         onClick={() => { onChoose?.(); openDeliverable(project.id, d.id, origin); }}
         className="sg-link flex max-w-full items-center gap-1 px-2 text-xs font-semibold"><span className="truncate">{d.title}</span><ChevronRight size={12}/></button>
       {materials.map(m => m.kind !== 'link' ? (
-        <LocalMaterial key={m.id} preview={{ material: m, directory: materialDirectory(m, materials) }} projectId={project.id} item={{ id: m.id, kind: m.kind, label: m.name, path: m.value }} menu={!!onChoose}>
+        <LocalMaterial key={m.id} preview={{ material: m, directory: index.directory(m) }} projectId={project.id} item={{ id: m.id, kind: m.kind, label: m.name, path: m.value }} menu={!!onChoose}>
           <MaterialReuse projectId={project.id} kind={m.kind} value={m.value}
             origin={onChoose ? undefined : origin ?? { label: project.title, projectTarget: { kind: 'context' } }} />
         </LocalMaterial>
@@ -35,4 +36,4 @@ export function DeliverableResources({ project, origin, onChoose }: { project: P
       </div>)}
     </div>;
   });
-}
+});

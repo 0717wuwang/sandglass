@@ -54,11 +54,13 @@ export function createPersistence(set: SetStore, get: GetStore) {
   const pendingAcks = new Set<string>();
   /** 已套用进内存、等快照保存后再向计时器确认的轮次 */
   const pendingFocusConfirms = new Set<string>();
+  let pendingOutbox = 0;
   let drainChain: Promise<void> = Promise.resolve();
 
   /** 菜单栏补写与整库覆盖共用顺序；一次失败不会阻塞后续操作。 */
   function withOutbox<T>(run: () => Promise<T>): Promise<T> {
-    const result = drainChain.then(run);
+    pendingOutbox++;
+    const result = drainChain.then(run).finally(() => { pendingOutbox--; });
     drainChain = result.then(() => {}, () => {});
     return result;
   }
@@ -296,6 +298,8 @@ export function createPersistence(set: SetStore, get: GetStore) {
       saveTimer = window.setTimeout(() => void get().flushPersist(), SAVE_DEBOUNCE_MS);
       return Promise.resolve();
     },
+
+    hasPendingWrites: () => hasPendingSave() || pendingOutbox > 0,
 
     flushPersist: (rejectOnError = false) => {
       if (isPopoverWriter()) return Promise.resolve();

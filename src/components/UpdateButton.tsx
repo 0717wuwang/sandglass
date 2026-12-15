@@ -1,3 +1,4 @@
+import { isWindows } from '../platform/system';
 import { ArrowUpRight, Download, RefreshCw, RotateCw } from 'lucide-react';
 import { useUpdateStore } from '../hooks/useUpdateCheck';
 import { desktopBridge } from '../platform/desktop';
@@ -5,7 +6,7 @@ import { supportsAppUpdate } from '../platform/updateService';
 
 /** 设置和右下角提示共用一个操作，避免并行下载或重复安装。 */
 export function UpdateButton({ className, primary = false }: { className: string; primary?: boolean }) {
-  const { phase, last, check, install, restart } = useUpdateStore();
+  const { phase, last, check, install, finish, restart } = useUpdateStore();
   const info = last?.status === 'available' ? last.info : null;
   const busy = phase === 'checking' || phase === 'downloading' || phase === 'installing' || phase === 'restarting';
   const manual = info && !info.canInstall;
@@ -13,14 +14,16 @@ export function UpdateButton({ className, primary = false }: { className: string
   const label = {
     checking: '检查中',
     downloading: '下载中',
+    downloaded: '退出并安装',
     installing: '安装中',
     installed: '重启生效',
     restarting: '重启中',
     failed: '重试更新',
-    idle: info ? (manual ? '手动下载' : '立即更新') : (supportsAppUpdate() ? '检查并更新' : '检查更新'),
+    idle: isWindows ? (info ? '下载更新' : '检查更新') : info ? (manual ? '手动下载' : '立即更新') : (supportsAppUpdate() ? '检查并更新' : '检查更新'),
   }[phase];
 
   const run = () => {
+    if (phase === 'downloaded') return finish();
     if (phase === 'installed') return restart();
     if (!info || phase === 'failed') return check(true);
     if (manual) return desktopBridge.openExternal(info.url);

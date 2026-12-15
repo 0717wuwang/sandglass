@@ -1,13 +1,13 @@
 import { pathHint } from '../../platform/system';
-import { pathForDisplay } from '../../domain/localPath';
+import { MaterialNameHint } from './MaterialNameHint';
 import { LocalMaterial } from './LocalMaterial';
 import { MaterialReuse } from './MaterialReuse';
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { GripVertical, Pencil, X } from 'lucide-react';
-import { externalUrl, LINK_HINT, sameTargetMaterial } from '../../domain/deliverables';
+import { externalUrl, LINK_HINT, materialName, projectMaterials, sameTargetMaterial } from '../../domain/deliverables';
 import { LinkKindPicker, ProjectLinkKind } from '../../components/ProjectLinkKind';
 import type { LocalResource, Project, ProjectLink } from '../../domain/types';
 import { desktopBridge } from '../../platform/desktop';
@@ -28,9 +28,13 @@ const DND_A11Y = {
 
 /** 改名称、路径或网址：交付卡按 id 引用资料，所以用到它的卡一起变 */
 function EditRow({ project, item, onSave, onCancel }: { project: Project; item: Resource; onSave: (next: Resource) => void; onCancel: () => void }) {
-  const [label, setLabel] = useState(item.label);
+  const [editedLabel, setLabel] = useState<string | null>(
+    !isLink(item) && item.label === materialName(item.kind, item.path) ? null : item.label,
+  );
   const [value, setValue] = useState(valueOf(item));
   const [kind, setKind] = useState(item.kind);
+  const materialKind = isLink(item) ? 'link' : kind as LocalResource['kind'];
+  const label = editedLabel ?? (value.trim() ? materialName(materialKind, value.trim()) : '');
   const [linkKind, setLinkKind] = useState<ProjectLink['kind']>(isLink(item) ? item.kind : 'other');
   const showToast = useSandglassStore((s) => s.showToast);
 
@@ -42,11 +46,12 @@ function EditRow({ project, item, onSave, onCancel }: { project: Project; item: 
       return;
     }
     setValue(picked);
+    if (!label.trim()) setLabel(null);
     setKind(directory ? 'folder' : 'file');
   };
 
   return (
-    <form
+    <form data-unsaved
       onSubmit={(e) => {
         e.preventDefault();
         const v = value.trim();
@@ -57,7 +62,7 @@ function EditRow({ project, item, onSave, onCancel }: { project: Project; item: 
           if (!externalUrl(v)) { showToast(LINK_HINT); return; }
           onSave({ ...item, label: label.trim() || v, url: v, kind: linkKind });
         } else {
-          onSave({ ...item, label: label.trim() || pathForDisplay(v).split('/').pop() || item.label, path: v, kind: kind as LocalResource['kind'] });
+          onSave({ ...item, label: label.trim() || materialName(materialKind, v), path: v, kind: kind as LocalResource['kind'] });
         }
       }}
       onKeyDown={(e) => {
@@ -73,6 +78,8 @@ function EditRow({ project, item, onSave, onCancel }: { project: Project; item: 
       <input value={value} onChange={(e) => setValue(e.target.value)} aria-label={isLink(item) ? '网址' : '路径'}
         placeholder={isLink(item) ? 'https://…' : pathHint}
         className={field + ' font-mono-num'} style={{ background: 'var(--bg-surface)', color: 'var(--ink-primary)' }} />
+      <MaterialNameHint draft={{ id: item.id, kind: materialKind, name: label.trim() || (isLink(item) ? value : ''), value }}
+        others={projectMaterials(project)} onChoose={setLabel} />
       <div className="flex items-center justify-end gap-1.5 sm:col-span-2">
         {!isLink(item) && <button type="button" onClick={() => void pick()} className="sg-link mr-auto text-xs">重新选择位置</button>}
         <button type="button" onClick={onCancel} className="rounded-[var(--radius-sm)] px-2.5 py-1 hover:bg-[var(--bg-hover)]" style={{ color: 'var(--ink-secondary)' }}>
@@ -135,7 +142,7 @@ function Row({ project, item, editing, onEdit, onSave, onCancel, onRemove }: {
 }
 
 /** 「资料与设置」里的本地路径或外部链接：拖动排序（「资料」下拉按同一顺序），点铅笔原地改 */
-export function ResourceList({ project, kind }: { project: Project; kind: 'localPaths' | 'links' }) {
+export const ResourceList = memo(function ResourceList({ project, kind }: { project: Project; kind: 'localPaths' | 'links' }) {
   const updateProject = useSandglassStore((s) => s.updateProject);
   const removeLocalResource = useSandglassStore((s) => s.removeLocalResource);
   const removeProjectLink = useSandglassStore((s) => s.removeProjectLink);
@@ -180,4 +187,4 @@ export function ResourceList({ project, kind }: { project: Project; kind: 'local
       </SortableContext>
     </DndContext>
   );
-}
+});

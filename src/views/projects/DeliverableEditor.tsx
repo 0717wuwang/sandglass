@@ -1,10 +1,11 @@
+import { MaterialNameHint } from './MaterialNameHint';
 import { pathHint } from '../../platform/system';
 import { useRef, useState } from 'react';
 import { FolderOpen, Plus, X } from 'lucide-react';
 import { DateField } from '../../components/DateField';
 import { Dialog } from '../../components/Dialog';
 import { Select } from '../../components/Select';
-import { deliverableMaterials, materialName, projectMaterials, type DeliverableInput, type MaterialInput, type MaterialKind } from '../../domain/deliverables';
+import { bindingLabel, deliverableMaterials, materialKey, materialName, materialSource, projectMaterials, type DeliverableInput, type MaterialInput, type MaterialKind } from '../../domain/deliverables';
 import { phaseCode, phaseName } from '../../domain/phase';
 import { uid } from '../../domain/taskPatch';
 import type { Deliverable, Project } from '../../domain/types';
@@ -12,13 +13,15 @@ import { desktopBridge } from '../../platform/desktop';
 import { useSandglassStore } from '../../store/useSandglassStore';
 import { shiftIso, todayIso } from '../../utils/date';
 
-type Row = MaterialInput & { key: string; original?: MaterialInput };
-const existingRow = (material: MaterialInput & { id: string }): Row => ({ ...material, key: material.id, original: material });
+type Row = MaterialInput & { key: string; original?: MaterialInput; automatic: boolean };
+const existingRow = (material: MaterialInput & { id: string }): Row => ({
+  ...material, key: material.id, original: material, automatic: material.name === materialName(material.kind, material.value),
+});
 const sameFields = (a: MaterialInput, b: MaterialInput) => a.name === b.name && a.kind === b.kind && a.value === b.value;
 type Section = 'title' | 'materials' | 'criteria';
 const field = 'w-full min-w-0 rounded-[var(--radius-sm)] border border-[var(--field-border)] bg-[var(--bg-field)] px-2.5 py-1.5 text-xs';
 const addButton = 'sg-link inline-flex items-center gap-1 text-xs';
-const blankMaterial = (): Row => ({ key: uid('row'), name: '', value: '', kind: 'link' });
+const blankMaterial = (): Row => ({ key: uid('row'), automatic: true, name: '', value: '', kind: 'link' });
 const blankCondition = () => ({ key: uid('row'), id: undefined as string | undefined, title: '' });
 const kinds = [{ value: 'link', label: '链接' }, { value: 'file', label: '本地文件' }, { value: 'folder', label: '本地文件夹' }] as const;
 
@@ -35,13 +38,22 @@ export function DeliverableEditor({ project, item, section, onClose, defaultMile
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const list = useRef<HTMLDivElement>(null);
-  const choices = projectMaterials(project).filter(m => !materials.some(row => row.id === m.id));
-  const change = (key: string, patch: Partial<Row>) => setMaterials(rows => rows.map(r => r.key === key ? { ...r, ...patch } : r));
+  const targets = new Set(materials.filter(m => m.value.trim()).map(m => materialKey(m.kind, m.value.trim())));
+  const available = projectMaterials(project).filter(m => !materials.some(row => row.id === m.id));
+  const choices = available.filter(m => !targets.has(materialKey(m.kind, m.value)));
+  const peers = [...available, ...materials];
+  const change = (key: string, patch: Partial<Row>) => setMaterials(rows => rows.map(r => {
+    if (r.key !== key) return r;
+    const next = { ...r, ...patch };
+    if (patch.name !== undefined) next.automatic = !patch.name.trim();
+    else if (next.automatic) next.name = next.kind !== 'link' && next.value.trim() ? materialName(next.kind, next.value.trim()) : '';
+    return next;
+  }));
   const focusNew = (key: string) => requestAnimationFrame(() => list.current?.querySelector<HTMLInputElement>(`[data-row="${key}"]`)?.focus());
 
   async function pick(row: Row, kind: 'file' | 'folder') {
     const path = await desktopBridge.pickLocalPath(kind === 'folder');
-    if (path) change(row.key, { kind, value: path, name: row.name || materialName(kind, path) });
+    if (path) change(row.key, { kind, value: path });
     else if (!desktopBridge.isDesktop()) setError('浏览器中可填写路径，桌面版可直接选择文件或文件夹。');
   }
   async function save() {
@@ -55,8 +67,8 @@ export function DeliverableEditor({ project, item, section, onClose, defaultMile
       if (!old || phase !== (old.milestoneId ?? '')) patch.milestoneId = phase || null;
       if (!old || target !== (old.targetDate ?? '')) patch.targetDate = target || null;
       const bindings = materials.map(row => {
-        const { original, id, kind, name, value } = row;
-        const edited = { id, kind, name: name.trim() || materialName(kind, value), value: value.trim() };
+        const { original, id, kind, value } = row;
+        const edited = { id, kind, name: bindingLabel(row), value: value.trim() };
         return id && original && (sameFields(row, original) || sameFields(edited, original)) ? { id } : edited;
       });
       const ids = (old?.materialRefs ?? []).map(r => r.id);
@@ -89,11 +101,12 @@ export function DeliverableEditor({ project, item, section, onClose, defaultMile
                 options={[{ value: 'file', label: '选择文件' }, { value: 'folder', label: '选择文件夹' }]}
                 onChange={kind => void pick(row, kind === 'folder' ? 'folder' : 'file')}/>}
               {(row.kind === 'file' || row.kind === 'folder') && <button type="button" tabIndex={0} className={addButton + ' shrink-0'} onClick={() => void pick(row, row.kind === 'folder' ? 'folder' : 'file')}><FolderOpen size={14}/>{row.value ? '更换' : '选择'}{row.kind === 'folder' ? '文件夹' : '文件'}</button>}</div>
+            {(!row.original || !sameFields(row, row.original)) && <MaterialNameHint draft={row} others={peers} rows={materials} onChoose={name => change(row.key, { name })} />}
           </div>)}
           <div className="mt-2 flex flex-wrap items-center gap-3"><button type="button" tabIndex={0} className={addButton} onClick={() => {
             const row = blankMaterial(); setMaterials([...materials, row]); focusNew(row.key);
           }}><Plus size={13}/>添加材料</button>
-          {choices.length > 0 && <Select ariaLabel="从项目资料选择" placeholder="从项目资料选择" variant="ghost" tabIndex={0} value="" options={choices.map(m => ({ value: m.id, label: m.name, hint: m.value }))}
+          {choices.length > 0 && <Select ariaLabel="从项目资料选择" menuWidth={Math.min(400, window.innerWidth - 16)} placeholder="从项目资料选择" variant="ghost" tabIndex={0} value="" options={choices.map(m => ({ value: m.id, label: m.name, hint: materialSource(m) }))}
             onChange={id => { const m = choices.find(x => x.id === id); if (m) setMaterials([...materials.filter(r => r.name || r.value), existingRow(m)]); }}/>}</div>
         </fieldset>
         <fieldset><legend className="sg-section-title mb-2">验收条件</legend>

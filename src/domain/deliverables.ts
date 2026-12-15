@@ -45,6 +45,9 @@ export function externalUrl(value: string): string | null {
     return LINK_PROTOCOLS.includes(url.protocol) ? url.href : null;
   } catch { return null; }
 }
+// 仅供项目内显示名提示使用。路径和网址仍由 materialKey 判断。
+export const materialNameKey = (name: string) => name.trim().replace(/[A-Z]/g, c => c.toLowerCase());
+
 export function materialName(kind: MaterialKind, value: string): string {
   if (kind === 'link') {
     try { const url = new URL(value); return url.hostname || url.protocol.replace(':', ''); }
@@ -52,6 +55,16 @@ export function materialName(kind: MaterialKind, value: string): string {
   }
   return pathForDisplay(value).split('/').pop() || '本地路径';
 }
+
+export function materialSource(m: MaterialInput) {
+  const type = { file: '文件', folder: '目录', path: '本地路径', link: '链接' }[m.kind];
+  return type + ' · ' + m.value;
+}
+
+export function bindingLabel(m: MaterialInput) {
+  return m.name.trim() || (m.value.trim() ? materialName(m.kind, m.value.trim()) : '');
+}
+
 // 桌面窗口和离线 MCP 分别从系统取得主目录。浏览器没有这个信息时保留原路径。
 let materialHome: string | null = null;
 export function setMaterialHomeDirectory(home: string | null) {

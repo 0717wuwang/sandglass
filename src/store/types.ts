@@ -362,6 +362,7 @@ export interface PersistenceActions {
   /** 防抖保存（立即返回）；失败时弹出提示 */
   persist: () => Promise<void>;
   /** 立即落盘（导入、重置、窗口隐藏前） */
+  hasPendingWrites: () => boolean;
   flushPersist: (rejectOnError?: boolean) => Promise<void>;
   /** 主窗口：把菜单栏排在队列里的操作套用到内存并立即保存（F9） */
   drainOutbox: () => Promise<void>;

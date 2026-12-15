@@ -289,7 +289,7 @@ function SelectInner<V extends string>(
                           <span className="h-2 w-2 shrink-0 rounded-[var(--radius-dot)]" style={{ background: o.dot }} />
                         ) : null)}
                         <span className={`min-w-0 flex-1 truncate ${isSel ? 'font-semibold' : ''}`}>{o.label}</span>
-                        {o.hint && <span className="font-mono-num shrink-0 text-[11px] text-[var(--ink-muted)]">{o.hint}</span>}
+                        {o.hint && <span title={o.hint} className="font-mono-num max-w-[62%] shrink-0 whitespace-normal break-all text-[11px] text-[var(--ink-muted)]">{o.hint}</span>}
                         <Check
                           size={13}
                           aria-hidden="true"

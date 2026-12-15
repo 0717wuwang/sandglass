@@ -1,11 +1,10 @@
-import { pathForDisplay } from '../domain/localPath';
 import { deliveryTrace } from '../domain/delivery';
 import { deliveryChanges } from '../domain/activity';
 import { copyImpact, offerCopyCleanup } from './deliveryCopies';
 import { planLocalRemoval } from '../domain/localMaterials';
 import { removeNoteRef, unlinkNote } from '../domain/noteLinks';
 import { orphanWaiters, patchWaiters, releaseWaiters, releasedMessage } from '../domain/waiting';
-import { externalUrl, LINK_HINT, materialKey, moveSharedMaterials, sharedMaterialMoves, type DeliverableInput, needsDeliveryCheck, pruneMaterials, writeDeliverable } from '../domain/deliverables';
+import { externalUrl, LINK_HINT, materialKey, materialName, moveSharedMaterials, sharedMaterialMoves, type DeliverableInput, needsDeliveryCheck, pruneMaterials, writeDeliverable } from '../domain/deliverables';
 import { countsForProgress } from '../domain/telemetry';
 import { projectDateError } from '../domain/projectDates';
 import { cleanTagInput, instantiateTemplate, projectTagUsage, templateFromProject } from '../domain/projectTemplates';
@@ -570,16 +569,17 @@ export function createProjectActions(set: SetStore, get: GetStore, agent?: strin
         url: link.url.trim(),
         kind: link.kind,
       };
-      set((s) => ({
-        projects: s.projects.map(p => {
-          if (p.id !== projectId) return p;
-          const existing = p.links.find(l => materialKey('link', l.url) === materialKey('link', item.url));
-          const links = existing ? p.links.map(l => l === existing ? { ...item, id: l.id } : l) : [...p.links, item];
-          return { ...p, links, updatedAt: Date.now() };
-        }),
-      }));
+      const project = get().projects.find(p => p.id === projectId);
+      if (!project) return;
+      const target = materialKey('link', item.url);
+      const existing = project.links.find(l => materialKey('link', l.url) === target);
+      if (existing && !existing.deliverableOnly) return get().showToast(`已绑定「${existing.label}」，保留原名称`);
+      const links = existing
+        ? project.links.map(l => l === existing ? { ...l, deliverableOnly: false } : l)
+        : [...project.links, item];
+      set(s => ({ projects: s.projects.map(p => p === project ? { ...p, links, updatedAt: Date.now() } : p) }));
       await get().persist();
-      get().showToast('已添加外部链接');
+      get().showToast(existing ? `已将「${existing.label}」加入项目资料` : '已添加外部链接');
     },
 
     removeProjectLink: async (projectId, linkId) => {
@@ -598,20 +598,21 @@ export function createProjectActions(set: SetStore, get: GetStore, agent?: strin
       if (!res.path.trim()) return;
       const item: LocalResource = {
         id: uid('lp'),
-        label: res.label.trim() || pathForDisplay(res.path).split('/').pop() || '本地目录',
+        label: res.label.trim() || materialName(res.kind, res.path.trim()),
         path: res.path.trim(),
         kind: res.kind,
       };
-      set((s) => ({
-        projects: s.projects.map(p => {
-          if (p.id !== projectId) return p;
-          const existing = p.localPaths.find(l => materialKey(l.kind, l.path) === materialKey(item.kind, item.path));
-          const localPaths = existing ? p.localPaths.map(l => l === existing ? { ...item, id: l.id } : l) : [...p.localPaths, item];
-          return { ...p, localPaths, updatedAt: Date.now() };
-        }),
-      }));
+      const project = get().projects.find(p => p.id === projectId);
+      if (!project) return;
+      const target = materialKey(item.kind, item.path);
+      const existing = project.localPaths.find(l => materialKey(l.kind, l.path) === target);
+      if (existing && !existing.deliverableOnly) return get().showToast(`已绑定「${existing.label}」，保留原名称`);
+      const localPaths = existing
+        ? project.localPaths.map(l => l === existing ? { ...l, deliverableOnly: false } : l)
+        : [...project.localPaths, item];
+      set(s => ({ projects: s.projects.map(p => p === project ? { ...p, localPaths, updatedAt: Date.now() } : p) }));
       await get().persist();
-      get().showToast('已绑定本地路径');
+      get().showToast(existing ? `已将「${existing.label}」加入项目资料` : '已绑定本地路径');
     },
 
     removeLocalResource: async (projectId, resId, scope) => {

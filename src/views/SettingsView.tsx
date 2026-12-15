@@ -629,16 +629,10 @@ export function SettingsView() {
 
       {/* ==================== 关于与更新 ==================== */}
       <Section title="关于与更新">
-        {isWindows ? (
-          <Row label={`流沙 · Sandglass ${APP_VERSION}`} hint="Windows 测试版，暂不提供应用内更新">
-            <span>Windows x64</span>
-          </Row>
-        ) : <>
-          <AppUpdateRow className={quietBtn} />
-          <Row label="启动时自动检查更新" hint="每天最多查一次；有新版只在右下角提示，不打扰">
-            <Toggle checked={settings.autoCheckUpdates} label="启动时自动检查更新" onChange={(v) => void updateSettings({ autoCheckUpdates: v })} />
-          </Row>
-        </>}
+        <AppUpdateRow className={quietBtn} />
+        <Row label="启动时自动检查更新" hint="每天最多查一次；有新版只在右下角提示，不打扰">
+          <Toggle checked={settings.autoCheckUpdates} label="启动时自动检查更新" onChange={(v) => void updateSettings({ autoCheckUpdates: v })} />
+        </Row>
         <Row label="帮助">
           <AboutLinks className={quietBtn} />
         </Row>

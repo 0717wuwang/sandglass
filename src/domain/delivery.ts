@@ -1,3 +1,4 @@
+import { materialNameKey } from './deliverables';
 import { pathForDisplay } from './localPath';
 import type { Activity } from './activity';
 import type { Deliverable, DeliveryMaterial, DeliveryRecord, DeliveryTrace, Project, Task } from './types';
@@ -31,11 +32,23 @@ export function imageType(m: DeliveryMaterial) {
 export function materialDirectory(m: DeliveryMaterial, siblings: DeliveryMaterial[]) {
   const parts = pathForDisplay(m.value).split('/');
   const name = parts.pop();
-  const others = siblings.filter(s => s.id !== m.id && s.kind !== 'link')
-    .map(s => pathForDisplay(s.value).split('/')).filter(p => p.pop() === name);
+  let includeFile = false;
+  const others: string[][] = [];
+  for (const sibling of siblings) {
+    if (sibling.id === m.id || sibling.kind === 'link') continue;
+    const path = pathForDisplay(sibling.value).split('/');
+    const file = path.pop();
+    if (file !== name && materialNameKey(sibling.name) !== materialNameKey(m.name)) continue;
+    if (file !== name && path.join('/') === parts.join('/')) {
+      includeFile = true;
+      continue;
+    }
+    others.push(path);
+  }
   let count = 1;
   while (count < parts.length && others.some(p => p.slice(-count).join('/') === parts.slice(-count).join('/'))) count++;
-  return parts.slice(-count).join('/') || '/';
+  const directory = parts.slice(-count).join('/') || '/';
+  return includeFile ? (others.length ? directory + '/' + name : name || m.value) : directory;
 }
 
 /** 在解除等待的同一次保存中留证。只有真正释放过这条任务的清单才算上游。 */

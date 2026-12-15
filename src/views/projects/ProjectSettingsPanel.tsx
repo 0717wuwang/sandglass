@@ -1,6 +1,6 @@
 import { pathHint } from '../../platform/system';
-import { pathForDisplay } from '../../domain/localPath';
-import { useLayoutEffect, useState } from 'react';
+import { MaterialNameHint } from './MaterialNameHint';
+import { useLayoutEffect, useMemo, useState } from 'react';
 import { FolderOpen, Link2, Trash2 } from 'lucide-react';
 import { DateRangeField } from '../../components/DateField';
 import { ProjectTagMenu } from '../../components/ProjectTagPicker';
@@ -12,7 +12,7 @@ import { useSandglassStore } from '../../store/useSandglassStore';
 import { COLOR_PRESETS } from './shared';
 import { ResourceList } from './ResourceList';
 import { DeliverableResources } from './DeliverableResources';
-import { externalUrl, LINK_HINT } from '../../domain/deliverables';
+import { externalUrl, LINK_HINT, materialName, projectMaterials } from '../../domain/deliverables';
 
 /** 「资料与设置」：名称、颜色、分类、日期、服务对象、说明；本地路径与外部链接；删除项目 */
 export function ProjectSettingsPanel({ project, focusSource }: { project: Project; focusSource?: { sourceId?: string } | null }) {
@@ -30,9 +30,12 @@ export function ProjectSettingsPanel({ project, focusSource }: { project: Projec
   const [linkLabel, setLinkLabel] = useState('');
   const [linkUrl, setLinkUrl] = useState('');
   const [linkKind, setLinkKind] = useState<ProjectLink['kind']>('repo');
-  const [pathLabel, setPathLabel] = useState('');
+  const [pathLabel, setPathLabel] = useState<string | null>(null);
   const [pathValue, setPathValue] = useState('');
   const [pathKind, setPathKind] = useState<'folder' | 'file'>('folder');
+  const materials = useMemo(() => projectMaterials(project), [project]);
+  const origin = useMemo(() => ({ label: '资料与设置', projectTarget: { kind: 'context' as const } }), []);
+  const defaultName = pathValue.trim() ? materialName(pathKind, pathValue.trim()) : '';
   const [dateDraft, setDateDraft] = useState<{ startDate?: string; deadline?: string }>({});
   const startDate = dateDraft.startDate ?? project.startDate;
   const deadline = dateDraft.deadline ?? project.deadline ?? '';
@@ -52,9 +55,7 @@ export function ProjectSettingsPanel({ project, focusSource }: { project: Projec
     if (picked) {
       setPathValue(picked);
       setPathKind(directory ? 'folder' : 'file');
-      if (!pathLabel) {
-        setPathLabel(pathForDisplay(picked).split('/').pop() || (directory ? '本地目录' : '本地文件'));
-      }
+      setPathLabel(label => label?.trim() ? label : null);
     } else {
       showToast('浏览器预览模式下请直接粘贴本机路径；打包后的桌面端支持原生系统选择器');
     }
@@ -202,22 +203,22 @@ export function ProjectSettingsPanel({ project, focusSource }: { project: Projec
 
           <ResourceList project={project} kind="localPaths" />
 
-          <form
+          <form data-unsaved={!!(pathLabel || pathValue) || undefined}
             onSubmit={(e) => {
               e.preventDefault();
               if (!pathValue.trim()) return;
               void addLocalResource(project.id, {
-                label: pathLabel || pathForDisplay(pathValue).split('/').pop() || '本地目录',
+                label: pathLabel?.trim() || defaultName,
                 path: pathValue,
                 kind: pathKind,
               });
-              setPathLabel('');
+              setPathLabel(null);
               setPathValue('');
             }}
             className="grid grid-cols-1 gap-2 sm:grid-cols-[120px_minmax(0,1fr)_auto]"
           >
             <input
-              value={pathLabel}
+              value={pathLabel ?? defaultName}
               onChange={(e) => setPathLabel(e.target.value)}
               placeholder="名称（如代码仓）"
               className="rounded-[var(--radius-sm)] px-2.5 py-1.5 text-xs outline-none"
@@ -237,12 +238,13 @@ export function ProjectSettingsPanel({ project, focusSource }: { project: Projec
             >
               绑定
             </button>
+            <MaterialNameHint draft={{ name: pathLabel ?? '', kind: pathKind, value: pathValue }} others={materials} onChoose={setPathLabel} />
           </form>
         </div>
 
         {project.deliverables.some(d => d.materialRefs.length > 0) && <section className="sg-l2 pb-5">
           <h3 className="sg-section-title mb-2">交付材料</h3>
-          <DeliverableResources project={project} origin={{ label: '资料与设置', projectTarget: { kind: 'context' } }}/>
+          <DeliverableResources project={project} origin={origin}/>
         </section>}
 
         {/* External Links */}
@@ -257,7 +259,7 @@ export function ProjectSettingsPanel({ project, focusSource }: { project: Projec
 
           <ResourceList project={project} kind="links" />
 
-          <form
+          <form data-unsaved={!!(linkLabel || linkUrl) || undefined}
             onSubmit={(e) => {
               e.preventDefault();
               if (!linkUrl.trim()) return;
@@ -296,6 +298,7 @@ export function ProjectSettingsPanel({ project, focusSource }: { project: Projec
                 添加
               </button>
             </div>
+            <MaterialNameHint draft={{ name: linkLabel.trim() || linkUrl, kind: 'link', value: linkUrl }} others={materials} onChoose={setLinkLabel} />
           </form>
         </div>
       </div>

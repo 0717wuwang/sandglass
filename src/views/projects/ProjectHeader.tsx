@@ -3,6 +3,7 @@ import { useDialogEscape } from '../../hooks/useDialogKeyboard';
 import { LocalMaterial } from './LocalMaterial';
 import { MaterialReuse } from './MaterialReuse';
 import { useLayoutEffect, useRef, useState } from 'react';
+import { useMaterialIndex } from './useMaterialIndex';
 import { projectMaterialCount } from '../../domain/deliverables';
 import type { NavigationOrigin } from '../../store/types';
 import { DeliverableResources } from './DeliverableResources';
@@ -43,6 +44,8 @@ export function ResourceMenu({ project, onBind, origin }: { project: Project; on
   const [alignRight, setAlignRight] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const count = projectMaterialCount(project);
+  const index = useMaterialIndex(project);
+  const attached = new Set(project.deliverables.flatMap(d => d.materialRefs.map(r => r.id)));
   const run = (fn: () => void) => {
     setOpen(false);
     fn();
@@ -86,12 +89,14 @@ export function ResourceMenu({ project, onBind, origin }: { project: Project; on
               className={`sg-menu absolute ${alignRight ? 'right-0' : 'left-0'} top-9 z-40 max-h-[60vh] w-[min(360px,90vw)] overflow-y-auto p-1`}
             >
               {count === 0 && <p className="px-2 py-2 text-xs text-[var(--ink-muted)]">还没有绑定路径或链接</p>}
-              {project.localPaths.filter(lp => !lp.deliverableOnly && !project.deliverables.some(d => d.materialRefs.some(r => r.id === lp.id))).map((lp) => (
-                <LocalMaterial key={lp.id} projectId={project.id} item={lp} menu>
+              {project.localPaths.filter(lp => !lp.deliverableOnly && !attached.has(lp.id)).map(lp => {
+                const material = index.byId.get(lp.id)!;
+                return <LocalMaterial key={lp.id} projectId={project.id} item={lp} menu
+                  preview={index.repeated(material) ? { material, directory: index.directory(material) } : undefined}>
                   <MaterialReuse projectId={project.id} kind={lp.kind} value={lp.path} />
-                </LocalMaterial>
-              ))}
-              {project.links.filter(l => !l.deliverableOnly && !project.deliverables.some(d => d.materialRefs.some(r => r.id === l.id))).map((lnk) => (
+                </LocalMaterial>;
+              })}
+              {project.links.filter(l => !l.deliverableOnly && !attached.has(l.id)).map((lnk) => (
                 <button
                   key={lnk.id}
                   type="button"

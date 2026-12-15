@@ -181,6 +181,15 @@ pub struct TimerStore {
 }
 
 impl TimerStore {
+    pub(crate) fn idle_for_update(&self) -> Result<impl Drop + '_, &'static str> {
+        let timer = self.state.try_lock().map_err(|_| "计时器正在写入，请稍后重试")?;
+        if timer.is_active(0) {
+            return Err("请先结束本轮专注，再退出安装");
+        }
+        Ok(timer)
+    }
+
+
     // 多个窗口可能同时追加、确认，整个读改写共用一把锁。
     fn with_journal<T>(&self, app: &AppHandle, f: impl FnOnce(&Path) -> io::Result<T>) -> Result<T, String> {
         let dir = app.path().app_data_dir().map_err(|e| format!("无法定位应用数据目录：{e}"))?;
@@ -537,6 +546,19 @@ mod tests {
         let mut s = TimerSnapshot::default();
         begin_round(&mut s, start, Some("t1".into()), None, FocusMode::Pomodoro, target);
         s
+    }
+
+    #[test]
+    fn update_blocks_running_and_paused_focus_and_holds_idle_until_exit() {
+        let store = TimerStore::default();
+        {
+            let _guard = store.idle_for_update().unwrap();
+            assert!(store.state.try_lock().is_err());
+        }
+        *store.state.lock().unwrap() = running_at(1_000, 60);
+        assert!(store.idle_for_update().is_err());
+        store.state.lock().unwrap().running = false;
+        assert!(store.idle_for_update().is_err());
     }
 
     #[test]

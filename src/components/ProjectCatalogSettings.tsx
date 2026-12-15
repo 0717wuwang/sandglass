@@ -72,7 +72,7 @@ function TagManager() {
           </button>
         </span>
       ))}
-      <form
+      <form data-unsaved={!!draft || undefined}
         className="inline-flex items-center gap-1"
         onSubmit={(e) => {
           e.preventDefault();

@@ -2,11 +2,18 @@
 
 本轮以 Windows 11 x64 为目标。沿用 [桌面平台适配约定](../DESIGN.md#桌面平台适配)，共享工作台、四套主题、计时逻辑、SQLite 快照、交付记录和 MCP 工具。只在平台接口和构建配置里处理系统差异。
 
+## 版本和进度
+
+- **Preview 2 已通过**　[`8e21d08` 的 Windows 验收](https://github.com/Zhong0118/sandglass/actions/runs/49535272559)覆盖 712 项前端、57 项 Rust 测试。Node 22 和 24.15 的安装版均通过设置页自测、授权与离线检查、从计时数字快慢拖和单击展开。已修复引导页换主题重复入场，调整 Windows 默认字体回退。
+- **Preview 3 进行中**　补齐 Windows x64 正式更新检查和安装前保护，继续验证托盘、专注条、缩放、输入和资料操作体验。复用设置与启动检查，只接受匹配的 Windows 包并验证签名。无对应包时明确说明渠道状态。未签名预览包不用于自动安装。
+- **3.7 两端共用**　先改进文件和目录的绑定显示名称、重复目标与交付选择，再提供系统字体选择，按助手一键登记、测试和断开 MCP。已有手动配置继续可用。
+- **3.8 分期**　先支持 Office 文档与表格预览，再检测文件变化，逐步补充更多格式和失效资料集中管理。
+
 ## 如何拿到测试包
 
 在 [Windows preview 构建记录](https://github.com/Zhong0118/sandglass/actions/workflows/windows-preview.yml?query=branch%3Awindows%2Fpreview) 选择 `windows/preview` 最新通过的提交，登录 GitHub，在 Artifacts 下载 `Sandglass-Windows-x64`，解压后运行 NSIS 安装器。下载前核对提交及全部步骤。产物在测试前上传，失败运行也可能有安装器。
 
-测试包沿用项目版本号，按当前账户安装，未签名，Windows 可能提示未知发布者。未接入自动更新。验证使用全新测试账户和合成数据，不要覆盖已有工作台。数据库在 `%APPDATA%\com.sandglass.workbench\sandglass.db`。切换电脑时分别迁移 JSON 和 `Sandglass-Copies`，原件路径需要在目标机器重新指定。
+测试包沿用项目版本号，按当前账户安装，未签名，Windows 可能提示未知发布者。Preview 2 需要手动安装。Preview 3 的应用内更新仅面向正式签名包，测试包不进入更新清单。验证使用全新测试账户和合成数据，不要覆盖已有工作台。数据库在 `%APPDATA%\com.sandglass.workbench\sandglass.db`。切换电脑时分别迁移 JSON 和 `Sandglass-Copies`，原件路径需要在目标机器重新指定。
 
 ## 验收方式
 
@@ -15,7 +22,7 @@
 - macOS 回归使用 `npm run check`、`cargo test --locked --manifest-path src-tauri/Cargo.toml`。用独立临时构建目录执行 `CARGO_TARGET_DIR="$(mktemp -d)" npm run build:desktop -- --no-sign`，避免覆盖之前的构建包。不启动个人工作台。
 - 只针对对应提交的绿色运行认定自动化验收通过。托管运行器上的安装和进程检查不能代替 Windows 11 交互验收。
 
-## 首轮适配与下一步
+## Preview 1–2 适配与下一步
 
 | 范围 | 首轮实现及自动化覆盖 | 待 Windows 11 真机核对 |
 | --- | --- | --- |
@@ -23,7 +30,9 @@
 | 材料和交付 | 保留绑定原文，支持盘符、共享路径、主目录和中文。检查目录下钻、越界、目录联接、大小写不同的文件与副本摘要。用默认程序打开、在资源管理器定位 | 网络盘断开、云占位符、超长路径、占用文件、真实跨机导入及副本恢复 |
 | 文件预览 | 图片与文本共用读取逻辑。PDF 使用 Windows.Data.Pdf，复用单页 PNG 和页数协议。视频用临时标识、WebView2 协议 URL 和按偏移量读取，测试并发 Range | 复杂及加密 PDF、视频编码支持、拖动进度条、默认应用和资源管理器选择行为 |
 | 本地助手 | 仅本机回环监听，默认关闭。Windows 识别 node.exe，按客户端输出 PowerShell、JSON 或 TOML。离线读取使用 Node 内置只读 SQLite，建议使用 22.13 以上的 LTS 版本。在线写入由工作台确认保存 | 在设置里实际切换授权，接入真实客户端，核对商店安装路径、命令行包装器和受限账户 |
-| 窗口和输入 | Windows 原生标题栏，Ctrl+K、Ctrl+N、Ctrl+Enter 和 Ctrl+B。停用 Dock 角标及 macOS 更新入口 | 中文输入法、系统通知、开机启动、不同分辨率、标准用户卸载 |
+| 绑定资料 | 同一项目的文件、目录共用名称提示，重复目标保留原记录。同名目标展示来源，支持手填、改选、编辑及交付物选择 | 大量同名材料、长网址、网络共享路径、窄屏选择器 |
+| 正式更新 | 启动或手动检查，只认可对应版本和平台的官方 NSIS 包。显式下载、原生验签，再次点击退出安装前检查编辑、计时、保存及助手请求 | 本地模拟清单和安装前保护，尚未用正式签名包走通跨版安装、失败恢复 |
+| 窗口和输入 | Windows 原生标题栏，Ctrl+K、Ctrl+N、Ctrl+Enter 和 Ctrl+B。停用 Dock 角标 | 中文输入法、系统通知、开机启动、不同分辨率、标准用户卸载 |
 
 ## 发布前
 
