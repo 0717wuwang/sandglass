@@ -66,6 +66,31 @@ if (!env || !check.ok || !(check.toolCount > 0)) throw Error('Installed bridge o
 const fonts = await main(`getComputedStyle(document.body).fontFamily`);
 if (!fonts.includes('Segoe UI Variable') || !fonts.includes('Microsoft YaHei UI')) throw Error('Missing Windows fonts');
 
+// Use only this runner's fresh WebView2 profile. Return a boolean, never font names.
+const fontCheck = await main(`(async () => {
+  const families = await window.__TAURI_INTERNALS__.invoke('list_system_fonts');
+  if (!families.some(f => f.family && f.label)) return false;
+  const key = 'sandglass.uiFont';
+  const root = document.documentElement;
+  const before = [root.dataset.motif, root.dataset.theme, getComputedStyle(document.body).fontFamily];
+  if (localStorage.getItem(key) !== null) return false;
+  const sync = () => window.dispatchEvent(new StorageEvent('storage', { key }));
+  try {
+    localStorage.setItem(key, JSON.stringify({ family: 'Consolas', size: 'large' }));
+    sync();
+    if (root.dataset.uiSize !== 'large' || !getComputedStyle(document.body).fontFamily.includes('Consolas')
+        || getComputedStyle(document.body).fontSize !== '16px') return false;
+  } finally {
+    localStorage.removeItem(key);
+    sync();
+  }
+  return !root.hasAttribute('data-ui-size') && !root.hasAttribute('data-ui-font')
+    && before[0] === root.dataset.motif && before[1] === root.dataset.theme
+    && before[2] === getComputedStyle(document.body).fontFamily;
+})()`);
+if (!fontCheck) throw Error('Installed font enumeration, sizing or reset failed');
+console.log('Installed font list, size and theme reset passed');
+
 await main(`window.__TAURI_INTERNALS__.invoke('timer_start', { mode: 'pomodoro', targetSeconds: 1500 }).then(() => true)`);
 await wait(500);
 const position = () => orb(`window.__TAURI_INTERNALS__.invoke('plugin:window|outer_position', {label:'orb'})`);

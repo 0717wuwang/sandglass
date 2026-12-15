@@ -1,0 +1,46 @@
+/* 保留主题的 --font-sans 和 --font-display，界面偏好只替换正文。 */
+:root[data-ui-font] :is(body, .font-sans, textarea.font-mono) {
+  font-family: var(--font-ui);
+}
+
+:root[data-ui-font] :is(
+  [data-orb-anchor], [data-tauri-drag-region] > [data-tauri-drag-region],
+  header h1:not(.sg-display), .num, .tabular-nums
+) {
+  font-family: var(--font-sans);
+}
+
+/* 只调整文字，保持 rem 间距、窗口和图标尺寸不变。标准档沿用原规则。 */
+:root[data-ui-size='small'] { --ui-step: -1px; }
+:root[data-ui-size='larger'] { --ui-step: 1px; }
+:root[data-ui-size='large'] { --ui-step: 2px; }
+
+:root[data-ui-size] :is(
+  [data-orb-anchor], [data-tauri-drag-region] > [data-tauri-drag-region],
+  .sg-display, .sg-kicker, .sg-section-title, .sg-label,
+  .font-mono-num, .num, .tabular-nums, .font-mono:not(textarea), pre, code, kbd
+) { --ui-step: 0px; }
+
+:root[data-ui-size] .text-\[10px\] { --ui-base: 10px; }
+:root[data-ui-size] .text-\[10\.5px\] { --ui-base: 10.5px; }
+:root[data-ui-size] :is(.text-\[11px\], .sg-label, .sg-chip, .sg-menu-group) { --ui-base: 11px; }
+:root[data-ui-size] .text-\[11\.5px\] { --ui-base: 11.5px; }
+:root[data-ui-size] :is(.text-xs, .text-\[12px\], .sg-link, .sg-empty, .sg-note-convert) { --ui-base: 12px; }
+:root[data-ui-size] :is(.text-\[12\.5px\], .sg-menu-item) { --ui-base: 12.5px; }
+:root[data-ui-size] :is(.text-\[13px\], .sg-prose table) { --ui-base: 13px; }
+:root[data-ui-size] .text-\[13\.5px\] { --ui-base: 13.5px; }
+:root[data-ui-size] :is(body, .text-sm, .text-\[14px\]) { --ui-base: 14px; }
+
+:root[data-ui-size] :is(
+  body, .text-xs, .text-sm, .text-\[10px\], .text-\[10\.5px\], .text-\[11px\], .text-\[11\.5px\], .text-\[12px\], .text-\[12\.5px\],
+  .text-\[13px\], .text-\[13\.5px\], .text-\[14px\], .sg-chip, .sg-menu-group, .sg-menu-item,
+  .sg-link, .sg-empty, .sg-note-convert, .sg-prose table
+) {
+  font-size: max(10px, var(--ui-base) + var(--ui-step));
+}
+
+/* 仅继承父级字号的数字也保留原大小，有独立字号的仍以工具类为准。 */
+@layer base {
+  :root[data-ui-size] :is(.font-mono-num, .num, .tabular-nums) { font-size: var(--ui-base); }
+}
+:root[data-ui-size] .sg-prose code { font-size: calc(var(--ui-base) * 0.88); }

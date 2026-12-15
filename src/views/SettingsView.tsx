@@ -1,5 +1,6 @@
 import { fileManager, isWindows, keys, trayName } from '../platform/system';
 import { CopyBackupRow } from '../components/CopyBackupRow';
+import { FontSettings } from '../components/FontSettings';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { motion } from 'framer-motion';
 import { Bell, Check, Download, FolderOpen, RotateCcw, Trash2, Upload } from 'lucide-react';
@@ -394,6 +395,7 @@ export function SettingsView() {
               ]}
             />
           </Row>
+          <FontSettings Row={Row} buttonClass={quietBtn} />
           <Row label="界面动效" hint="减弱后主视觉静止，页面切换只做淡入">
             <Segmented<MotionMode>
               value={settings.motion}

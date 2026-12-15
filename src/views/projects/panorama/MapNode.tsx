@@ -104,7 +104,7 @@ export function MapNode({ box, projectId, projects, waits, today, open, toggle, 
     </button>}
     {item.kind === 'task' && <>
       <TaskCheck task={item.task}/>
-      <button {...common} className={'min-w-0 flex-1 truncate text-left hover:text-[var(--accent-ink)]' +
+      <button {...common} className={'min-w-0 flex-1 truncate text-left text-[12.5px] hover:text-[var(--accent-ink)]' +
         (item.task.done ? ' text-[var(--ink-muted)] line-through' : '')}>{title}</button>
       {waiting(item.task) && <button type="button" className={h > 30 ? 'absolute bottom-1 left-5 right-1 flex' : 'flex max-w-[48%] shrink-0'}
         aria-label={'查看等待项：' + item.task.waitingFor} title={'在等 ' + item.task.waitingFor} onClick={e => inspect(item, e.currentTarget, 'wait')}>

@@ -3,6 +3,7 @@ mod agent_env;
 mod backup;
 mod database;
 mod desktop;
+mod fonts;
 mod materials;
 mod orb;
 mod reminders;
@@ -64,6 +65,7 @@ pub fn run() {
             orb::orb_hide_cmd,
             desktop::open_data_directory,
             desktop::open_local_path_cmd,
+            fonts::list_system_fonts,
             materials::delivery::delivery_stamp,
             materials::delivery::capture_delivery,
             materials::delivery::cancel_delivery,
