@@ -1,6 +1,7 @@
 /**
  * R1 笔记编辑对象只认用户选中的那篇，不随搜索和筛选结果跳。
  */
+import { noteBody, writeNote } from './writing';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSeedSnapshot } from '../data/seed';
@@ -15,7 +16,6 @@ const initialStore = useSandglassStore.getState();
 
 const note = (id: string) => useSandglassStore.getState().notes.find((n) => n.id === id)!;
 const search = (value: string) => fireEvent.change(screen.getByLabelText('搜索笔记'), { target: { value } });
-const editor = () => screen.getByPlaceholderText(/支持完整 GFM/) as HTMLTextAreaElement;
 const HINT = '正在编辑的笔记不在当前搜索结果里';
 
 beforeEach(() => {
@@ -38,12 +38,12 @@ describe('R1 笔记编辑对象不随搜索结果跳', () => {
     search('关键词');
     fireEvent.click(screen.getByRole('button', { name: /周会记录/ }));
 
-    fireEvent.change(editor(), { target: { value: '讨论' } });
-    fireEvent.change(editor(), { target: { value: '讨论，继续写' } });
+    writeNote('讨论');
+    writeNote('讨论，继续写');
 
     expect(note('note-b').content).toBe('关键词 也在这里');
     expect(note('note-a').content).toBe('讨论，继续写');
-    expect(editor().value).toBe('讨论，继续写');
+    expect(noteBody().state.doc.toString()).toBe('讨论，继续写');
     expect(screen.getByText(HINT)).toBeInTheDocument();
   });
 
@@ -73,8 +73,8 @@ describe('R1 笔记编辑对象不随搜索结果跳', () => {
     search('关键词');
     expect(screen.getByLabelText('笔记标题')).toHaveValue('周会记录');
 
-    fireEvent.change(editor(), { target: { value: '讨论' } });
-    fireEvent.change(editor(), { target: { value: '讨论，继续写' } });
+    writeNote('讨论');
+    writeNote('讨论，继续写');
 
     expect(note('note-b').content).toBe('关键词 也在这里');
     expect(note('note-a').content).toBe('讨论，继续写');

@@ -1,3 +1,4 @@
+import { writingField } from './writing';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../App';
@@ -408,16 +409,16 @@ describe('首页与项目工作台导航', () => {
     expect(screen.getByText('项目5')).toBeInTheDocument();
   });
 
-  it.each(['预览', '编辑', '分屏'])('上次为%s时，从项目去编辑会打开正文，仅将预览改为分屏', async (mode) => {
+  it.each(['阅读', '即时', '源码', '分屏'])('上次为%s时，从项目去编辑会打开正文，仅将阅读改为即时', async (mode) => {
     useSandglassStore.setState({ view: 'notes' });
     render(<App />);
     fireEvent.click(await screen.findByRole('button', { name: mode }));
     fireEvent.click(screen.getByRole('button', { name: /^项目工作台/ }));
     fireEvent.click(await screen.findByRole('tab', { name: /笔记/ }));
     fireEvent.click(screen.getByRole('button', { name: '去编辑' }));
-    const editor = await screen.findByPlaceholderText(/支持完整 GFM/);
-    expect(editor).toHaveValue(projectNote.content);
-    expect(editor.parentElement?.querySelector('.sg-prose') !== null).toBe(mode !== '编辑');
+    expect((await writingField('笔记正文')).text).toBe(projectNote.content);
+    expect(screen.getByRole('button', { name: mode === '阅读' ? '即时' : mode })).toHaveAttribute('aria-pressed', 'true');
+    expect(!!document.querySelector('.sg-prose')).toBe(mode === '分屏');
   });
 
   it('用当前状态下拉切换，并能按状态筛选全部项目', async () => {
@@ -507,22 +508,22 @@ it('⌘K 切换任务时可以继续编辑，校验失败保留输入，保存�
   useSandglassStore.setState({ tasks: [a, b] });
   useSandglassStore.getState().openTaskDialog({ taskId: a.id });
   render(<App />);
-  const notes = await screen.findByPlaceholderText(/补充参数设置/);
-  fireEvent.change(notes, { target: { value: '保留这段草稿' } });
+  const notes = await writingField('任务描述');
+  notes.write('保留这段草稿');
   fireEvent.keyDown(window, { key: 'k', metaKey: true });
   fireEvent.keyDown(screen.getByRole('combobox', { name: '搜索或命令' }), { key: 'Escape' });
   expect(useSandglassStore.getState().taskDialog.taskId).toBe(a.id);
   chooseTaskDetails(b.title);
   expect(useSandglassStore.getState().taskDialog.taskId).toBe(a.id);
   fireEvent.click(await screen.findByRole('button', { name: `继续编辑「${a.title}」` }));
-  expect(notes).toHaveValue('保留这段草稿');
+  expect(notes.text).toBe('保留这段草稿');
   const title = screen.getByPlaceholderText(/^具体执行任务名称/);
   fireEvent.change(title, { target: { value: '' } });
   chooseTaskDetails(b.title);
   const save = `保存并打开「${b.title}」`;
   fireEvent.click(await screen.findByRole('button', { name: save }));
   await waitFor(() => expect(title).toHaveFocus());
-  expect(notes).toHaveValue('保留这段草稿');
+  expect(notes.text).toBe('保留这段草稿');
   expect(useSandglassStore.getState().taskDialog.taskId).toBe(a.id);
   fireEvent.change(title, { target: { value: '修改后的原任务' } });
   chooseTaskDetails(b.title);
@@ -561,18 +562,18 @@ it.each([false, true])('切换时落盘失败仍显示当前草稿，重试按�
   try {
     useSandglassStore.getState().openTaskDialog({ taskId: a.id });
     render(<App />);
-    const notes = await screen.findByPlaceholderText(/补充参数设置/);
+    const notes = await writingField('任务描述');
     // 先完成启动时的日结保存，确保写入失败发生在本次任务编辑。
     await act(async () => useSandglassStore.getState().flushPersist(true));
     save.mockClear().mockRejectedValueOnce(new Error('测试写入失败'));
-    fireEvent.change(notes, { target: { value: '待存草稿' } });
+    notes.write('待存草稿');
     chooseTaskDetails(b.title);
     fireEvent.click(await screen.findByRole('button', { name: `保存并打开「${b.title}」` }));
     await waitFor(() => expect(useSandglassStore.getState().toast).toContain('测试写入失败'));
     expect(save.mock.calls[0][0].tasks.find(t => t.id === a.id)?.notes).toBe('待存草稿');
-    expect(notes).toHaveValue('待存草稿');
+    expect(notes.text).toBe('待存草稿');
     expect(useSandglassStore.getState().taskDialog.taskId).toBe(a.id);
-    if (revertNotes) fireEvent.change(notes, { target: { value: a.notes } });
+    if (revertNotes) notes.write(a.notes);
     chooseTaskDetails(b.title);
     fireEvent.click(await screen.findByRole('button', { name: `保存并打开「${b.title}」` }));
     await waitFor(() => expect(useSandglassStore.getState().taskDialog.taskId).toBe(b.id));

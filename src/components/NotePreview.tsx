@@ -1,10 +1,11 @@
-import { createContext, useContext, useLayoutEffect, useRef, useState } from 'react';
+import { createContext, useContext } from 'react';
+import { useNoteActions } from '../hooks/useNoteActions';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkBreaks from 'remark-breaks';
 import rehypeSanitize from 'rehype-sanitize';
-import { ArrowUpRight, CircleCheck, Flag, ListPlus, Package, Square, SquareCheck, Undo2 } from 'lucide-react';
-import { parseNoteLink, todoLine, type NoteConversion } from '../domain/noteLinks';
+import { ArrowUpRight, Flag, ListPlus, Package, Square, SquareCheck } from 'lucide-react';
+import { parseNoteLink, todoLine } from '../domain/noteLinks';
 import { resolveNoteRef } from '../domain/noteRefs';
 import { TASK_BOARD_LABEL, type NoteItem, type NoteRef, type Project, type Task } from '../domain/types';
 import { useSessionScroll } from '../hooks/useSessionState';
@@ -91,40 +92,8 @@ export function NotePreview({ note, origin, edit, split }: {
 }) {
   const project = useSandglassStore((s) => s.projects.find((p) => p.id === note.projectId));
   const tasks = useSandglassStore((s) => s.tasks);
-  const [last, setLast] = useState<NoteConversion | null>(null);
   const pane = useSessionScroll('note.preview.' + note.id);
-  const focusRow = useRef<number | null>(null);
-  useLayoutEffect(() => {
-    if (focusRow.current === null) return;
-    document.getElementById('note-link-' + focusRow.current)?.focus({ preventScroll: true });
-    focusRow.current = null;
-  }, [last]);
-
-  function open(ref: NoteRef, sourceId: string) {
-    const store = useSandglassStore.getState();
-    const from = { ...origin };
-    if (origin.noteReturn) from.noteReturn = { ...origin.noteReturn, sourceId };
-    if (origin.projectTarget?.kind === 'tab') from.projectTarget = { ...origin.projectTarget, sourceId };
-    if (ref.kind === 'task') store.openTaskDialog({ taskId: ref.id, origin: from });
-    else if (project && ref.kind === 'deliverable') store.openDeliverable(project.id, ref.id, from);
-    else if (project) store.openProject(project.id, ref.id, 'milestones', from);
-  }
-
-  function convert(offset: number) {
-    const result = useSandglassStore.getState().convertNoteTodo(note, offset);
-    if (!result) return;
-    focusRow.current = offset;
-    setLast(result);
-  }
-
-  function undo() {
-    const store = useSandglassStore.getState();
-    if (last && store.undoNoteConversion(last)) focusRow.current = last.offset;
-    else store.showToast('任务或原文已有变化，已保留当前内容');
-    setLast(null);
-  }
-
-  const phase = last?.task.milestoneId && resolveNoteRef({ kind: 'milestone', id: last.task.milestoneId }, project, tasks);
+  const { open, convert, notice } = useNoteActions(note, project, tasks, origin, pos => 'note-link-' + pos);
   return (
     <div className={edit ? 'flex h-full min-h-0 min-w-0 flex-col' : undefined} style={{ borderLeft: split ? '1px solid var(--hairline)' : undefined }}>
       <div ref={pane} className={'sg-prose text-sm [overflow-wrap:anywhere]' + (edit ? ' min-h-0 flex-1 overflow-y-auto px-4 py-1' : '')}>
@@ -134,15 +103,7 @@ export function NotePreview({ note, origin, edit, split }: {
           </ReactMarkdown>
         </Preview.Provider>
       </div>
-      {last && tasks.includes(last.task) && todoLine(note.content, last.offset)?.line === last.converted && (
-        <div role="status" className="mt-2 flex items-center gap-1.5 border-t border-[var(--hairline)] pt-2 text-[11.5px] text-[var(--ink-muted)]">
-          <CircleCheck size={14} className="shrink-0 text-[var(--success)]" />
-          <span className="truncate">已转到 {project?.title ?? '临时待办'}{phase && ' › ' + phase.label}</span>
-          <button type="button" className="sg-link flex shrink-0 items-center gap-1 px-1 py-1" onClick={undo}>
-            <Undo2 size={13} />撤销
-          </button>
-        </div>
-      )}
+      {notice}
     </div>
   );
 }

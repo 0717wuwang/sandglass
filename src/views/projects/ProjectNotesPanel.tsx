@@ -70,7 +70,7 @@ export function ProjectNotesPanel({ projectId, notes, phase = 'all' }: { project
           <button
             type="button"
             onClick={() => {
-              replaceSessionState('notes.editorMode', 'preview', 'split');
+              replaceSessionState('notes.editorMode', 'preview', 'edit');
               openNote(active.id);
             }}
             className="px-btn flex h-8 shrink-0 items-center gap-1.5 rounded-[var(--radius-md)] px-3 text-xs font-medium"

@@ -1,3 +1,4 @@
+import { writingField } from './writing';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { DeliveryCheckDialog } from '../components/DeliveryCheckDialog';
@@ -44,10 +45,10 @@ it('原位与对照共用定稿选择，磁盘不足保留说明，可明确降�
   click('并排对照');
   fireEvent.click(screen.getByRole('checkbox', { name: /留存副本/ }));
   expect(screen.getByRole('status')).toHaveTextContent('副本 4.0 KB');
-  fireEvent.change(screen.getByRole('textbox'), { target: { value: '定稿通过' } });
+  (await writingField('验收说明')).write('定稿通过');
   click('确认交付');
   expect(await screen.findByRole('alert')).toHaveTextContent('空间不足');
-  expect(screen.getByRole('textbox')).toHaveValue('定稿通过');
+  expect((await writingField('验收说明')).text).toBe('定稿通过');
   expect(delivery().status).toBe('review');
   expect(invoke.mock.calls.find(([cmd]) => cmd === 'capture_delivery')![1].files).toEqual([
     { target: expect.objectContaining({ id: '发布版', root: files[1].path }), expected: stamp, kept: true },
@@ -110,12 +111,12 @@ it('核对中按 Esc 停止，保留勾选和输入，未确认不更新交付�
   render(<DeliveryCheckDialog />);
   await screen.findAllByText(/4.0 KB/);
   fireEvent.click(screen.getByRole('checkbox', { name: /定稿.*工作稿/ }));
-  fireEvent.change(screen.getByRole('textbox'), { target: { value: '稍后确认' } });
+  (await writingField('验收说明')).write('稍后确认');
   click('确认交付');
   await screen.findByText('停止核对');
   fireEvent.keyDown(window, { key: 'Escape' });
   expect(await screen.findByRole('alert')).toHaveTextContent('已停止核对');
-  expect(screen.getByRole('textbox')).toHaveValue('稍后确认');
+  expect((await writingField('验收说明')).text).toBe('稍后确认');
   expect(screen.getByRole('checkbox', { name: /定稿.*工作稿/ })).toBeChecked();
   expect(delivery().status).toBe('review');
   expect(delivery().records).toBeUndefined();

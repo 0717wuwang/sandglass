@@ -1,3 +1,4 @@
+import { MarkdownText } from '../../../components/MarkdownText';
 import { Pencil, X } from 'lucide-react';
 import { ReleasedTasksDialog } from '../../../components/ReleasedTasks';
 import { Dialog } from '../../../components/Dialog';
@@ -39,8 +40,8 @@ export function MapDetails({ project, item, ready, origin, close, editPhase, edi
         edit={(section, trigger) => editDelivery(delivery.id, section, trigger)} /> : <>
         {phase && <div className="mb-3 space-y-2 text-xs text-[var(--ink-secondary)]">
           <p className="font-mono-num">{phase.startDate} → {phase.date}</p>
-          {phase.goal && <p className="whitespace-pre-wrap break-words">{phase.goal}</p>}
-          {phase.summary && <p className="whitespace-pre-wrap break-words">{phase.summary}</p>}
+          {phase.goal && <MarkdownText text={phase.goal} />}
+          {phase.summary && <MarkdownText text={phase.summary} />}
         </div>}
         {item?.kind === 'phase' && item.children.filter(g => g.delivery).map(g =>
           <button type="button" key={g.key} className="sg-menu-item w-full text-left hover:bg-[var(--bg-hover)]"

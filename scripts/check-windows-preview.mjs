@@ -119,4 +119,53 @@ for (const gesture of ['slow', 'fast']) {
   console.log('Click to restore OK');
 }
 await main(`window.__TAURI_INTERNALS__.invoke('timer_reset').then(() => true)`);
+
+// Edit the disposable runner's example note in the installed WebView2, including Windows shortcuts.
+const writing = await main(`(async () => {
+  async function until(read, label) {
+    for (let i = 0; i < 120; i++) {
+      const result = read();
+      if (result) return result;
+      await new Promise(resolve => setTimeout(resolve, 75));
+    }
+    throw label;
+  }
+  const button = name => [...document.querySelectorAll('button')].find(b =>
+    b.getAttribute('aria-label') === name || b.textContent.trim().startsWith(name));
+  const click = async name => (await until(() => button(name), name)).click();
+  try {
+    await click('就用');
+    await click('先看看示例项目');
+    await until(() => !document.querySelector('[aria-label="欢迎使用流沙"]'), 'onboarding');
+    const nav = await until(() => button('笔记') || button('推进视图'), 'sidebar');
+    if (!button('笔记')) nav.click();
+    await click('笔记');
+    const editor = await until(() => document.querySelector('[aria-label="笔记正文"]'), 'editor');
+    const formatted = () => [...editor.querySelectorAll('strong')].some(el => el.textContent === '双端编辑');
+    editor.focus();
+    document.execCommand('selectAll');
+    document.execCommand('insertText', false, '测试 **双端编辑**');
+    await until(formatted, 'inline Markdown');
+    await click('源码');
+    await until(() => editor.textContent.includes('**双端编辑**'), 'source');
+    await click('分屏');
+    await until(() => document.querySelector('.sg-prose strong')?.textContent === '双端编辑', 'split');
+    await click('阅读');
+    await until(() => !editor.offsetHeight, 'read');
+    await click('即时');
+    await until(() => editor.offsetHeight && formatted(), 'switch back');
+    const key = letter => {
+      editor.focus();
+      editor.dispatchEvent(new KeyboardEvent('keydown', { key: letter, code: 'Key' + letter.toUpperCase(),
+        keyCode: letter.toUpperCase().charCodeAt(0), ctrlKey: true, bubbles: true, cancelable: true }));
+    };
+    key('z');
+    await until(() => !editor.textContent.includes('双端编辑'), 'Ctrl+Z');
+    key('y');
+    await until(formatted, 'Ctrl+Y');
+    return 'ok';
+  } catch (stage) { return typeof stage === 'string' ? stage : 'interaction'; }
+})()`);
+if (writing !== 'ok') throw Error('Installed notes check failed at ' + writing);
+console.log('Installed notes: live Markdown, source, split, reading and Ctrl+Z / Ctrl+Y passed');
 process.exit(0);

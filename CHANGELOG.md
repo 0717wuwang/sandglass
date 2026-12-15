@@ -4,7 +4,13 @@
 
 ## [未发布]
 
-## [3.7.0] - 2026-12-15
+## [3.7.1] - 2026-12-15
+
+### 笔记与长文本
+
+- 笔记默认边写边排版。可以像记事本一样直接写，也能用 Markdown 写标题、重点和清单。即时、源码、分屏和阅读共用同一份正文，切换时保留光标和撤销记录。
+- 即时编辑时可用 @ 关联阶段、任务或交付物，也能把清单转成任务并撤销。窗口变窄时，笔记列表仍留在左侧。
+- 项目说明、阶段目标和结论、任务描述、交付和复盘等长文本也支持即时排版。拖动底边可调高，写满后仍能继续拉高，双击恢复自动高度。
 
 ### Windows 与 macOS
 
@@ -515,7 +521,7 @@
 
 在 [Layman-art/Research-Workbench](https://github.com/Layman-art/Research-Workbench) 的基础上增加 Tauri macOS 支持、月历视图、合并笔记与项目工作台，发布于原 fork 仓库（v1.0.1）。
 
-[3.7.0]: https://github.com/Zhong0118/sandglass/releases/tag/v3.7.0
+[3.7.1]: https://github.com/Zhong0118/sandglass/releases/tag/v3.7.1
 [3.4.0]: https://github.com/Zhong0118/sandglass/releases/tag/v3.4.0
 [3.3.0]: https://github.com/Zhong0118/sandglass/releases/tag/v3.3.0
 [3.2.0]: https://github.com/Zhong0118/sandglass/releases/tag/v3.2.0

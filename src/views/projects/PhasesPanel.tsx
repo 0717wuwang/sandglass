@@ -1,3 +1,4 @@
+import { MarkdownField } from '../../components/MarkdownField';
 import { PhaseBlockers } from './PhaseBlockers';
 import { indexWaits, type WaitNode } from '../../domain/waiting';
 import './workbench.css';
@@ -374,25 +375,13 @@ export function PhasesPanel({ project, projectTasks, toolbar, phaseNav, work = p
                 </button>}
                 {notesOpen && <div>
                   <div className="sg-label mb-2">阶段目标</div>
-                  <textarea
-                    value={ms.goal}
-                    onChange={(e) => void updateMilestone(project.id, ms.id, { goal: e.target.value })}
-                    rows={2}
-                    placeholder="这个阶段要达成什么，背景和范围…"
-                    className="mb-3 w-full rounded-[var(--radius-md)] p-3 text-xs leading-relaxed outline-none"
-                    style={{ background: 'var(--bg-surface)', border: '1px solid var(--hairline)', color: 'var(--ink-primary)' }}
-                  />
+                  <MarkdownField label="阶段目标" value={ms.goal} className="mb-3 text-xs"
+                    onChange={goal => void updateMilestone(project.id, ms.id, { goal })}
+                    placeholder="这个阶段要达成什么，背景和范围…" />
                   <div className="sg-label mb-2">阶段结论</div>
-                  <textarea
-                    value={ms.summary}
-                    onChange={(e) =>
-                      void updateMilestone(project.id, ms.id, { summary: e.target.value })
-                    }
-                    rows={4}
-                    placeholder="记录本阶段的关键结论、实验数据变化、客户反馈或遗留卡点…"
-                    className="w-full rounded-[var(--radius-md)] p-3 text-xs leading-relaxed outline-none"
-                    style={{ background: 'var(--bg-surface)', border: '1px solid var(--hairline)', color: 'var(--ink-primary)' }}
-                  />
+                  <MarkdownField label="阶段结论" value={ms.summary} rows={4}
+                    onChange={summary => void updateMilestone(project.id, ms.id, { summary })}
+                    placeholder="记录本阶段的关键结论、实验数据变化、客户反馈或遗留卡点…" />
                   {/* 本阶段相关笔记：直接关联到阶段，或关联到本阶段的任务 / 交付物 */}
                   <div className="mt-4">
                     <RelatedNotes

@@ -1,3 +1,4 @@
+import { MarkdownField } from '../../components/MarkdownField';
 import { useMemo } from 'react';
 import { ArrowRight, Clock, Copy, Download } from 'lucide-react';
 import { PageAction } from '../../components/PageHeaderSlots';
@@ -116,12 +117,10 @@ export function ReviewDay({ date, isToday }: { date: string; isToday: boolean })
             <div className="grid gap-4">
               {fields.map(({ key, label, placeholder }) => (
                 <div key={key} className="min-w-0">
-                  <label htmlFor={`review-${key}`} className="sg-label mb-1.5 block">{label}</label>
-                  <span className="grid rounded-[var(--radius-md)] border border-[var(--hairline-strong)] bg-[var(--bg-elevated)] focus-within:border-[var(--accent)] focus-within:ring-2 focus-within:ring-[var(--accent-soft)]">
-                    <span aria-hidden="true" className="invisible col-start-1 row-start-1 whitespace-pre-wrap [overflow-wrap:anywhere] px-3 py-2 text-[13px] leading-relaxed">{(review?.[key] ?? '') + ' '}</span>
-                    <textarea id={`review-${key}`} rows={2} value={review?.[key] ?? ''} onChange={(e) => void upsert(date, { [key]: e.target.value })}
-                      placeholder={isToday ? placeholder : placeholder.replace('今天', '这天')} className="col-start-1 row-start-1 min-w-0 resize-none overflow-hidden bg-transparent px-3 py-2 text-[13px] leading-relaxed text-[var(--ink-primary)] outline-none" />
-                  </span>
+                  <div className="sg-label mb-1.5">{label}</div>
+                  <MarkdownField key={date} label={label} value={review?.[key] ?? ''} className="text-[13px]"
+                    onChange={text => void upsert(date, { [key]: text })}
+                    placeholder={isToday ? placeholder : placeholder.replace('今天', '这天')} />
                 </div>
               ))}
             </div>

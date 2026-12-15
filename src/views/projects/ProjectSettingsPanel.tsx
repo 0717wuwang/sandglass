@@ -1,3 +1,4 @@
+import { MarkdownField } from '../../components/MarkdownField';
 import { pathHint } from '../../platform/system';
 import { MaterialNameHint } from './MaterialNameHint';
 import { useLayoutEffect, useMemo, useState } from 'react';
@@ -140,15 +141,8 @@ export function ProjectSettingsPanel({ project, focusSource }: { project: Projec
             <label className="mb-1 block font-medium" style={{ color: 'var(--ink-muted)' }}>
               项目说明
             </label>
-            <textarea
-              value={project.description}
-              onChange={(e) =>
-                void updateProject(project.id, { description: e.target.value })
-              }
-              rows={2}
-              className="w-full rounded-[var(--radius-md)] px-3 py-2 text-xs leading-relaxed outline-none"
-              style={{ background: 'var(--badge-bg)', color: 'var(--ink-primary)' }}
-            />
+            <MarkdownField key={project.id} label="项目说明" value={project.description}
+              onChange={description => void updateProject(project.id, { description })} />
           </div>
 
           <div

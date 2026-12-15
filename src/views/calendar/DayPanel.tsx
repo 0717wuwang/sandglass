@@ -1,3 +1,4 @@
+import { MarkdownText } from '../../components/MarkdownText';
 import { motion } from 'framer-motion';
 import { useDialogEscape } from '../../hooks/useDialogKeyboard';
 import { phaseTaskCounts } from '../../domain/telemetry';
@@ -111,8 +112,8 @@ export function DayPanel({ date, expanded, setExpanded, onClose, phaseSelection 
                   </button>}
                   {phase && progress && <div ref={details} className="ml-4 space-y-1 py-1 text-[11px] text-[var(--ink-muted)]">
                     <p>{phase.startDate} – {phase.date} · 任务 {progress.done}/{progress.total}</p>
-                    {phase.goal && <p className="break-words">目标 · {phase.goal}</p>}
-                    {phase.summary && <p className="break-words">结论 · {phase.summary}</p>}
+                    {phase.goal && <MarkdownText prefix="目标 · " text={phase.goal} />}
+                    {phase.summary && <MarkdownText prefix="结论 · " text={phase.summary} />}
                     <button type="button" className="sg-link" onClick={() => useSandglassStore.getState().openProject(project!.id, phase.id, 'milestones')}>去阶段页 →</button>
                   </div>}
                   <div className={phase ? 'ml-1.5 border-l border-[var(--hairline)] pl-2' : ''}>

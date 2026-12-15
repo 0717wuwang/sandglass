@@ -1,3 +1,4 @@
+import { MarkdownField } from './MarkdownField';
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { AlertTriangle, NotebookPen } from 'lucide-react';
 import { Dialog } from './Dialog';
@@ -50,9 +51,7 @@ function TransitionNote({ project, card, reject, title, close }: {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const label = reject ? '退回原因' : '修改说明';
-  const input = useRef<HTMLTextAreaElement>(null);
   const initial = useRef(card);
-  useEffect(() => { input.current?.focus({ preventScroll: true }); }, []);
   async function save() {
     setSaving(true);
     try {
@@ -66,12 +65,13 @@ function TransitionNote({ project, card, reject, title, close }: {
     }
   }
   return <Dialog open onClose={() => { if (!saving) close(); }} size="sm" containFocus ariaLabel={title}>
-    <form className="space-y-4 p-5" onSubmit={e => { e.preventDefault(); if (!saving) void save(); }}>
+    <form className="space-y-4 overflow-y-auto p-5" onSubmit={e => { e.preventDefault(); if (!saving) void save(); }}>
       <div><div className="sg-label">{project.title}</div><h2 className="mt-1 break-words font-semibold">{title} · {card.title}</h2></div>
-      <label className="block text-xs">{label}（选填）
-        <textarea ref={input} rows={3} maxLength={2000} disabled={saving} value={note} onChange={e => setNote(e.target.value)}
-          placeholder={reject ? '哪里需要调整？' : '这次改了什么？'} className="mt-2 w-full resize-none rounded-[var(--radius-md)] border border-[var(--field-border)] bg-[var(--bg-field)] p-3 text-sm" />
-      </label>
+      <div className="text-xs">{label}（选填）
+        <MarkdownField label={label} rows={3} maxLength={2000} disabled={saving} autoFocus
+          value={note} onChange={setNote} className="mt-2 text-sm"
+          placeholder={reject ? '哪里需要调整？' : '这次改了什么？'} />
+      </div>
       {error && <p role="alert" className="text-xs text-[var(--danger)]">{error}</p>}
       <div className="flex justify-end gap-3 text-xs">
         <button type="button" className="sg-link" onClick={close} disabled={saving}>取消</button>
@@ -238,10 +238,10 @@ function CheckBody({ project, card, notes, operation, close, initial }: {
           <Mark checked={noteIds.has(n.id)} /><NotebookPen size={13} /><span className="truncate">{n.title || '未命名笔记'}</span>
         </button>)}
       </div>}
-      <label className="block font-semibold">验收说明
-        <textarea value={note} onChange={e => setNote(e.target.value)} rows={2} placeholder="选填，例如确认的版本、交付去向或遗留事项"
-          className="mt-1.5 block w-full resize-y rounded-[var(--radius-sm)] border border-[var(--field-border)] bg-[var(--bg-field)] px-3 py-2 font-normal" />
-      </label>
+      <div className="font-semibold">验收说明
+        <MarkdownField label="验收说明" value={note} onChange={setNote} disabled={busy || stale}
+          placeholder="选填，例如确认的版本、交付去向或遗留事项" className="mt-1.5 text-xs" />
+      </div>
       {!!materials.length && <p className="text-[11.5px] leading-relaxed text-[var(--ink-muted)]">{kept.size
         ? '副本留在本机，普通备份和导出只含清单。可在设置单独备份，删除时另行确认清理。'
         : '默认只记引用。原件更改或移走后，未留副本的文件无法还原。'}</p>}

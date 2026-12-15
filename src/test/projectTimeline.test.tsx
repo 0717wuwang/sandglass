@@ -1,3 +1,4 @@
+import { writingField } from './writing';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { DeliveryCheckDialog } from '../components/DeliveryCheckDialog';
@@ -72,11 +73,11 @@ it('手动退回可以取消，保存后再次提交不会把前一次原因当�
   fireEvent.click(button('取消'));
   expect(store().projects[0].deliverables[0].status).toBe('review');
   await act(() => store().chooseDeliverableStatus(project.id, card.id, 'rework'));
-  fireEvent.change(screen.getByRole('textbox'), { target: { value: '字太小' } });
+  (await writingField('退回原因')).write('字太小');
   await act(async () => fireEvent.click(button('退回修改')));
   expect(timeline()[0].note).toBe('字太小');
   await act(() => store().chooseDeliverableStatus(project.id, card.id, 'review'));
-  expect(screen.getByRole('textbox')).toHaveValue('');
+  expect((await writingField('修改说明')).text).toBe('');
   await act(async () => fireEvent.click(button('再次提交')));
   expect(timeline()[0].action).toBe('resubmit');
   expect(timeline()[0].note).toBeFalsy();

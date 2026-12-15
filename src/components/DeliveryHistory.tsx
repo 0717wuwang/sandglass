@@ -1,3 +1,4 @@
+import { MarkdownText } from './MarkdownText';
 import { useState } from 'react';
 import { ChevronLeft, ChevronRight, Copy } from 'lucide-react';
 import type { Deliverable, NoteItem, Project } from '../domain/types';
@@ -67,7 +68,7 @@ export function DeliveryHistory({ project, card, notes, close, repeat, recordId,
         </div>;
       })}
       {evidence.map(n => <p key={n.id}>笔记《{n.title || '未命名笔记'}》</p>)}
-      {record?.note && <p className="whitespace-pre-wrap break-words leading-relaxed"><span className="text-[var(--ink-muted)]">验收说明 · </span>{record.note}</p>}
+      {record?.note && <MarkdownText prefix="验收说明 · " text={record.note} />}
       {!items.length && !evidence.length && !record?.note && <p className="text-[var(--ink-muted)]">本次未附材料或说明</p>}
     </div>
     <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[var(--hairline)] px-5 py-3 text-xs">

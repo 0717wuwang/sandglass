@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { NotePreview } from '../components/NotePreview';
+import { Segmented } from '../components/Segmented';
 import { NoteEditor } from '../components/NoteEditor';
 import { Plus, Trash2, ExternalLink, BookOpen, FlaskConical, FileText, Users, ChevronDown, NotebookPen, SearchX } from 'lucide-react';
 import {
@@ -22,6 +23,13 @@ import { useSandglassStore } from '../store/useSandglassStore';
 import { formatTimeHHMM, isoDateOfTs } from '../utils/date';
 import { EmptyState } from '../components/EmptyState';
 import { isImeKey } from '../utils/ime';
+
+const modes = [
+  { key: 'edit', label: '即时' },
+  { key: 'source', label: '源码' },
+  { key: 'split', label: '分屏' },
+  { key: 'preview', label: '阅读' },
+] satisfies { key: 'edit' | 'source' | 'split' | 'preview'; label: string }[];
 
 const TEMPLATES: Array<{ key: NoteTemplate; icon: React.ReactNode }> = [
   { key: 'quick', icon: <FileText size={13} /> },
@@ -50,8 +58,22 @@ function NoteTitle({ value, onChange }: { value: string; onChange: (title: strin
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${el.scrollHeight}px`;
+    const resize = () => {
+      el.style.height = 'auto';
+      el.style.height = `${el.scrollHeight}px`;
+    };
+    resize();
+    if (typeof ResizeObserver === 'undefined') return;
+    let width = el.clientWidth;
+    let frame = 0;
+    const observer = new ResizeObserver(() => {
+      if (el.clientWidth === width) return;
+      width = el.clientWidth;
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(resize);
+    });
+    observer.observe(el);
+    return () => { observer.disconnect(); cancelAnimationFrame(frame); };
   }, [value]);
   return (
     <textarea
@@ -65,7 +87,7 @@ function NoteTitle({ value, onChange }: { value: string; onChange: (title: strin
       }}
       aria-label="笔记标题"
       placeholder="笔记标题"
-      className="sg-display max-h-[5.4em] min-w-0 flex-1 resize-none overflow-y-auto bg-transparent py-0.5 text-[18px] leading-[1.35] outline-none"
+      className="sg-display max-h-[5.4em] min-w-0 flex-1 basis-full @min-[500px]:basis-0 resize-none overflow-y-auto bg-transparent py-0.5 text-[18px] leading-[1.35] outline-none"
       style={{ color: 'var(--ink-primary)' }}
     />
   );
@@ -80,7 +102,7 @@ export function NotesView() {
   // 选中的笔记、筛选、搜索词、编辑模式换页再回来还在（S3）
   const [filter, setFilter] = useSessionState<'all' | NoteTemplate>('notes.filter', 'all');
   const [selectedId, setSelectedId] = useSessionState<string | null>('notes.selected', () => pendingNoteReturn?.noteId ?? pendingNoteId ?? notes[0]?.id ?? null);
-  const [editorMode, setEditorMode] = useSessionState<'split' | 'edit' | 'preview'>('notes.editorMode', 'split');
+  const [editorMode, setEditorMode] = useSessionState<typeof modes[number]['key']>('notes.editorMode', 'edit');
   const [createMenuOpen, setCreateMenuOpen] = useState(false);
   const [query, setQuery] = useSessionState('notes.query', '');
   const [sortBy, setSortBy] = useState<NoteSort>(() => {
@@ -134,6 +156,7 @@ export function NotesView() {
 
   // 正在编辑的笔记只认用户选中的那篇，不随搜索和筛选变化；没有选中时才取结果第一篇
   const activeNote = notes.find((n) => n.id === selectedId) ?? filtered[0] ?? null;
+  const origin = { label: activeNote?.title || '笔记', noteReturn: { noteId: activeNote?.id ?? '', filter, query } };
   const activeOutside = !!activeNote && !filtered.some((n) => n.id === activeNote.id);
   /** 开始编辑就选中这篇：回退显示的第一篇改着改着不再匹配搜索，也不会换成别的 */
   const editActive = (patch: Partial<NoteItem>) => {
@@ -151,7 +174,7 @@ export function NotesView() {
 
   return (
     <motion.div
-      className="grid h-[calc(100vh-88px)] min-h-[560px] grid-cols-1 gap-4 lg:grid-cols-[var(--note-list-w)_minmax(0,1fr)]"
+      className="grid h-[calc(100vh-88px)] min-h-[560px] grid-cols-1 gap-4 md:grid-cols-[min(var(--note-list-w),37%)_minmax(0,1fr)]"
       style={{ '--note-list-w': `${listW}px` } as React.CSSProperties}
     >
       {/* Left Note Index */}
@@ -161,7 +184,7 @@ export function NotesView() {
           value={listW}
           min={NOTE_LIST.min}
           max={NOTE_LIST.max}
-          className="hidden lg:block"
+          className="hidden md:block"
           onDrag={(raw) => setListPreview(clampWidth(raw, NOTE_LIST))}
           onDragEnd={(raw) => {
             setListPreview(null);
@@ -320,7 +343,7 @@ export function NotesView() {
 
       {/* Right Editor / Preview Canvas */}
       <div
-        className="sg-l1 flex min-h-0 flex-col p-5"
+        className="sg-l1 @container flex min-h-0 min-w-0 flex-col p-5"
       >
         {!activeNote ? (
           <div className="flex flex-1 items-center justify-center">
@@ -330,7 +353,7 @@ export function NotesView() {
           </div>
         ) : (
           <>
-            <div className="mb-3 flex items-start justify-between gap-3 pb-3" style={{ borderBottom: '1px solid var(--hairline)' }}>
+            <div className="mb-3 flex flex-wrap items-start justify-between gap-x-3 gap-y-2 pb-3" style={{ borderBottom: '1px solid var(--hairline)' }}>
               <NoteTitle
                 key={activeNote.id}
                 value={activeNote.title}
@@ -338,21 +361,7 @@ export function NotesView() {
               />
 
               <div className="flex shrink-0 items-center gap-2">
-                <div className="flex rounded-[var(--radius-lg)] p-0.5 text-xs" style={{ background: 'var(--badge-bg)' }}>
-                  {(['edit', 'split', 'preview'] as const).map((m) => (
-                    <button
-                      key={m}
-                      onClick={() => setEditorMode(m)}
-                      className="rounded-[var(--radius-md)] px-2 py-1 font-semibold"
-                      style={{
-                        background: editorMode === m ? 'var(--bg-surface)' : 'transparent',
-                        color: editorMode === m ? 'var(--ink-primary)' : 'var(--ink-muted)',
-                      }}
-                    >
-                      {m === 'edit' ? '编辑' : m === 'split' ? '分屏' : '预览'}
-                    </button>
-                  ))}
-                </div>
+                <Segmented label="笔记模式" options={modes} value={editorMode} onChange={setEditorMode} />
 
                 <button
                   onClick={() => void deleteNote(activeNote.id)}
@@ -373,7 +382,7 @@ export function NotesView() {
             {/* Optional Literature Metadata Strip */}
             {activeNote.template === 'literature' && activeNote.literature && (
               <div
-                className="mb-3 grid grid-cols-1 gap-2 rounded-[var(--radius-md)] p-2 text-xs md:grid-cols-4"
+                className="mb-3 grid grid-cols-2 gap-2 rounded-[var(--radius-md)] p-2 text-xs @min-[580px]:grid-cols-4"
                 style={{ background: 'var(--badge-bg)' }}
               >
                 <div className="flex items-center gap-1">
@@ -423,7 +432,7 @@ export function NotesView() {
                       })
                     }
                     placeholder="https://arxiv.org/..."
-                    className="flex-1 rounded-[var(--radius-lg)] px-2 py-1 outline-none"
+                    className="min-w-0 flex-1 rounded-[var(--radius-lg)] px-2 py-1 outline-none"
                     style={{ background: 'var(--bg-surface)' }}
                   />
                   {activeNote.literature.url && (
@@ -451,15 +460,13 @@ export function NotesView() {
               </div>
             )}
 
-            {/* Split / Edit / Preview */}
+            {/* 阅读时隐藏编辑区，返回时保留光标、滚动位置和撤销栈。 */}
             <div className={`grid min-h-0 flex-1 grid-rows-1 gap-4 overflow-hidden ${editorMode === 'split' ? 'grid-cols-2' : 'grid-cols-1'}`}>
-              {editorMode !== 'preview' && (
-                <NoteEditor key={activeNote.id} note={activeNote} edit={editActive}
-                  project={activeNote.projectId ? projectById.get(activeNote.projectId) : undefined} />
-              )}
-              {editorMode !== 'edit' && (
+              <NoteEditor key={activeNote.id} note={activeNote} edit={editActive} origin={origin} mode={editorMode}
+                project={activeNote.projectId ? projectById.get(activeNote.projectId) : undefined} />
+              {(editorMode === 'split' || editorMode === 'preview') && (
                 <NotePreview key={'preview-' + activeNote.id} note={activeNote} split={editorMode === 'split'} edit={editActive}
-                  origin={{ label: activeNote.title || '笔记', noteReturn: { noteId: activeNote.id, filter, query } }} />
+                  origin={origin} />
               )}
             </div>
           </>

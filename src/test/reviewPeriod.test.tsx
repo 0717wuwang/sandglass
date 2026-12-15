@@ -1,3 +1,4 @@
+import { writingField } from './writing';
 import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -128,7 +129,7 @@ describe('复盘页的日 / 周 / 月', () => {
   });
   const saved = (date: string) => useSandglassStore.getState().dailyReviews.find((r) => r.date === date);
 
-  it('选心情（再点取消）和情绪，翻回昨天补写；往后翻不过今天', () => {
+  it('选心情（再点取消）和情绪，翻回昨天补写；往后翻不过今天', async () => {
     render(<TelemetryView />);
     expect(screen.getByRole('button', { name: '后一天' })).toBeDisabled();
     const mood = within(screen.getByRole('group', { name: '心情' }));
@@ -144,7 +145,7 @@ describe('复盘页的日 / 周 / 月', () => {
     fireEvent.click(screen.getByRole('button', { name: '前一天' }));
     expect(screen.getByText('12 月 7 日 周一 · 昨天')).toBeVisible();
     expect(within(screen.getByRole('group', { name: '心情' })).getByRole('button', { name: '较差' })).toHaveAttribute('aria-pressed', 'true');
-    fireEvent.change(screen.getByLabelText('收获'), { target: { value: '补写昨天' } });
+    (await writingField('收获')).write('补写昨天');
     expect(saved('2026-12-07')).toMatchObject({ winNote: '补写昨天', mood: 2 });
     const card = screen.getByRole('complementary', { name: '当日沙层' });
     expect(card).toHaveTextContent('推进评级 · 70 分');

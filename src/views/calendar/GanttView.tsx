@@ -1,3 +1,4 @@
+import { MarkdownField } from '../../components/MarkdownField';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
@@ -698,18 +699,9 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
                   {/* 阶段结论放最上面：在甘特图上回看时最常写的就是它 */}
                   <div>
                     <div className="sg-label mb-1.5">阶段结论</div>
-                    <textarea
-                      value={inspectedMilestone.summary}
-                      onChange={(e) =>
-                        void updateMilestone(inspectedProject.id, inspectedMilestone.id, {
-                          summary: e.target.value,
-                        })
-                      }
-                      rows={4}
-                      placeholder="写下本阶段验收情况、实验结论或卡点…"
-                      className="w-full resize-y rounded-[var(--radius-md)] p-2.5 text-xs leading-relaxed outline-none"
-                      style={{ background: 'var(--bg-field, var(--bg-surface))', border: '1px solid var(--hairline)', color: 'var(--ink-primary)' }}
-                    />
+                    <MarkdownField key={inspectedMilestone.id} label="阶段结论" value={inspectedMilestone.summary}
+                      onChange={summary => void updateMilestone(inspectedProject.id, inspectedMilestone.id, { summary })}
+                      rows={4} placeholder="写下本阶段验收情况、实验结论或卡点…" />
                   </div>
 
                   <div>

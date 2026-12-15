@@ -3931,7 +3931,7 @@ dependencies = [
 
 [[package]]
 name = "sandglass"
-version = "3.7.0"
+version = "3.7.1"
 dependencies = [
  "dunce",
  "getrandom 0.4.3",

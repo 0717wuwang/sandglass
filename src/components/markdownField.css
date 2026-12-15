@@ -1,0 +1,133 @@
+.sg-writing {
+  min-width: 0;
+  width: 100%;
+  font-weight: 400;
+  line-height: 1.625;
+  color: var(--ink-primary);
+  background: var(--bg-field);
+  border: 1px solid var(--field-border);
+  border-radius: var(--radius-md);
+}
+.sg-writing:hover { border-color: var(--field-border-hover); }
+.sg-writing:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.sg-writing-area, .sg-writing .cm-editor {
+  min-height: calc(var(--writing-min) + 12px);
+  height: var(--writing-height, auto);
+}
+.sg-writing .cm-editor.cm-focused { outline: none; }
+.sg-writing .cm-scroller {
+  font: inherit;
+  overflow: auto;
+  max-height: var(--writing-limit);
+}
+.sg-writing .cm-content {
+  font: inherit;
+  padding: 8px 12px 4px;
+  caret-color: var(--ink-primary);
+  min-height: calc(var(--writing-min) + 12px);
+  overflow-wrap: anywhere;
+}
+.sg-writing .cm-line { padding: 0; }
+.sg-writing .cm-placeholder { color: color-mix(in srgb, var(--ink-muted) 52%, transparent); }
+.sg-writing .sg-heading { font-size: 1.08em; font-weight: 650; }
+.sg-writing .sg-h1 { font-size: 1.32em; }
+.sg-writing .sg-h2 { font-size: 1.18em; }
+.sg-writing code { background: var(--accent-soft); font: 0.94em var(--font-mono); }
+.sg-writing-link { color: var(--accent-ink); text-decoration: underline; }
+.sg-writing-marker { color: var(--accent-ink); }
+.sg-writing-bullet, .sg-writing-quote { font-size: 0; }
+.sg-writing-quote::before {
+  content: '';
+  display: inline-block;
+  width: 3px;
+  height: 15px;
+  margin-right: 3px;
+  border-radius: 2px;
+  vertical-align: -3px;
+  background: var(--accent);
+}
+.sg-writing-check {
+  display: inline-grid;
+  place-items: center;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.12em;
+  background: transparent;
+  border: 1px solid var(--ink-muted);
+  border-radius: 3px;
+}
+.sg-writing-check[aria-checked=true] {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+.sg-writing-check[aria-checked=true]::before {
+  content: '';
+  width: 38%;
+  height: 68%;
+  border: solid var(--bg-field);
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-10%) rotate(45deg);
+}
+.sg-writing-bullet::before { content: '•'; font-size: 13px; color: var(--accent-ink); }
+.sg-writing-edge { display: flex; position: relative; height: 16px; }
+.sg-writing-grip {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  margin-inline: 32px;
+  cursor: ns-resize;
+  touch-action: none;
+  user-select: none;
+}
+.sg-writing-grip::before {
+  content: '';
+  width: 28px;
+  height: 3px;
+  background: var(--hairline-strong);
+  border-radius: 2px;
+}
+.sg-writing-grip:is(:hover, :focus-visible, :active)::before { background: var(--accent); }
+.sg-writing-mode {
+  position: absolute;
+  right: 4px;
+  bottom: 0;
+  width: 24px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  color: var(--ink-muted);
+  opacity: 0;
+}
+.sg-writing:is(:hover, :focus-within) .sg-writing-mode, .sg-writing-mode[aria-pressed=true] { opacity: 1; }
+.sg-writing-mode:is(:hover, [aria-pressed=true]) { color: var(--accent-ink); }
+.sg-writing-read { min-width: 0; overflow-wrap: anywhere; }
+.sg-writing-read > :first-child { margin-top: 0; }
+.sg-writing-read > :last-child { margin-bottom: 0; }
+.sg-writing-read :is(h1,h2,h3,h4,h5,h6) { font-size: 1.12em; font-weight: 650; }
+.sg-writing-read .task-list-item { list-style: none; }
+
+.sg-writing.sg-note-body {
+  --writing-height: 100%;
+  --writing-limit: 100%;
+  --writing-min: 0px;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+  line-height: 1.8;
+}
+.sg-note-body > div { height: 100%; }
+.sg-note-body .cm-content { padding: 4px 8px 32px 4px; }
+.sg-note-body .sg-heading { line-height: 1.9; }
+.sg-note-body .sg-h1 { font-size: 1.5em; }
+.sg-note-body .sg-h2 { font-size: 1.27em; }
+.sg-note-source .cm-content { font-family: var(--font-ui, var(--font-mono)); }
+.sg-note-body .sg-note-link { max-width: 100%; overflow-wrap: anywhere; text-align: left; }
+.sg-note-body .sg-writing-convert {
+  font-size: 0.86em;
+  margin-left: 10px;
+  line-height: 1.45;
+  color: var(--accent-ink);
+}

@@ -1,3 +1,4 @@
+import { MarkdownText } from './MarkdownText';
 import { useRef, useState } from 'react';
 import { ArrowRight, Check, ChevronDown, ChevronRight, Circle, GitCompare, GitFork, RotateCcw } from 'lucide-react';
 import type { DeliveryRecord, DeliveryTrace } from '../domain/types';
@@ -40,7 +41,7 @@ function Comparison({ previous, record }: { previous: DeliveryRecord; record: De
 function Returns({ rows }: { rows: DeliveryTrace['returns'] }) {
   return rows.map((r, i) => <div key={i}>
     <p className="mb-1 flex items-center gap-1 text-[var(--ink-muted)]"><RotateCcw size={12}/>退回原因 · {deliveryTime(r.at)}</p>
-    <p className="whitespace-pre-wrap">{r.note || '当时没有填写原因'}</p>
+    <MarkdownText text={r.note || '当时没有填写原因'} />
   </div>);
 }
 
@@ -63,7 +64,7 @@ function Source({ source }: { source: DeliveryTrace['sources'][number] }) {
       <Conditions record={record}/>
       {record.materials.map(m => <p key={m.id}>材料 · {m.name}</p>)}
       {record.notes.map(n => <p key={n.id}>笔记 · {n.title || '未命名笔记'}</p>)}
-      {record.note && <p className="whitespace-pre-wrap">{record.note}</p>}
+      {record.note && <MarkdownText text={record.note} />}
     </div>}
   </div>;
 }

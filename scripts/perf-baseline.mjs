@@ -56,7 +56,8 @@ await observe();
 // 1. 笔记输入：在第一篇笔记末尾连续打字（分栏模式，右边实时预览）
 await page.click("loc=role:button[name='推进视图']");
 await page.click("loc=role:button[name='笔记']");
-const editor = 'loc=css:textarea[placeholder^="支持完整 GFM"]';
+await page.click("loc=role:button[name='分屏']");
+const editor = 'loc=css:[role="textbox"][aria-label="笔记正文"]';
 await page.waitForSelector(editor);
 await page.click(editor);
 await page.keyboard.press('Meta+ArrowDown');

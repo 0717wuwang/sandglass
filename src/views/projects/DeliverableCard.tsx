@@ -1,3 +1,4 @@
+import { MarkdownField } from '../../components/MarkdownField';
 import { pathForDisplay } from '../../domain/localPath';
 import { Mark } from '../../components/DeliveryMaterial';
 import { imageType, materialDirectory } from '../../domain/delivery';
@@ -214,8 +215,8 @@ export function DeliverableCard({ project, item: d, tasks, work, waiting, target
           )}
 
           <Part label="交付结果">
-            <input className="mt-1 w-full rounded-[var(--radius-sm)] border border-[var(--field-border)] bg-[var(--bg-field)] px-2.5 py-1.5 text-xs" aria-label="交付结果" value={d.outcomeNote}
-              onChange={e => write({ outcomeNote: e.target.value })} placeholder="量化结果、验收反馈或交付去向" />
+            <MarkdownField label="交付结果" value={d.outcomeNote} className="mt-1 text-xs"
+              onChange={outcomeNote => write({ outcomeNote })} placeholder="量化结果、验收反馈或交付去向" />
           </Part>
 
           <div className="flex items-center gap-2 text-[11px] text-[var(--ink-muted)]">

@@ -1,3 +1,4 @@
+import { writingField } from './writing';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createSeedSnapshot } from '../data/seed';
@@ -12,7 +13,7 @@ afterEach(async () => {
   useSandglassStore.setState(initial, true);
 });
 
-it('写当日复盘，换页签用项目、状态和交付物搜索档案，再回来仍可续写', () => {
+it('写当日复盘，换页签用项目、状态和交付物搜索档案，再回来仍可续写', async () => {
   Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() });
   const seed = createSeedSnapshot();
   const projects = seed.projects.slice(0, 2).map((p, i) => ({
@@ -23,7 +24,7 @@ it('写当日复盘，换页签用项目、状态和交付物搜索档案，再�
   }));
   useSandglassStore.setState({ ...seed, projects, phase: 'ready' });
   render(<TelemetryView />);
-  fireEvent.change(screen.getByLabelText('收获'), { target: { value: '完成了验证' } });
+  (await writingField('收获')).write('完成了验证');
   fireEvent.click(screen.getByRole('tab', { name: '数据' }));
   expect(screen.getByRole('heading', { name: '24 小时专注分布' })).toBeVisible();
   fireEvent.keyDown(screen.getByRole('tab', { name: '数据' }), { key: 'ArrowRight' });
@@ -40,7 +41,7 @@ it('写当日复盘，换页签用项目、状态和交付物搜索档案，再�
   fireEvent.change(search, { target: { value: '隔离备份' } });
   expect(screen.queryByRole('article')).toBeNull();
   fireEvent.click(screen.getByRole('tab', { name: '复盘' }));
-  expect(screen.getByLabelText('收获')).toHaveValue('完成了验证');
+  expect((await writingField('收获')).text).toBe('完成了验证');
 });
 
 it('只有交付物时提示入档条件，填写阶段总结后能按交付物名称搜索', () => {

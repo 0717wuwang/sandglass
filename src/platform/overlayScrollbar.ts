@@ -56,6 +56,8 @@ export function installOverlayScrollbar() {
 
   const hide = () => {
     thumb.classList.remove('is-visible');
+    resize?.disconnect();
+    target = null;
   };
 
   const scheduleHide = () => {
@@ -80,13 +82,19 @@ export function installOverlayScrollbar() {
     thumb.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
   };
 
+  // 编辑框可在滚动中调整高度，浮层也要跟随当前滚动区的边界。
+  const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place);
   const show = (el: HTMLElement) => {
-    target = el;
+    if (target !== el) {
+      resize?.disconnect();
+      resize?.observe(el);
+      target = el;
+    }
     // 模态 <dialog> 在顶层渲染：细条要挂进同一个 dialog，否则会被压在下面
     const host = el.closest('dialog[open]') ?? document.body;
     if (thumb.parentNode !== host) host.appendChild(thumb);
-    place();
     thumb.classList.add('is-visible');
+    place();
     scheduleHide();
   };
 

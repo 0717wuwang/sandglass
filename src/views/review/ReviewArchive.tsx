@@ -1,3 +1,4 @@
+import { MarkdownText } from '../../components/MarkdownText';
 import { useLocalPref } from '../../hooks/useLocalPref';
 import { Segmented } from '../../components/Segmented';
 import { useMemo, useRef } from 'react';
@@ -145,7 +146,7 @@ export function ReviewArchive() {
                   <PhaseReportButton project={project} milestoneId={phase.id} className="sg-link ml-auto inline-flex shrink-0 items-center gap-1 text-xs"><Copy size={12} />复制汇报</PhaseReportButton>
                 </div>
                 <div className="num my-1 text-xs text-[var(--ink-muted)]">{phase.startDate} – {phase.date}</div>
-                {phase.summary && <p className="mb-2 whitespace-pre-wrap break-words text-[13px] leading-relaxed text-[var(--ink-secondary)]">{phase.summary}</p>}
+                {phase.summary && <div className="mb-2 text-[13px] leading-relaxed text-[var(--ink-secondary)]"><MarkdownText text={phase.summary} /></div>}
                 <ul className="flex flex-wrap gap-1.5">{deliverables.map((d) => (
                   <li key={d.id} className="sg-chip max-w-full" style={{ whiteSpace: 'normal', overflowWrap: 'anywhere', background: DELIVERABLE_TONE[d.status].bg, color: DELIVERABLE_TONE[d.status].fg }}>{d.title} · {DELIVERABLE_STATUS_LABEL[d.status]}</li>
                 ))}</ul>

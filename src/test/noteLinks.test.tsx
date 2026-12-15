@@ -1,3 +1,5 @@
+import { redo, undo } from '@codemirror/commands';
+import { noteBody, writeNote as type } from './writing';
 import { normalizeSnapshot } from '../data/normalize';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -17,8 +19,7 @@ const phase: NoteRef = { kind: 'milestone', id: 'ms-aigc-2' };
 const task: NoteRef = { kind: 'task', id: 'task-a2' };
 const delivery: NoteRef = { kind: 'deliverable', id: 'del-a2' };
 const current = () => store.getState().notes[0];
-const editor = () => screen.getByLabelText('笔记正文') as HTMLTextAreaElement;
-const type = (value: string) => fireEvent.change(editor(), { target: { value } });
+const editor = () => noteBody().contentDOM;
 const key = (key: string) => fireEvent.keyDown(editor(), { key });
 const btn = (name: string | RegExp) => screen.getByRole('button', { name });
 const preview = () => within(document.querySelector<HTMLElement>('.sg-prose')!);
@@ -44,6 +45,7 @@ describe('从笔记生成任务', () => {
     setNote(content, { refs: [ref] });
     store.setState({ tasks: [source, waiting] });
     render(<NotesView />);
+    fireEvent.click(btn('分屏'));
     fireEvent.click(preview().getByRole('checkbox', { name: /.+/ }));
     expect(current().content).toBe(content.replace('[ ]', '[x]'));
     expect(store.getState().tasks).toEqual([source, waiting]);
@@ -74,7 +76,8 @@ describe('从笔记生成任务', () => {
     await store.getState().applyPersonalTodoAction({ kind: 'assign', taskId: task.id, projectId: project.id, milestoneId: null });
     expect(current().projectId).toBeNull();
     render(<NotesView />);
-    fireEvent.click(preview().getByRole('checkbox', { name: /.+/ }));
+    fireEvent.click(btn('分屏'));
+    await act(async () => { fireEvent.click(preview().getByRole('checkbox', { name: /.+/ })); });
     expect(store.getState().tasks.find(t => t.id === task.id)?.done).toBe(true);
     fireEvent.click(preview().getByRole('button', { name: /核对图表/ }));
     expect(store.getState().taskDialog.taskId).toBe(task.id);
@@ -100,6 +103,7 @@ describe('从笔记生成任务', () => {
     setNote(annotated, { refs: current().refs });
     expect(store.getState().convertNoteTodo(current(), 0)).toBeNull();
     render(<NotesView />);
+    fireEvent.click(btn('分屏'));
     expect(preview().getByText('附表')).toBeInTheDocument();
     expect(preview().queryByText('转成任务')).toBeNull();
     type(annotated + '\n  - [ ] 核对数据');
@@ -150,6 +154,7 @@ describe('从笔记生成任务', () => {
     const source = '- [ ] 写结论\n- [x] 读完了\n\n~~~md\n- [ ] 示例\n~~~';
     setNote(source);
     render(<NotesView />);
+    fireEvent.click(btn('分屏'));
     fireEvent.click(btn('转成任务'));
     const link = preview().getByRole('button', { name: /写结论.*待开始/ });
     expect(link).toHaveFocus();
@@ -159,14 +164,14 @@ describe('从笔记生成任务', () => {
     act(() => store.getState().closeTaskDialog());
     expect(link).toHaveFocus();
     fireEvent.click(btn('撤销'));
-    expect(editor().value).toBe(source);
+    expect(noteBody().state.doc.toString()).toBe(source);
     expect(btn('转成任务')).toHaveFocus();
     fireEvent.click(btn('转成任务'));
     const next = store.getState().tasks.at(-1)!;
     await act(() => store.getState().updateTask(next.id, { title: '新的结论', boardStatus: 'done' }));
     expect(preview().getByRole('checkbox', { name: '新的结论' })).toHaveAttribute('aria-checked', 'true');
     await act(async () => { await store.getState().deleteTask(next.id); });
-    expect(editor().value).toBe(source);
+    expect(noteBody().state.doc.toString()).toBe(source);
     expect(current().refs).toEqual([phase]);
     expect(btn('转成任务')).toBeInTheDocument();
   });
@@ -174,6 +179,7 @@ describe('从笔记生成任务', () => {
   it('未选项目时进入今天的临时待办，且标题下可以取消关联', () => {
     setNote('- [ ] 回复邮件', { projectId: null, refs: [] });
     render(<NotesView />);
+    fireEvent.click(btn('分屏'));
     fireEvent.click(btn('转成临时待办'));
     expect(store.getState().tasks[0]).toMatchObject({ projectId: null, personalTodoLane: 'today', title: '回复邮件' });
     fireEvent.click(btn('取消关联：回复邮件'));
@@ -223,6 +229,7 @@ describe('笔记正文关联', () => {
     const t = seed.tasks.find((t) => t.id === task.id)!;
     store.setState({ tasks: [{ ...t, title: '排版检查' }, { ...t, title: '排版外部', id: 'other', projectId: 'other' }] });
     render(<NotesView />);
+    fireEvent.click(btn('分屏'));
     type('开头@排版');
     expect(screen.getAllByRole('option')).toHaveLength(1);
     fireEvent.keyDown(editor(), { key: 'Enter', keyCode: 229 });
@@ -239,22 +246,24 @@ describe('笔记正文关联', () => {
   it('支持方向键、Esc 和中间插入，邮件地址不弹出候选', () => {
     setNote('标题');
     render(<NotesView />);
+    fireEvent.click(btn('分屏'));
     type('a@b.com');
     expect(screen.queryByRole('listbox')).toBeNull();
     type('前文@');
     key('Escape');
     expect(screen.queryByRole('listbox')).toBeNull();
-    fireEvent.change(editor(), { target: { value: '前文@ 后文', selectionStart: 3, selectionEnd: 3 } });
+    type('前文@ 后文', 3);
     key('ArrowDown');
     expect(screen.getAllByRole('option')[1]).toHaveAttribute('aria-selected', 'true');
     key('Enter');
-    expect(editor().value).toMatch(/^前文\[.+\]\(#sg\/.+\) 后文$/);
-    expect(editor().selectionStart).toBe(editor().value.indexOf(' 后文'));
+    expect(noteBody().state.doc.toString()).toMatch(/^前文\[.+\]\(#sg\/.+\) 后文$/);
+    expect(noteBody().state.selection.main.head).toBe(noteBody().state.doc.toString().indexOf(' 后文'));
   });
 
   it('从正文打开交付物后可以回到原筛选和焦点，换项目后清空关联并保留普通链接', async () => {
     setNote('查找 ' + noteLink(delivery, '报告') + ' [站点](https://example.org)', { refs: [delivery] });
     render(<NotesView />);
+    fireEvent.click(btn('分屏'));
     fireEvent.change(screen.getByLabelText('搜索笔记'), { target: { value: '查找' } });
     const link = preview().getByRole('button');
     fireEvent.click(link);
@@ -264,7 +273,7 @@ describe('笔记正文关联', () => {
     expect(link).toHaveFocus();
     await act(() => store.getState().updateNote(base.id, { projectId: null }));
     expect(current().refs).toEqual([]);
-    expect(editor().value).toBe('查找 报告 [站点](https://example.org)');
+    expect(noteBody().state.doc.toString()).toBe('查找 报告 [站点](https://example.org)');
     expect(preview().getByRole('link')).toHaveAttribute('href', 'https://example.org');
   });
 });
@@ -276,6 +285,84 @@ it('归档项目笔记不再转换成任务，保留原清单', () => {
   expect(store.getState().convertNoteTodo(current(), 0)).toBeNull();
   expect(store.getState().tasks).toBe(tasks);
   expect(current().content).toBe('- [ ] 新任务');
-  render(<NotesView/>);
+  render(<NotesView />);
+  fireEvent.click(btn('分屏'));
   expect(preview().queryByText('转成任务')).toBeNull();
+});
+
+describe('笔记即时编辑', () => {
+  it('默认排版，源码、分屏、阅读和即时共用原文，切换保留选区和撤销记录', () => {
+    const original = '## 记录\n正文 **重点**';
+    setNote(original);
+    render(<NotesView />);
+    expect(btn('即时')).toHaveAttribute('aria-pressed', 'true');
+    expect(editor().querySelector('strong')).toHaveTextContent('重点');
+    const v = noteBody();
+    act(() => v.dispatch({ changes: { from: 6, insert: '新' }, selection: { anchor: 7 } }));
+    const next = current().content;
+    fireEvent.click(btn('源码'));
+    expect(editor()).toHaveTextContent('**重点**');
+    fireEvent.click(btn('分屏'));
+    expect(preview().getByText('重点')).toBeVisible();
+    fireEvent.click(btn('阅读'));
+    expect(screen.queryByRole('textbox', { name: '笔记正文' })).toBeNull();
+    fireEvent.click(btn('即时'));
+    expect(noteBody()).toBe(v);
+    expect(v.state.selection.main.head).toBe(7);
+    expect(current().content).toBe(next);
+    expect(store.getState().persist).toHaveBeenCalledTimes(1);
+    act(() => { undo(v); });
+    expect(current().content).toBe(original);
+    act(() => { redo(v); });
+    expect(current().content).toBe(next);
+  });
+
+  it('即时转换后焦点跟随任务，撤销保留 Windows 换行和代码块内的示例', () => {
+    const original = '~~~md\r\n- [ ] 示例\r\n~~~\r\n\r\n- [ ] 写结论';
+    setNote(original);
+    render(<NotesView />);
+    fireEvent.click(btn('转成任务'));
+    expect(within(editor()).getByRole('button', { name: '写结论' })).toHaveFocus();
+    fireEvent.click(btn('撤销'));
+    expect(btn('转成任务')).toHaveFocus();
+    expect(current().content).toBe(original);
+  });
+
+  it('即时清单区分普通提及和真实任务，任务改名、完成与删除都能跟随', async () => {
+    const t = seed.tasks.find(t => t.id === task.id)!;
+    setNote('- [ ] ' + noteLink(task, t.title) + ' 复核\n- [ ] 写结论');
+    render(<NotesView />);
+    const pane = within(editor());
+    fireEvent.click(pane.getAllByRole('checkbox')[0]);
+    expect(current().content.startsWith('- [x]')).toBe(true);
+    expect(store.getState().tasks).toEqual(seed.tasks);
+    fireEvent.click(btn('转成任务'));
+    const created = store.getState().tasks.at(-1)!;
+    expect(created.title).toBe('写结论');
+    fireEvent.click(btn('撤销'));
+    expect(store.getState().tasks).toEqual(seed.tasks);
+    fireEvent.click(btn('转成任务'));
+    const id = store.getState().tasks.at(-1)!.id;
+    await act(() => store.getState().updateTask(id, { title: '保留原始链接' }));
+    fireEvent.click(pane.getByRole('checkbox', { name: '保留原始链接' }));
+    expect(store.getState().tasks.find(t => t.id === id)?.done).toBe(true);
+    expect(pane.getByRole('checkbox', { name: '保留原始链接' })).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(pane.getByRole('button', { name: /保留原始链接/ }));
+    expect(store.getState().taskDialog.taskId).toBe(id);
+    act(() => store.getState().closeTaskDialog());
+    await act(async () => { await store.getState().deleteTask(id); });
+    expect(noteBody().state.doc.toString()).toMatch(/- \[ \] 写结论$/);
+  });
+
+  it('即时模式输入 @ 可在句中插入，回车选词不触发关联，原文保留一次引用', () => {
+    setNote('');
+    render(<NotesView />);
+    type('见@ 后文', 2);
+    fireEvent.keyDown(editor(), { key: 'Enter', keyCode: 229, isComposing: true });
+    expect(current().content).toBe('见@ 后文');
+    fireEvent.click(screen.getAllByRole('option')[0]);
+    expect(current().content).toMatch(/^见\[.+\]\(#sg\/.+\) 后文$/);
+    expect(noteBody().state.selection.main.head).toBe(current().content.indexOf(' 后文'));
+    expect(store.getState().persist).toHaveBeenCalledTimes(2);
+  });
 });

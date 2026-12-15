@@ -1,5 +1,6 @@
+import { MarkdownField } from './MarkdownField';
 import { keys } from '../platform/system';
-import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react';
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
 import { flushSync } from 'react-dom';
 import {
   X,
@@ -93,7 +94,6 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
 
   const waiters = taskDialog.taskId ? waitersOf('task', taskDialog.taskId, tasks) : [];
   const titleInputRef = useRef<HTMLInputElement>(null);
-  const notesRef = useRef<HTMLTextAreaElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const initialTaskRef = useRef<Task | null>(null);
   const pendingSaveId = useRef<string | null>(null);
@@ -168,15 +168,6 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
     taskDialog.defaultScheduledDate,
     taskDialog.open,
   ]);
-
-  // 备注框随内容增高，到上限（约 12 行）后在框内滚动
-  useLayoutEffect(() => {
-    const el = notesRef.current;
-    if (!el) return;
-    el.style.height = 'auto';
-    // 高度含上下边框，只用 scrollHeight 会差 2px，多出一条滚动条
-    el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
-  }, [notes, taskDialog.open]);
 
   const selectedProject = projectId ? projects.find((p) => p.id === projectId) ?? null : null;
   const selectedMilestone =
@@ -384,15 +375,8 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
             <PackageCheck size={13}/> 服务于 {selectedDeliverable.title}
           </button>}
 
-          <textarea
-            ref={notesRef}
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            rows={4}
-            placeholder="补充参数设置、接口约束或验收备注…"
-            className="mt-2.5 max-h-[280px] min-h-[88px] w-full resize-none overflow-y-auto rounded-[var(--radius-md)] bg-[var(--badge-bg)] px-3 py-2 text-[13.5px] leading-relaxed outline-none focus-visible:outline-none"
-            style={{ color: 'var(--ink-secondary)' }}
-          />
+          <MarkdownField key={taskDialog.taskId ?? 'new'} label="任务描述" value={notes} onChange={setNotes}
+            rows={4} placeholder="补充参数设置、接口约束或验收备注…" className="mt-2.5 text-[13.5px]" />
 
           {/* Hierarchy Binding Pill Bar: Project -> Milestone -> Deliverable -> Today Focus */}
           <div className="mt-4 flex flex-wrap items-center gap-2">

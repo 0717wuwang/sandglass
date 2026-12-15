@@ -1,6 +1,7 @@
 /**
  * 2.9.1 日常顺手：新任务追加到列尾、预估时长自填、阶段目标、项目资料可改和重新选位置、⌘K 立即备份、首页右栏合并输入框、统一的日期控件。
  */
+import { writingField } from './writing';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { CommandPalette } from '../components/CommandPalette';
@@ -116,9 +117,7 @@ it('阶段目标：旧数据补空，面板里写目标，Agent 也能写，阶�
 
   const [first, second] = project.milestones;
   render(<PhasesPanel project={project} projectTasks={[]} focusedTarget={null} />);
-  fireEvent.change(screen.getAllByRole('textbox').find((el) => el.getAttribute('placeholder')?.startsWith('这个阶段要达成什么'))!, {
-    target: { value: '读完三篇核心论文' },
-  });
+  (await writingField('阶段目标')).write('读完三篇核心论文');
   expect(st().projects[0].milestones.find((m) => m.id === first.id)?.goal).toBe('读完三篇核心论文');
 
   await handleAgentRequest('update_phase', { project_id: project.id, phase_id: second.id, goal: '把消融实验做完整' });
