@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Sandglass",
-  "version": "3.6.0",
+  "version": "3.7.0",
   "identifier": "com.sandglass.workbench",
   "plugins": {
     "updater": {
@@ -90,7 +90,7 @@
       "../dist-mcp/sandglass-mcp.mjs": "mcp/sandglass-mcp.mjs"
     },
     "category": "Productivity",
-    "shortDescription": "Local-first macOS execution, telemetry, and daily review workbench",
+    "shortDescription": "Local-first desktop execution, telemetry, and daily review workbench",
     "longDescription": "Sandglass is a local-first macOS workbench for project execution, live focus telemetry, elastic status bar tracking, and daily review.",
     "macOS": {
       "minimumSystemVersion": "12.0",
