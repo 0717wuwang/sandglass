@@ -6,12 +6,14 @@ import { useSandglassStore } from '../store/useSandglassStore';
 import {
   checkAgentEnv,
   selfTestAgent,
+  setupAgentClients,
+  type AgentSetupAction,
   type AgentClientInfo,
   type AgentEnv,
   type AgentSelfTest,
 } from '../platform/agentService';
 import { isTauriRuntime } from '../data/repository';
-import { setupFor, setupPrompt } from '../platform/agentSetup';
+import { manualSetupOnly, setupFor, setupPrompt } from '../platform/agentSetup';
 
 function CopyButton({ text, label, className }: { text: string; label: string; className: string }) {
   const [feedback, setFeedback] = useState<'copied' | 'failed' | null>(null);
@@ -64,7 +66,7 @@ function RegistrationDetails({ client, entry, bridge }: { client: AgentClientInf
   const location = entry.project ? `目录 ${entry.project}` : '用户范围';
   const section = entry.project === null ? entry.section : `projects[${JSON.stringify(entry.project)}].mcpServers`;
   const enablementPath = entry.enablementConfigPath ?? entry.configPath;
-  let enablementHelp = `在 ${enablementPath} 的 ${entry.section} 中启用「${entry.name}」，将 ${entry.section === 'mcp.servers' ? 'disabled 改为 false' : 'enabled 改为 true'}`;
+  let enablementHelp = `请在助手中重新启用「${entry.name}」，或检查 ${enablementPath} 中的启用设置`;
   if (entry.section === 'disabledMcpServers') {
     enablementHelp = `进入 ${entry.project}，在 Claude Code 的 /mcp 面板中启用「${entry.name}」`;
   } else if (client === 'gemini' && entry.enablementConfigPath) {
@@ -86,13 +88,23 @@ function RegistrationDetails({ client, entry, bridge }: { client: AgentClientInf
   );
 }
 
-function ClientRow({ c, env }: { c: AgentClientInfo; env: AgentEnv }) {
+const quiet = 'flex h-7 items-center gap-1.5 rounded-[var(--radius-btn)] px-2.5 text-xs font-medium hover:bg-[var(--bg-hover)] disabled:opacity-50 motion-safe:transition motion-safe:enabled:active:scale-95';
+const primary = `${quiet} bg-[var(--accent-soft)] text-[var(--accent-ink)]`;
+
+function ClientRow({ c, env, enabled, disabled, onChange }: {
+  c: AgentClientInfo;
+  env: AgentEnv;
+  enabled: boolean;
+  disabled: boolean;
+  onChange: (action: AgentSetupAction, clients: AgentClientInfo[]) => void;
+}) {
   const global = c.registrations.some((r) => r.project === null && r.enabled && !r.stale);
   const issues = c.registrations.some((r) => r.stale || !r.enabled);
   const good = global && !issues;
   const warn = c.registered && !good;
   const [open, setOpen] = useState(warn);
   const reduceMotion = useReducedMotion();
+  const manual = manualSetupOnly(c);
   const status = c.setupBlocker
     ? '需要检查版本'
     : good
@@ -105,23 +117,45 @@ function ClientRow({ c, env }: { c: AgentClientInfo; env: AgentEnv }) {
           ? '登记指向旧位置'
           : c.registered
             ? '登记已停用'
-            : c.installed
-              ? '未接入'
-              : '未检测到';
+            : !c.installed
+              ? '未检测到'
+              : c.setupNote
+                ? manual ? '手动接入' : '需检查配置'
+                : '未登记';
   const tone = good ? 'var(--success)' : warn ? 'var(--warning)' : 'var(--ink-muted)';
-  const setup = c.registrations.every((r) => r.project !== null) ? setupFor(c, env) : null;
+  const setup = enabled && !c.registered ? setupFor(c, env) : null;
+  const action = c.setupAction;
+  const connect = action === 'connect';
   return (
     <div className="flex flex-col gap-1.5" style={{ opacity: c.installed || c.registered ? 1 : 0.6 }}>
-      <button type="button" onClick={() => setOpen((v) => !v)} className="flex items-center gap-2 rounded-[var(--radius-sm)] py-1 text-left hover:bg-[var(--bg-hover)] motion-safe:transition motion-safe:active:scale-[0.99]" aria-expanded={open}>
-        <ChevronRight size={12} className="shrink-0 motion-safe:transition-transform" style={{ transform: open ? 'rotate(90deg)' : undefined, color: 'var(--ink-muted)' }} />
-        <span className="flex-1 font-medium" style={{ color: 'var(--ink-primary)' }}>
-          {c.name}
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" onClick={() => setOpen((v) => !v)} className="flex min-w-0 flex-1 items-center gap-2 rounded-[var(--radius-sm)] py-1 text-left hover:bg-[var(--bg-hover)] motion-safe:transition motion-safe:active:scale-[0.99]" aria-expanded={open}>
+          <ChevronRight size={12} className="shrink-0 motion-safe:transition-transform" style={{ transform: open ? 'rotate(90deg)' : undefined, color: 'var(--ink-muted)' }} />
+          <span className="flex-1 font-medium" style={{ color: 'var(--ink-primary)' }}>
+            {c.name}
+          </span>
+          <span className="flex items-center gap-1 text-[11.5px]" style={{ color: tone }}>
+            {good ? <Check size={12} /> : warn ? <CircleAlert size={12} /> : null}
+            {status}
+          </span>
+        </button>
+        {action && (enabled || !connect) && (
+          <button
+            type="button"
+            aria-label={`${connect ? '一键接入' : '断开'} ${c.name}`}
+            className={connect ? primary : `${quiet} text-[var(--ink-muted)] hover:text-[var(--danger)]`}
+            disabled={disabled}
+            onClick={() => onChange(action, [c])}
+          >
+            {connect ? '一键接入' : '断开'}
+          </button>
+        )}
+      </div>
+      {c.setupResult && (
+        <span role="status" className="pl-5 text-[11.5px]" style={{ color: c.setupResult.ok ? 'var(--success)' : 'var(--danger)' }}>
+          {c.name} · {c.setupResult.message}
         </span>
-        <span className="flex items-center gap-1 text-[11.5px]" style={{ color: tone }}>
-          {good ? <Check size={12} /> : warn ? <CircleAlert size={12} /> : null}
-          {status}
-        </span>
-      </button>
+      )}
       <AnimatePresence initial={false}>
         {open && (
           <motion.div
@@ -135,11 +169,18 @@ function ClientRow({ c, env }: { c: AgentClientInfo; env: AgentEnv }) {
               <RegistrationDetails key={JSON.stringify([entry.configPath, entry.project, entry.section, entry.name])} client={c.id} entry={entry} bridge={env.bridgePath} />
             ))}
             {c.setupBlocker && <span style={{ color: 'var(--warning)' }}>{c.setupBlocker}</span>}
+            {c.setupNote && !c.setupBlocker && !c.setupResult && (!manual || !setup) && (
+              <span style={{ color: 'var(--ink-secondary)' }}>{c.setupNote}</span>
+            )}
+            {c.installed && (!setup || c.setupNote) && <span className="break-all text-[var(--ink-muted)]">用户配置 · {c.configPath}</span>}
+            {c.setupResult?.backupName && (
+              <span className="break-all text-[var(--ink-muted)]">如需恢复，请先退出助手，再用同目录的 {c.setupResult.backupName} 还原配置文件</span>
+            )}
             {global && c.id === 'workbuddy' && (
               <span style={{ color: 'var(--ink-muted)' }}>如果 WorkBuddy 尚未连接，在自定义连接器中找到 sandglass，按界面提示点「信任」。</span>
             )}
             {!c.installed && <span style={{ color: 'var(--ink-muted)' }}>打开或安装助手后，点「重新检测」。</span>}
-            {c.installed && !setup && !c.commandPath && (c.id === 'claude-code' || c.id === 'codex' || c.id === 'opencode' || c.id === 'pi') && (
+            {enabled && c.installed && !c.registered && !c.setupAction && !c.setupBlocker && !setup && !c.commandPath && (c.id === 'claude-code' || c.id === 'codex' || c.id === 'opencode' || c.id === 'pi') && (
               <span style={{ color: 'var(--ink-muted)' }}>检测到了用户配置。确认终端能运行该助手后，点「重新检测」。</span>
             )}
             {setup && (
@@ -159,15 +200,39 @@ function ClientRow({ c, env }: { c: AgentClientInfo; env: AgentEnv }) {
 export function AgentApiDetails() {
   const enabled = useSandglassStore((s) => s.settings.agentApiEnabled);
   const access = useSandglassStore((s) => s.agentAccess);
+  const [manage, setManage] = useState(false);
+  if (!enabled && !manage) {
+    return (
+      <>
+        {access?.error && <p role="status" className="pb-4 text-xs text-[var(--danger)]">{access.error}</p>}
+        {isTauriRuntime() && (
+          <button type="button" className={`${quiet} mb-3 text-[var(--ink-secondary)]`} onClick={() => setManage(true)}>
+            查看或断开助手登记
+          </button>
+        )}
+      </>
+    );
+  }
+  return <AgentPanel key={String(enabled)} enabled={enabled} onClose={() => setManage(false)} />;
+}
+
+function AgentPanel({ enabled, onClose }: { enabled: boolean; onClose: () => void }) {
+  const access = useSandglassStore((s) => s.agentAccess);
+  const requestConfirm = useSandglassStore((s) => s.requestConfirm);
   const busy = useSandglassStore((s) => s.agentAccessBusy);
   const configure = useSandglassStore((s) => s.configureAgentAccess);
   const [env, setEnv] = useState<AgentEnv | null>(null);
   const [checking, setChecking] = useState(false);
   const [test, setTest] = useState<AgentSelfTest | 'running' | null>(null);
+  const [updating, setUpdating] = useState(false);
+  const [failed, setFailed] = useState(false);
   const desktop = isTauriRuntime();
+  const disabled = busy || checking || updating || test === 'running';
 
   const detect = useCallback(async () => {
     setChecking(true);
+    setTest(null);
+    setFailed(false);
     try {
       setEnv(await checkAgentEnv());
     } catch {
@@ -178,48 +243,79 @@ export function AgentApiDetails() {
   }, []);
 
   useEffect(() => {
-    if (!enabled) return;
     if (desktop) void detect();
-  }, [desktop, detect, enabled]);
+  }, [desktop, detect]);
+
+  async function change(action: AgentSetupAction, clients: AgentClientInfo[]) {
+    try {
+      if (action === 'disconnect' && !await requestConfirm({
+        title: `断开 ${clients[0].name} 的流沙登记？`,
+        message: '只移除流沙在此助手中创建的用户登记。其他助手和本地接口开关保持不变。请重启助手，让已有会话停止使用该登记。',
+        confirmLabel: '断开',
+        cancelLabel: '取消',
+        danger: true,
+      })) return;
+      setUpdating(true);
+      setFailed(false);
+      setTest(null);
+      setEnv(await setupAgentClients(clients.map((c) => c.id), action));
+    } catch {
+      setFailed(true);
+    } finally {
+      setUpdating(false);
+    }
+  }
 
   const info = access?.info;
-  if (!enabled) {
-    return access?.error ? <p role="status" className="pb-4 text-xs text-[var(--danger)]">{access.error}</p> : null;
-  }
-  const prompt = env && setupPrompt(env);
-  const quiet = 'flex h-7 items-center gap-1.5 rounded-[var(--radius-btn)] px-2.5 text-xs font-medium hover:bg-[var(--bg-hover)] disabled:opacity-50';
+  const prompt = enabled && env && setupPrompt(env);
+  const available = env?.clients.filter((c) => c.setupAction === 'connect') ?? [];
 
   return (
     <div className="flex flex-col gap-3 pb-4 pt-1 text-xs">
-      <p style={{ color: 'var(--ink-secondary)' }}>
+      {!enabled && (
+        <div className="flex items-center justify-between gap-2 text-[var(--ink-secondary)]">
+          本地接口已关闭，助手无法读写流沙。已有登记仍保留在各助手中。
+          <button type="button" className={quiet} onClick={onClose}>收起</button>
+        </div>
+      )}
+      {enabled && <p className="break-words" style={{ color: 'var(--ink-secondary)' }}>
         {info && `接口已在本机 127.0.0.1:${info.port} 上监听，连接信息写在 ${info.configPath}（只有你的账户能读，每次打开都会换新令牌）。`}
         {desktop && isWindows && ' Windows 离线读取建议使用 Node 22.13 以上的 LTS 版本，写入需要保持流沙运行。'}
         {!desktop && '浏览器预览里没有本地接口；在桌面版里打开后才能连接。'}
         {desktop && !info && !access?.error && '正在启动接口…'}
-      </p>
+      </p>}
       {access?.error && (
         <div className="flex flex-wrap items-center gap-2 text-[var(--danger)]" role="status">
           <span>{access.error}</span>
-          {!info && <button type="button" className={quiet} disabled={busy} onClick={() => void configure(true, true)}>重试启动</button>}
+          {enabled && !info && <button type="button" className={quiet} disabled={busy} onClick={() => void configure(true, true)}>重试启动</button>}
         </div>
       )}
 
       {desktop ? (
         <div className="flex flex-col gap-2 rounded-[var(--radius-md)] p-3" style={{ border: '1px solid var(--hairline)' }}>
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-semibold" style={{ color: 'var(--ink-secondary)' }}>
               本机的 AI 助手
             </span>
-            <button type="button" onClick={() => void detect()} disabled={checking} className={quiet} style={{ color: 'var(--ink-secondary)' }}>
-              {checking ? <LoaderCircle size={12} className="animate-spin" /> : <RefreshCw size={12} />}
-              重新检测
-            </button>
+            <div className="flex flex-wrap items-center gap-1">
+              {enabled && available.length > 1 && (
+                <button type="button" className={primary} disabled={disabled} onClick={() => void change('connect', available)}>
+                  接入全部可用助手（{available.length}）
+                </button>
+              )}
+              <button type="button" onClick={() => void detect()} disabled={disabled} className={quiet} style={{ color: 'var(--ink-secondary)' }}>
+                {checking ? <LoaderCircle size={12} className="animate-spin" /> : <RefreshCw size={12} />}
+                重新检测
+              </button>
+            </div>
           </div>
+          {updating && <span role="status" className="text-[var(--ink-muted)]">正在更新助手登记…</span>}
+          {failed && <span role="status" className="text-[var(--danger)]">未能确认登记结果，请重新检测</span>}
           {!env ? (
             <span style={{ color: 'var(--ink-muted)' }}>{checking ? '正在检测 Node 和已安装的助手…' : '没检测到结果'}</span>
           ) : (
             <>
-              <div className="flex items-center gap-2 py-1" style={{ color: env.node.ok ? 'var(--ink-secondary)' : 'var(--warning)' }}>
+              <div className="flex items-center gap-2 break-all py-1" style={{ color: env.node.ok ? 'var(--ink-secondary)' : 'var(--warning)' }}>
                 {env.node.ok ? <Check size={12} style={{ color: 'var(--success)' }} /> : <CircleAlert size={12} />}
                 {env.node.ok
                   ? `Node ${env.node.version}（${env.node.path}）`
@@ -228,50 +324,54 @@ export function AgentApiDetails() {
                     : '没找到 Node：MCP 桥要用 Node 18 或更高版本运行，先到 nodejs.org 装一个'}
               </div>
               {!env.bridgePath && <span style={{ color: 'var(--warning)' }}>找不到 MCP 桥，请从完整的流沙桌面应用打开此设置。</span>}
-              {prompt && (
-                <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="flex flex-wrap items-center gap-2 pb-1">
-                  <CopyButton text={prompt} label="复制配置提示词" className={`${quiet} bg-[var(--badge-bg)] text-[var(--ink-primary)] motion-safe:transition motion-safe:active:scale-95`} />
-                  <span style={{ color: 'var(--ink-muted)' }}>发给一个能操作本机文件和终端的助手，批量登记下方可接入的客户端。</span>
-                </motion.div>
+              {enabled && (
+                <span className="text-[var(--ink-muted)]">
+                  接入会在助手的用户配置中登记流沙。重启助手后，请按提示授权。修改已有文件前，流沙会在原目录保留备份。
+                </span>
               )}
               {env.clients.map((c) => (
-                <ClientRow key={c.id} c={c} env={env} />
+                <ClientRow key={c.id} c={c} env={env} enabled={enabled} disabled={disabled} onChange={change} />
               ))}
-              <div className="mt-1 flex flex-wrap items-center gap-2 pt-2" style={{ borderTop: '1px solid var(--hairline)' }}>
-                <button
-                  type="button"
-                  disabled={!env.node.ok || !env.bridgePath || test === 'running'}
-                  onClick={() => {
-                    setTest('running');
-                    void selfTestAgent().then(setTest).catch((e) => setTest({ ok: false, toolCount: 0, todoCount: null, millis: 0, error: String(e) }));
-                  }}
-                  className={quiet}
-                  style={{ background: 'var(--badge-bg)', color: 'var(--ink-primary)' }}
-                >
-                  {test === 'running' ? <LoaderCircle size={12} className="animate-spin" /> : <Plug size={12} />}
-                  测试连接
-                </button>
-                {test && test !== 'running' && (
-                  <span style={{ color: test.ok ? 'var(--success)' : 'var(--danger)' }}>
-                    {test.ok
-                      ? `通了：${test.toolCount} 个工具，读到今天要做 ${test.todoCount ?? 0} 项（${(test.millis / 1000).toFixed(1)} 秒）`
-                      : `没通：${test.error}`}
+              {enabled && (
+                <>
+                  <div className="mt-1 flex flex-wrap items-center gap-2 pt-2" style={{ borderTop: '1px solid var(--hairline)' }}>
+                    <button
+                      type="button"
+                      disabled={!info || !env.node.ok || !env.bridgePath || disabled}
+                      onClick={() => {
+                        setTest('running');
+                        void selfTestAgent().then(setTest).catch(() => setTest({ ok: false, toolCount: 0, todoCount: null, millis: 0, error: '无法启动测试，请重新检测' }));
+                      }}
+                      className={quiet}
+                      style={{ background: 'var(--badge-bg)', color: 'var(--ink-primary)' }}
+                    >
+                      {test === 'running' ? <LoaderCircle size={12} className="animate-spin" /> : <Plug size={12} />}
+                      测试 MCP 桥
+                    </button>
+                    {test && test !== 'running' && (
+                      <span role="status" style={{ color: test.ok ? 'var(--success)' : 'var(--danger)' }}>
+                        {test.ok
+                          ? `桥接正常，${test.toolCount} 个工具，读到今天要做 ${test.todoCount ?? 0} 项（${(test.millis / 1000).toFixed(1)} 秒）`
+                          : `桥接失败，${test.error}`}
+                      </span>
+                    )}
+                    {prompt && <CopyButton text={prompt} label="复制配置提示词" className={`${quiet} text-[var(--ink-secondary)]`} />}
+                  </div>
+                  <span style={{ color: 'var(--ink-muted)' }}>
+                    测试会用检测到的 Node 启动 MCP 桥，实时读取今天的待办。助手授权状态请在各助手中确认。
                   </span>
-                )}
-              </div>
-              <span style={{ color: 'var(--ink-muted)' }}>
-                「测试连接」会启动一次 MCP 桥，从运行中的流沙实时读取今天的待办。助手登记检测以本机用户配置为准。
-              </span>
+                </>
+              )}
             </>
           )}
         </div>
       ) : null}
 
-      <p style={{ color: 'var(--ink-muted)' }}>
+      {enabled && <p style={{ color: 'var(--ink-muted)' }}>
         接入后直接跟助手说就行：「看看我今天该先做什么」「论文那个拖了好几次的任务帮我拆一下」「阶段 2 超期了，帮我往后顺一周」「把这周的周报写成发给导师的一段话」。
         助手能读写项目、阶段、任务、交付物、笔记和专注计时；改动前会先列方案给你确认，删除任务和把项目标为已完成要你在流沙里点确认。
         流沙没开时只能读（读的是最近一次保存的数据）；关掉这个开关后，读和写都不提供。
-      </p>
+      </p>}
     </div>
   );
 }

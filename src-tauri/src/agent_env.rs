@@ -1,11 +1,16 @@
 //! 本地 Agent 环境检测：本机有没有 Node、装了哪些 AI 助手、它们有没有接入流沙的 MCP 桥，
-//! 以及「测试连接」——真的启动一次 MCP 桥，走完 助手 → 桥 → 应用 → 桥 的整条路。
+//! 「测试 MCP 桥」会启动一次桥并实时请求流沙，不调用或代表外部助手。
 //!
-//! 只读别人的配置文件，只回传「有没有、在哪、是否指向当前的桥」，不回传文件内容，也不改它们。
+//! 检测只读。主窗口明确请求时才在固定的用户配置中登记或移除流沙，配置内容不回传。
+
+mod edit;
+mod files;
+mod setup;
 
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
+#[cfg(test)]
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
@@ -36,6 +41,9 @@ pub struct ClientInfo {
     installed: bool,
     command_path: Option<String>,
     setup_blocker: Option<String>,
+    setup_action: Option<setup::Action>,
+    setup_note: Option<&'static str>,
+    setup_result: Option<setup::Outcome>,
     config_path: String,
     /// 配置里登记了流沙的桥
     registered: bool,
@@ -71,6 +79,7 @@ struct Registration {
 pub struct AgentEnv {
     node: NodeInfo,
     bridge_path: String,
+    data_dir: String,
     clients: Vec<ClientInfo>,
 }
 
@@ -246,7 +255,7 @@ fn detect_node(found: &HashMap<String, PathBuf>) -> NodeInfo {
 }
 
 fn read_config(path: &Path) -> Option<Value> {
-    let text = fs::read_to_string(path).ok()?;
+    let text = files::read_config(path).ok()??;
     if path.extension().is_some_and(|s| s == "toml") {
         toml::from_str(&text).ok()
     } else {
@@ -255,8 +264,15 @@ fn read_config(path: &Path) -> Option<Value> {
 }
 
 fn parse_jsonc(text: &str, trailing_commas: bool) -> Option<Value> {
+    serde_json::from_str(&strip_jsonc(text, trailing_commas)?).ok()
+}
+
+// 无尾逗号的 Gemini JSONC 用等长空格遮掉注释，以便只修改原文中的目标字段。
+fn strip_jsonc(text: &str, trailing_commas: bool) -> Option<String> {
     let mut json = String::with_capacity(text.len());
-    let mut chars = text.trim_start_matches('\u{feff}').chars().peekable();
+    let body = text.strip_prefix('\u{feff}').unwrap_or(text);
+    json.push_str(&" ".repeat(text.len() - body.len()));
+    let mut chars = body.chars().peekable();
     let mut quoted = false;
     let mut comma = None;
     while let Some(ch) = chars.next() {
@@ -268,23 +284,27 @@ fn parse_jsonc(text: &str, trailing_commas: bool) -> Option<Value> {
             }
             '/' if !quoted => match chars.peek() {
                 Some('/') => {
+                    json.push(' ');
                     for next in chars.by_ref() {
+                        json.push_str(&"    "[..next.len_utf8()]);
                         if next == '\r' || next == '\n' {
                             break;
                         }
                     }
-                    json.push(' ');
                     continue;
                 }
                 Some('*') => {
                     chars.next();
+                    json.push_str("  ");
                     loop {
-                        if chars.next()? == '*' && chars.peek() == Some(&'/') {
+                        let next = chars.next()?;
+                        json.push_str(&"    "[..next.len_utf8()]);
+                        if next == '*' && chars.peek() == Some(&'/') {
                             chars.next();
+                            json.push(' ');
                             break;
                         }
                     }
-                    json.push(' ');
                     continue;
                 }
                 _ => {}
@@ -304,7 +324,7 @@ fn parse_jsonc(text: &str, trailing_commas: bool) -> Option<Value> {
         }
         json.push(ch);
     }
-    serde_json::from_str(&json).ok()
+    Some(json)
 }
 
 fn strings(value: &Value) -> Option<Vec<&str>> {
@@ -374,7 +394,7 @@ fn registration(
         project: None,
         section,
         enablement_config_path: None,
-        enabled: flag != disabled,
+        enabled: flag != disabled && entry.get("disabled") != Some(&Value::Bool(true)),
         stale: !bridge.is_empty() && if cfg!(windows) {
             !script.replace('\\', "/").eq_ignore_ascii_case(&bridge.replace('\\', "/"))
         } else { script != bridge },
@@ -415,6 +435,9 @@ fn summarize_client(
         installed: installed || config.is_file(),
         command_path: None,
         setup_blocker: None,
+        setup_action: None,
+        setup_note: None,
+        setup_result: None,
         config_path: config.to_string_lossy().into_owned(),
         registered: !registrations.is_empty(),
         stale: registrations.iter().any(|r| r.stale),
@@ -436,8 +459,9 @@ fn client(
         "mcpServers"
     };
     let data = if id == "gemini" {
-        fs::read_to_string(&config)
+        files::read_config(&config)
             .ok()
+            .flatten()
             .and_then(|text| parse_jsonc(&text, false))
     } else {
         read_config(&config)
@@ -456,11 +480,11 @@ fn apply_gemini_enablement(registrations: &mut [Registration], mcp: Option<&Valu
     let allowed = mcp.and_then(|mcp| mcp.get("allowed")).and_then(strings);
     let excluded = mcp.and_then(|mcp| mcp.get("excluded")).and_then(strings);
     let enablement_file = config.with_file_name("mcp-server-enablement.json");
-    let enablement = match fs::read_to_string(&enablement_file) {
-        Ok(text) => serde_json::from_str::<Value>(&text)
+    let enablement = match files::read_config(&enablement_file) {
+        Ok(Some(text)) => serde_json::from_str::<Value>(&text)
             .ok()
             .filter(Value::is_object),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Some(serde_json::json!({})),
+        Ok(None) => Some(serde_json::json!({})),
         Err(_) => None,
     };
     for entry in registrations {
@@ -542,8 +566,9 @@ fn opencode(installed: bool, dir: &Path, bridge: &str) -> ClientInfo {
         .clone();
     let mut entries = BTreeMap::<String, (Value, &'static str, &Path, Option<&Path>)>::new();
     for path in paths.iter().filter(|path| path.is_file()) {
-        let Some(data) = fs::read_to_string(path)
+        let Some(data) = files::read_config(path)
             .ok()
+            .flatten()
             .and_then(|s| parse_jsonc(&s, true))
         else {
             entries.clear();
@@ -738,15 +763,49 @@ fn check(app: &AppHandle) -> AgentEnv {
     AgentEnv {
         node,
         bridge_path: bridge,
+        data_dir: app.path().app_data_dir().ok()
+            .and_then(|path| path.into_os_string().into_string().ok()).unwrap_or_default(),
         clients,
     }
 }
 
+fn main_only(window: &tauri::WebviewWindow) -> Result<(), String> {
+    if window.label() == "main" {
+        Ok(())
+    } else {
+        Err("请在流沙主窗口中操作".into())
+    }
+}
+
 #[tauri::command]
-pub async fn agent_env_check(app: AppHandle) -> Result<AgentEnv, String> {
-    tauri::async_runtime::spawn_blocking(move || check(&app))
-        .await
-        .map_err(|e| e.to_string())
+pub async fn agent_env_check(app: AppHandle, window: tauri::WebviewWindow) -> Result<AgentEnv, String> {
+    main_only(&window)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut env = check(&app);
+        setup::apply(&mut env, &[], None)?;
+        Ok(env)
+    })
+    .await
+    .map_err(|_| "无法检测本机助手")?
+}
+
+#[tauri::command]
+pub async fn agent_setup(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+    clients: Vec<String>,
+    action: setup::Action,
+) -> Result<AgentEnv, String> {
+    main_only(&window)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _guard = LOCK.try_lock().map_err(|_| "正在更新助手配置")?;
+        let mut env = check(&app);
+        setup::apply(&mut env, &clients, Some(action))?;
+        Ok(env)
+    })
+    .await
+    .map_err(|_| "未能更新助手配置，请重新检测")?
 }
 
 #[derive(Serialize)]
@@ -794,7 +853,8 @@ fn selftest_with(node: &Path, bridge: &Path, data_dir: &Path) -> SelfTest {
     };
     let child = node_command(node)
         .arg(bridge)
-        .env("SANDGLASS_DATA_DIR", data_dir)
+        .arg("--data-dir").arg(data_dir)
+        .env_remove("SANDGLASS_DATA_DIR")
         .env("SANDGLASS_MCP_LIVE_ONLY", "1")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -942,10 +1002,11 @@ fn test_protocol(
 }
 
 #[tauri::command]
-pub async fn agent_selftest(app: AppHandle) -> Result<SelfTest, String> {
+pub async fn agent_selftest(app: AppHandle, window: tauri::WebviewWindow) -> Result<SelfTest, String> {
+    main_only(&window)?;
     tauri::async_runtime::spawn_blocking(move || selftest(&app))
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|_| "无法测试 MCP 桥".into())
 }
 
 #[cfg(test)]

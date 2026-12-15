@@ -10,7 +10,7 @@
 import { execFile } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { runAgentRead } from '../src/domain/agentApi';
 import { AGENT_INSTRUCTIONS, AGENT_TOOLS, AGENT_WRITE_METHODS } from '../src/domain/agentTools';
@@ -22,7 +22,10 @@ setMaterialHomeDirectory(homedir());
 const appData = process.platform === 'win32'
   ? process.env.APPDATA || join(homedir(), 'AppData', 'Roaming')
   : join(homedir(), 'Library', 'Application Support');
-const DATA_DIR = process.env.SANDGLASS_DATA_DIR ?? join(appData, 'com.sandglass.workbench');
+// 由当前安装实例生成的登记显式指定目录。原有无参登记仍兼容环境变量和默认位置。
+const explicitDir = process.argv[2] === '--data-dir' ? process.argv[3] ?? '' : undefined;
+if (explicitDir !== undefined && !isAbsolute(explicitDir)) throw new Error('请重新登记流沙的本机数据目录');
+const DATA_DIR = explicitDir ?? process.env.SANDGLASS_DATA_DIR ?? join(appData, 'com.sandglass.workbench');
 const AGENT_FILE = join(DATA_DIR, 'agent.json');
 const ACCESS_FILE = join(DATA_DIR, 'agent-access');
 const DB_FILE = join(DATA_DIR, 'sandglass.db');

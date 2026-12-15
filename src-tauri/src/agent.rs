@@ -104,7 +104,7 @@ fn random_token() -> Result<String, String> {
 }
 
 #[cfg(windows)]
-fn restrict_config(file: &fs::File) -> windows::core::Result<()> {
+pub(crate) fn restrict_config(file: &fs::File) -> windows::core::Result<()> {
     use std::os::windows::io::AsRawHandle;
     use windows::Win32::{
         Foundation::{CloseHandle, HANDLE},

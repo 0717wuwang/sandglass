@@ -290,12 +290,17 @@ export async function attachAgentBridge(): Promise<() => void> {
   return () => unlisten();
 }
 
+export type AgentSetupAction = 'connect' | 'disconnect';
+
 export interface AgentClientInfo {
   id: 'claude-code' | 'codex' | 'opencode' | 'gemini' | 'claude-desktop' | 'cursor' | 'antigravity' | 'workbuddy' | 'pi';
   name: string;
   installed: boolean;
   commandPath: string | null;
   setupBlocker: string | null;
+  setupAction?: AgentSetupAction | null;
+  setupNote?: string | null;
+  setupResult?: { ok: boolean; message: string; backupName?: string | null } | null;
   configPath: string;
   registered: boolean;
   stale: boolean;
@@ -313,6 +318,7 @@ export interface AgentClientInfo {
 export interface AgentEnv {
   node: { path: string | null; version: string | null; ok: boolean };
   bridgePath: string;
+  dataDir: string;
   clients: AgentClientInfo[];
 }
 export interface AgentSelfTest {
@@ -327,6 +333,10 @@ export interface AgentSelfTest {
 export async function checkAgentEnv(): Promise<AgentEnv | null> {
   if (!isTauriRuntime()) return null;
   return invoke<AgentEnv>('agent_env_check');
+}
+
+export function setupAgentClients(clients: AgentClientInfo['id'][], action: AgentSetupAction): Promise<AgentEnv> {
+  return invoke<AgentEnv>('agent_setup', { clients, action });
 }
 
 /** 真的启动一次 MCP 桥，走一遍 initialize → tools/list → get_today */

@@ -56,7 +56,7 @@ it('Windows 提示使用 Ctrl 和资源管理器，MCP 登记保留空格、单�
   const { setupFor } = await import('../platform/agentSetup');
   const env: AgentEnv = {
     node: { ok: true, path: 'C:\\Program Files\\nodejs\\node.exe', version: 'v22.14.0' },
-    clients: [], bridgePath: "D:\\流沙\\Sam's Data\\sandglass-mcp.mjs",
+    dataDir: 'C:\\用户\\沙盒 目录', clients: [], bridgePath: "D:\\流沙\\Sam's Data\\sandglass-mcp.mjs",
   };
   const client: AgentClientInfo = {
     id: 'codex', name: 'Codex', configPath: 'D:\\用户\\.codex\\config.toml', installed: true,
@@ -65,10 +65,11 @@ it('Windows 提示使用 Ctrl 和资源管理器，MCP 登记保留空格、单�
   };
   const cli = setupFor(client, env)!;
   expect(cli.language).toBe('powershell');
-  expect(cli.text).toBe("& 'D:\\用户\\codex.cmd' mcp add sandglass -- 'C:\\Program Files\\nodejs\\node.exe' 'D:\\流沙\\Sam''s Data\\sandglass-mcp.mjs'");
+  expect(cli.text).toBe("& 'D:\\用户\\codex.cmd' mcp add sandglass -- 'C:\\Program Files\\nodejs\\node.exe' 'D:\\流沙\\Sam''s Data\\sandglass-mcp.mjs' '--data-dir' 'C:\\用户\\沙盒 目录'");
   expect(setupFor({ ...client, commandPath: null }, env)?.text).toContain(JSON.stringify(env.bridgePath));
   const json = setupFor({ ...client, id: 'cursor' }, env)!;
-  expect(JSON.parse(json.text).mcpServers.sandglass.args).toEqual([env.bridgePath]);
+  expect(JSON.parse(json.text).mcpServers.sandglass.args).toEqual([env.bridgePath, '--data-dir', env.dataDir]);
+  expect(setupFor({ ...client, commandPath: null }, env)?.text).toContain(JSON.stringify(env.dataDir));
 });
 
 it('按住计时数字首帧就移出小条仍能拖动，失去捕获后不误展开', () => {

@@ -204,7 +204,7 @@ F0 定稿（草图用户确认，2026-12-02）。2.8.0 的 S1–S7 按这里落�
 - 项目进度按阶段算：(已完成阶段数 + 当前阶段非重复任务完成比例) / 阶段数；没有阶段时按非重复任务算。唯一实现是 `computeProjectProgress`（用户确认，2026-11-27）
 - 项目状态有行为：规划中不上首页、不判停滞；阻塞必须带原因、不判停滞；已完成需确认、记 `completedAt`、移入「已归档」。停滞只对「推进中」判断（用户确认，2026-11-27）
 - 本地 Agent 工具清单与使用规则只有一份：`src/domain/agentTools.ts`（MCP 桥的 tools/list、initialize instructions 与应用内分发共用）。`agentApi.ts` 计算读结果，今天和项目详情的长列表分页；`agentWrite.ts` 校验写参数，`agentService.ts` 依序执行写入并在 SQLite 保存成功后回执。普通编辑、逾期整理和 Agent 共用任务顺延规则，阶段计划共用 `planPhaseSlip` / `closePhase`。删除任务和归档项目立即返回 pending，项目随归档提交的字段等确认后一起保存。已有确认时拒绝第二个请求。
-- 本机助手检测（`src-tauri/src/agent_env.rs`）只读有效 MCP 条目，检查启用状态、作用域与准确的桥路径。Rust 选择运行器，「测试连接」启动桥并通过实时 RPC 完成 initialize → tools/list → get_today。端到端验证用 `tauri dev --config /tmp/sg-devtest.json`（独立 identifier，预置数据并打开接口），完了删掉它的数据目录。
+- 本机助手检测（`src-tauri/src/agent_env.rs`）只读检查启用状态、作用域与桥路径。登记由主窗口显式发起，Rust 只按已知助手 ID 选择配置位置，保留替换时的原件。断开只移除本实例生成且未改动的登记。手动配置、自动登记和自测都传入当前实例的数据目录。助手端授权单独确认。「测试 MCP 桥」启动桥并通过实时 RPC 完成 initialize → tools/list → get_today。端到端验证用 `tauri dev --config /tmp/sg-devtest.json`（独立 identifier，预置数据并打开接口），完了删掉它的数据目录。
 - 本地 Agent 默认关闭。运行时 Rust 只在 127.0.0.1 监听并检查令牌，把请求交给主窗口 store。写入令牌前，macOS 以 0600 新建 `agent.json`，Windows 将其访问控制列表限制为当前账户。应用退出后桥可读取已持久化的快照，授权由本机的 `agent-access` 独立记录。关闭时先撤销授权，快照保存失败或恢复旧备份也不会重新授权。
 
 - 性能基线（F20）：`npm run perf:serve` 构建带大数据的 perf 版（`src/data/perfSeed.ts`，只在 `--mode perf` 且地址带 `?perf` 时加载，不保存），`ego-browser nodejs < scripts/perf-baseline.mjs` 量笔记输入、切换项目、⌘K 搜索和连续勾选；结果和对比记在 roadmap 的 F20

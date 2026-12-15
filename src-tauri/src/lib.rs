@@ -51,6 +51,7 @@ pub fn run() {
             agent::agent_api_set,
             agent::agent_respond,
             agent_env::agent_env_check,
+            agent_env::agent_setup,
             agent_env::agent_selftest,
             backup::backup_write,
             backup::backup_list,
