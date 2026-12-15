@@ -10,7 +10,7 @@
   <meta property="og:image" content="https://sandglass.moclab.top/assets/readme/themes.webp">
   <link rel="icon" type="image/png" href="img/favicon.png">
   <link rel="stylesheet" href="style.css?v=3.0.0">
-  <link rel="stylesheet" href="home.css?v=3.0.0">
+  <link rel="stylesheet" href="home.css?v=3.7.1">
 </head>
 <body class="home">
   <header>
@@ -42,14 +42,19 @@
         <h1 class="h-title">长期项目，<br>一粒一粒推到交付</h1>
         <p class="h-lead">切回一个项目，看清上次停在哪、现在能做什么。交付后，对比两次定稿，查到哪项改动让下一个项目可以继续。</p>
         <div class="h-cta">
-          <a class="btn btn-primary" href="https://github.com/Zhong0118/sandglass/releases/latest">下载 macOS / Windows 版</a>
-          <a class="btn btn-ghost" href="#prelude">看项目全景</a>
-          <a class="btn btn-ghost" href="guide.html">使用指南</a>
+          <div class="downloads">
+            <a class="btn btn-primary" data-file="dmg" href="/downloads/latest.dmg" title="macOS 12+ · Apple Silicon · DMG">下载 macOS</a>
+            <a class="btn btn-primary" data-file="exe" role="link" aria-disabled="true" title="正在检查 Windows 安装包">下载 Windows</a>
+          </div>
+          <div class="h-more">
+            <a class="btn btn-ghost" href="#prelude">看项目全景</a>
+            <a class="btn btn-ghost" href="guide.html">使用指南</a>
+          </div>
         </div>
         <p class="h-meta">
           <span>免费开源</span>
           <span>零账号 · 本地 SQLite</span>
-          <span>macOS 12+ · Windows 11 x64</span>
+          <span>macOS 12+（Apple Silicon）· Windows 11 x64</span>
         </p>
       </div>
 
@@ -430,8 +435,8 @@
         <div>
           <h2>下载与安装</h2>
           <ol class="steps">
-            <li><strong>Windows 11 x64</strong>　下载 <code>Sandglass_&lt;版本&gt;_x64-setup.exe</code>，按当前用户安装。安装器未做 Windows 发布者签名，请核对下载来源。</li>
-            <li><strong>macOS</strong>　在 <a href="https://github.com/Zhong0118/sandglass/releases/latest">Releases</a> 下载 <code>Sandglass_&lt;版本&gt;_aarch64.dmg</code>，把流沙拖进「应用程序」。安装包尚未经过 Apple 公证，如系统拦截，在「应用程序」里右键流沙选「打开」，或在终端执行：
+            <li><strong>Windows 11 x64</strong>　点「下载 Windows」，打开 EXE 安装包，按当前用户安装。安装器未做 Windows 发布者签名，请核对下载来源。</li>
+            <li><strong>macOS 12+（Apple Silicon）</strong>　点「下载 macOS」，打开 DMG，把流沙拖进「应用程序」。安装包尚未经过 Apple 公证，如系统拦截，在「应用程序」里右键流沙选「打开」，或在终端执行：
               <pre>xattr -dr com.apple.quarantine /Applications/Sandglass.app</pre></li>
             <li>首次启动可先加载示例项目熟悉界面，之后在「设置」里一键清空换成自己的数据。</li>
             <li>在「设置 › 关于与更新」检查新版。macOS 安装后可稍后重启，Windows 下载并验签后点「退出并安装」。</li>
@@ -445,7 +450,11 @@
             <li>普通备份与 JSON 导出包含交付清单。手动留存的文件可在设置里单独备份、恢复。</li>
           </ul>
           <p class="note">macOS 12+（Apple Silicon）或 Windows 11 x64。Intel Mac 可按 <a href="https://github.com/Zhong0118/sandglass#本地开发">README</a> 本地构建。</p>
-          <p><a class="btn btn-primary" href="https://github.com/Zhong0118/sandglass/releases/latest">下载 macOS / Windows 版</a></p>
+          <div class="downloads">
+            <a class="btn btn-primary" data-file="dmg" href="/downloads/latest.dmg" title="macOS 12+ · Apple Silicon · DMG">下载 macOS</a>
+            <a class="btn btn-primary" data-file="exe" role="link" aria-disabled="true" title="正在检查 Windows 安装包">下载 Windows</a>
+          </div>
+          <p class="note">下载遇到问题？<a href="https://github.com/Zhong0118/sandglass/releases/latest">查看 GitHub 发布页</a></p>
         </div>
       </div>
     </section>
@@ -460,6 +469,6 @@
 
   <script src="hero-engine.js?v=3.0.0"></script>
   <script src="theme.js?v=3.0.0"></script>
-  <script src="home.js?v=3.0.0"></script>
+  <script src="home.js?v=3.7.1"></script>
 </body>
 </html>

@@ -132,6 +132,27 @@
   margin-bottom: 18px;
 }
 
+.downloads, .h-more {
+  display: flex;
+  gap: 10px;
+  max-width: 100%;
+}
+.downloads .btn, .h-more .btn { justify-content: center; padding-inline: 15px; white-space: nowrap; }
+.req .downloads { margin: 12px 0; }
+.req .downloads .btn { flex: 1; padding-inline: 6px; }
+.home .downloads [aria-disabled="true"] {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  box-shadow: none;
+  transform: none;
+  cursor: not-allowed;
+}
+@media (max-width: 420px) {
+  .downloads, .h-more { width: 100%; }
+  .downloads .btn, .h-more .btn { flex: 1; font-size: 14px; padding-inline: 5px; }
+}
+
 .h-meta {
   display: flex;
   flex-wrap: wrap;
