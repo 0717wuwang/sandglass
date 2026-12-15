@@ -309,21 +309,74 @@ mod tests {
         let (backup, conflict) = save(&path, Some("{}"), "{ }", || Ok(())).unwrap();
         assert!(!conflict);
         let backup = path.with_file_name(backup.unwrap());
-        let checked = std::process::Command::new("powershell.exe")
-            .args(["-NoProfile", "-NonInteractive", "-Command", r#"
-                $ErrorActionPreference = 'Stop'
-                $acl = Get-Acl -LiteralPath $env:SG_TEST_BACKUP
-                $rules = $acl.GetAccessRules($true,$true,[System.Security.Principal.SecurityIdentifier])
-                if (!$acl.AreAccessRulesProtected -or $rules.Count -ne 1 -or $rules[0].IsInherited -or
-                    $rules[0].AccessControlType -ne 'Allow' -or
-                    $rules[0].IdentityReference.Value -ne [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value) { exit 1 }
-            "#])
-            .env("SG_TEST_BACKUP", dunce::simplified(&backup))
-            .output().unwrap();
-        assert!(
-            checked.status.success(),
-            "backup ACL is not restricted to the current user"
-        );
+        assert_eq!(fs::read(&backup).unwrap(), b"{}");
+        assert_private_backup(&backup);
+    }
+
+    #[cfg(windows)]
+    fn assert_private_backup(path: &Path) {
+        use std::os::windows::io::AsRawHandle;
+        use windows::Win32::{
+            Foundation::{CloseHandle, LocalFree, HANDLE, HLOCAL},
+            Security::{
+                Authorization::{GetSecurityInfo, SE_FILE_OBJECT},
+                EqualSid, GetAce, GetSecurityDescriptorControl, GetTokenInformation, TokenUser,
+                ACCESS_ALLOWED_ACE, ACE_HEADER, DACL_SECURITY_INFORMATION, INHERITED_ACE,
+                PSECURITY_DESCRIPTOR, PSID, SE_DACL_PROTECTED, TOKEN_QUERY, TOKEN_USER,
+            },
+            System::Threading::{GetCurrentProcess, OpenProcessToken},
+        };
+        let file = File::open(path).expect("reopen saved backup");
+        let mut descriptor = PSECURITY_DESCRIPTOR::default();
+        let mut acl = std::ptr::null_mut();
+        let mut ace = std::ptr::null_mut();
+        let (mut control, mut revision) = (0, 0);
+        let mut token = HANDLE::default();
+        let mut user = [0u64; 16];
+        let mut length = 0;
+        // SAFETY: ACL 与 ACE 均由 descriptor 持有，检查完 SID 才释放。用户缓冲区按 u64 对齐。
+        unsafe {
+            GetSecurityInfo(
+                HANDLE(file.as_raw_handle()),
+                SE_FILE_OBJECT,
+                DACL_SECURITY_INFORMATION,
+                None,
+                None,
+                Some(&mut acl),
+                None,
+                Some(&mut descriptor),
+            )
+            .ok()
+            .expect("read backup DACL");
+            GetSecurityDescriptorControl(descriptor, &mut control, &mut revision).unwrap();
+            assert_ne!(control & SE_DACL_PROTECTED.0, 0, "DACL must be protected");
+            assert!(!acl.is_null(), "missing DACL");
+            assert_eq!((*acl).AceCount, 1, "exactly one account must have access");
+            GetAce(acl, 0, &mut ace).unwrap();
+            let header = &*ace.cast::<ACE_HEADER>();
+            assert_eq!(header.AceType, 0, "ACCESS_ALLOWED_ACE_TYPE");
+            assert_eq!(
+                u32::from(header.AceFlags) & INHERITED_ACE.0,
+                0,
+                "no inherited ACE"
+            );
+            assert!(usize::from(header.AceSize) >= std::mem::size_of::<ACCESS_ALLOWED_ACE>());
+            let sid = std::ptr::addr_of_mut!((*ace.cast::<ACCESS_ALLOWED_ACE>()).SidStart);
+            OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token).unwrap();
+            GetTokenInformation(
+                token,
+                TokenUser,
+                Some(user.as_mut_ptr().cast()),
+                std::mem::size_of_val(&user) as u32,
+                &mut length,
+            )
+            .unwrap();
+            CloseHandle(token).unwrap();
+            let current = (*user.as_ptr().cast::<TOKEN_USER>()).User.Sid;
+            let same = EqualSid(PSID(sid.cast()), current);
+            LocalFree(Some(HLOCAL(descriptor.0)));
+            assert!(same.is_ok(), "only current user may access the backup");
+        }
     }
 
     #[test]
