@@ -2,11 +2,12 @@
 // 用法：npm run build:mcp（npm run build 会顺带执行）
 import { build } from 'esbuild';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 await build({
-  entryPoints: [new URL('../mcp/server.ts', import.meta.url).pathname],
-  outfile: new URL('../dist-mcp/sandglass-mcp.mjs', import.meta.url).pathname,
+  entryPoints: [fileURLToPath(new URL('../mcp/server.ts', import.meta.url))],
+  outfile: fileURLToPath(new URL('../dist-mcp/sandglass-mcp.mjs', import.meta.url)),
   bundle: true,
   platform: 'node',
   format: 'esm',

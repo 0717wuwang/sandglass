@@ -1,0 +1,12 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "targets": ["nsis"],
+    "icon": ["icons/icon.ico"],
+    "shortDescription": "Local-first project and focus workbench",
+    "longDescription": "Sandglass is a local-first workbench for projects, focus sessions and daily review.",
+    "windows": {
+      "nsis": { "installMode": "currentUser" }
+    }
+  }
+}

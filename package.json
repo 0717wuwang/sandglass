@@ -29,7 +29,8 @@
     "tauri": "tauri",
     "dev:desktop": "tauri dev",
     "build:desktop": "tauri build --bundles app",
-    "dist:mac": "tauri build --bundles app,dmg"
+    "dist:mac": "tauri build --bundles app,dmg",
+    "dist:win": "tauri build --bundles nsis --target x86_64-pc-windows-msvc"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
