@@ -10,15 +10,16 @@ for (const file of [bridge, toNamespacedPath(bridge)]) {
     input: '{"jsonrpc":"2.0","id":1,"method":"initialize"}\n', encoding: 'utf8', windowsHide: true, timeout: 10000,
   });
   console.log('Node init', { namespaced: file !== bridge, status: child.status, replied: child.stdout?.includes('serverInfo'),
-    errorCode: child.stderr?.match(/(?:ERR_[A-Z_]+|MODULE_NOT_FOUND|EINVAL|ENOENT)/)?.[0] });
+    errorCode: child.stderr?.match(/(?:ERR_[A-Z_]+|MODULE_NOT_FOUND|EINVAL|ENOENT|SyntaxError|TypeError|Cannot find module|Error: [A-Za-z ]{3,26})/)?.[0] });
 }
 
-let pages;
+let pages, fetchError;
 for (let i = 0; i < 30; ++i) {
-  pages = await fetch('http://127.0.0.1:9248/json/list').then(r => r.json()).catch(() => []);
+  pages = await fetch('http://127.0.0.1:9248/json/list').then(r => r.json()).catch(e => { fetchError = e.cause?.code ?? e.name; return []; });
   if (pages.some(p => p.url.includes('orb.html'))) break;
   await wait(500);
 }
+console.log('CDP status', fetchError, pages.map(p => [p.type, new URL(p.url).hostname, new URL(p.url).pathname]));
 const targets = pages.filter(p => p.type === 'page' && new URL(p.url).hostname === 'tauri.localhost');
 console.log('Installed webviews', targets.map(p => new URL(p.url).pathname));
 async function connect(target) {

@@ -71,6 +71,7 @@ function Test-Bridge([string]$method, [hashtable]$params, [string]$expected, [bo
     Write-Host "MCP $method OK (expected error: $reject)"
 }
 
+$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9248'
 $app = Start-Preview $false
 try {
     if ((Get-Content -Raw $access) -ne 'disabled' -or (Test-Path $config)) { throw 'MCP must start disabled' }
@@ -87,7 +88,6 @@ $env:SANDGLASS_MCP_LIVE_ONLY = '1'
 $project = 'Windows CI 资料'
 $task = '重启后复查'
 try {
-    $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9248'
     $app = Start-Preview $true
     Remove-Item Env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS
     $acl = Get-Acl $config
@@ -100,6 +100,8 @@ try {
         throw 'MCP connection file is not restricted to the current account'
     }
     Test-Bridge get_today @{} 'todo'
+    $browser = Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Where-Object { $_.CommandLine -match 'remote-debugging-port=9248' }
+    Write-Host "WebView2 with debug flag: $(@($browser).Count)"
     node ./scripts/check-windows-preview.mjs $bridge
     if ($LASTEXITCODE -ne 0) { throw 'Installed app checks failed' }
     Test-Bridge create_project @{ title = $project } 'id'
