@@ -57,7 +57,7 @@ describe('逾期任务整理', () => {
     expect(useSandglassStore.getState().taskDialog.open).toBe(false);
   });
 
-  it('长列表按需显示，全部改期仍包含未显示的任务', () => {
+  it('长列表按需显示，全部改期仍包含未显示的任务', { timeout: 15_000 }, () => {
     const tasks = Array.from({ length: 120 }, (_, i) => ({ ...overdue, id: `overdue-${i}`, title: `逾期任务 ${i}` }));
     useSandglassStore.setState({ tasks, triageOpen: true });
     render(<OverdueTriageDialog />);

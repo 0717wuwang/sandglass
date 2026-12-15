@@ -8,6 +8,20 @@ permissions:
   contents: read
 
 jobs:
+  frontend:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test -- --minWorkers=1 --maxWorkers=2
+
   windows:
     runs-on: windows-latest
     timeout-minutes: 60
@@ -37,6 +51,3 @@ jobs:
       - name: Rust tests
         if: "!cancelled()"
         run: cargo test --release --locked --target x86_64-pc-windows-msvc --manifest-path src-tauri/Cargo.toml
-      - name: Frontend tests
-        if: "!cancelled()"
-        run: npm test

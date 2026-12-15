@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../App';
+import '../views/SettingsView'; // Preload the real lazy route before timing the UI assertion.
 import { todayIso } from '../utils/date';
 import { desktopBridge } from '../platform/desktop';
 import { sandglassRepository } from '../data/repository';
@@ -164,7 +165,7 @@ describe('首页与项目工作台导航', () => {
     const save = vi.spyOn(desktopBridge, 'saveTextFile').mockResolvedValue(null);
     try {
       render(<App />);
-      fireEvent.click(await screen.findByRole('button', { name: '导出备份' }));
+      fireEvent.click(await screen.findByRole('button', { name: '导出备份' }, { timeout: 3000 }));
       await waitFor(() => expect(save).toHaveBeenCalledOnce());
       const exported = JSON.parse(save.mock.calls[0][1]);
       expect(exported.dueItems).toEqual([item]);

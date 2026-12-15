@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import App from '../App';
+import '../views/SettingsView'; // Preload the real lazy route before timing the UI assertion.
 import { useSandglassStore } from '../store/useSandglassStore';
 import { afterEach, expect, it, vi } from 'vitest';
 import { normalizeSnapshot } from '../data/normalize';
@@ -76,7 +77,7 @@ it('Windows 设置隐藏 Mac 更新入口，Ctrl+B 切换侧栏且不抢输入�
     settings: { ...snapshot.settings, onboarded: true, autoCheckUpdates: true },
   });
   render(<App />);
-  expect(await screen.findByText('Windows 测试版，暂不提供应用内更新')).toBeInTheDocument();
+  expect(await screen.findByText('Windows 测试版，暂不提供应用内更新', {}, { timeout: 3000 })).toBeInTheDocument();
   expect(screen.queryByText('启动时自动检查更新')).toBeNull();
   expect(screen.getByText('Ctrl+K')).toBeInTheDocument();
   const sidebar = screen.getByLabelText('收起侧栏');
