@@ -1,3 +1,5 @@
+import { isImeKey } from './utils/ime';
+import { isWindows, keys } from './platform/system';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import {
@@ -190,7 +192,11 @@ export default function App() {
   useEffect(() => {
     if (isPopoverWindow) return;
     const onKey = (e: KeyboardEvent) => {
-      if (!e.metaKey || !e.ctrlKey || e.altKey || e.shiftKey || e.code !== 'KeyS') return;
+      if (e.defaultPrevented || isImeKey(e) || !e.ctrlKey || e.altKey || e.shiftKey) return;
+      if (isWindows) {
+        if (e.metaKey || e.code !== 'KeyB' || (e.target instanceof HTMLElement &&
+          (e.target.isContentEditable || e.target.matches('input, textarea')))) return;
+      } else if (!e.metaKey || e.code !== 'KeyS') return;
       e.preventDefault();
       toggleNav(!navCollapsed);
     };
@@ -500,10 +506,10 @@ export default function App() {
         >
           {navRail ? (
             <>
-              <div data-tauri-drag-region className="mb-3 h-8 shrink-0" />
+              {!isWindows && <div data-tauri-drag-region className="mb-3 h-8 shrink-0" />}
               <button
                 onClick={() => setCmdkOpen(true)}
-                title="搜索或命令（⌘K）"
+                title={`搜索或命令（${keys.search}）`}
                 aria-label="搜索或命令"
                 className="px-btn mb-4 flex h-8.5 w-12 shrink-0 items-center justify-center rounded-[var(--radius-md)]"
                 style={{ background: 'var(--bg-surface)', color: 'var(--ink-muted)' }}
@@ -576,7 +582,7 @@ export default function App() {
               {/* macOS traffic light drag spacer + Studio Brand Lockup */}
               <div
                 data-tauri-drag-region
-                className="mb-3 flex h-8 items-center justify-end pr-1"
+                className={`mb-3 flex h-8 items-center pr-1 ${isWindows ? 'justify-start' : 'justify-end'}`}
               >
                 <button
                   type="button"
@@ -608,7 +614,7 @@ export default function App() {
                   className="font-mono-num ml-auto rounded-[var(--radius-sm)] px-1.5 py-0.5 text-[11px]"
                   style={{ background: 'var(--bg-window)' }}
                 >
-                  ⌘K
+                  {keys.search}
                 </span>
               </button>
 
@@ -702,7 +708,7 @@ export default function App() {
               value={navW}
               min={NAV_SIDEBAR.min}
               max={NAV_SIDEBAR.max}
-              title={navRail ? '往右拖动展开侧栏（⌃⌘S）' : '拖动调整宽度，往左拖到底收起（⌃⌘S）；双击恢复默认'}
+              title={navRail ? `往右拖动展开侧栏（${keys.sidebar}）` : `拖动调整宽度，往左拖到底收起（${keys.sidebar}）；双击恢复默认`}
               onDrag={(raw) => setNavPreview(resolveSidebarDrag(raw, NAV_SIDEBAR))}
               onDragEnd={(raw) => {
                 setNavPreview(null);
@@ -736,7 +742,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => toggleNav(!navCollapsed)}
-                title={navCollapsed ? '展开侧栏（⌃⌘S）' : '收起侧栏（⌃⌘S）'}
+                title={navCollapsed ? `展开侧栏（${keys.sidebar}）` : `收起侧栏（${keys.sidebar}）`}
                 aria-label={navCollapsed ? '展开侧栏' : '收起侧栏'}
                 className="-ml-2 flex h-7 w-7 shrink-0 items-center justify-center self-center rounded-[var(--radius-md)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink-primary)]"
                 style={{ color: 'var(--ink-muted)' }}

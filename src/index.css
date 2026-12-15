@@ -46,9 +46,18 @@ body.orb-mode {
   user-select: none;
   outline: none;
 }
+/* WebView2 没有 AppKit 毛玻璃，用更实的主题底色保持文字清晰。 */
+.sg-orb-windows {
+  background: color-mix(in srgb, var(--bg-surface) 94%, transparent);
+  border: 1px solid var(--hairline-strong);
+}
 .sg-orb:hover,
 .sg-orb:focus-visible {
   background: color-mix(in srgb, var(--bg-surface) 85%, transparent);
+}
+
+.sg-orb-windows:is(:hover, :focus-visible) {
+  background: var(--bg-surface);
 }
 
 /* 收进小条前主窗口内容先淡出，窗口回来后再淡入（platform/orbActions.ts） */

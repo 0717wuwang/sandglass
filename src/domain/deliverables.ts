@@ -1,3 +1,4 @@
+import { isLocalPath, pathForDisplay, pathKey } from './localPath';
 import type { DeliveryFile, DeliveryRecord, Deliverable, LocalResource, NoteItem, Project, ProjectLink } from './types';
 import { uid } from './taskPatch';
 import { formatIsoDate, isoDateOfTs, parseIsoDate, todayIso } from '../utils/date';
@@ -49,18 +50,17 @@ export function materialName(kind: MaterialKind, value: string): string {
     try { const url = new URL(value); return url.hostname || url.protocol.replace(':', ''); }
     catch { return '网页链接'; }
   }
-  return value.replace(/\/+$/, '').split('/').pop() || '本地路径';
+  return pathForDisplay(value).split('/').pop() || '本地路径';
 }
 // 桌面窗口和离线 MCP 分别从系统取得主目录。浏览器没有这个信息时保留原路径。
 let materialHome: string | null = null;
 export function setMaterialHomeDirectory(home: string | null) {
-  materialHome = home?.replace(/\/+$/, '') ?? null;
+  materialHome = home === null ? null : pathForDisplay(home);
 }
 
 export function materialKey(kind: MaterialKind, value: string) {
   if (kind === 'link') return 'url:' + (externalUrl(value) ?? value);
-  const path = materialHome !== null && (value === '~' || value.startsWith('~/')) ? materialHome + value.slice(1) : value;
-  return 'path:' + (path.replace(/\/+$/, '') || '/');
+  return 'path:' + pathKey(value, materialHome);
 }
 export function projectMaterials(project: Resources): Material[] {
   return [
@@ -119,7 +119,7 @@ function bindMaterial(resources: Resources, input: MaterialBinding, legacyId?: s
   if (!legacyId) {
     if (kind === 'link' && !externalUrl(value)) throw new Error(LINK_HINT);
     const retainedPath = current && current.kind !== 'link' && current.value === value;
-    if (kind !== 'link' && !retainedPath && !/^(?:\/|~\/)/.test(value)) throw new Error('请选择本地文件、文件夹，或填写绝对路径、~/ 开头的路径');
+    if (kind !== 'link' && !retainedPath && !isLocalPath(value)) throw new Error('请选择本地文件、文件夹，或填写绝对路径、~/ 开头的路径');
   }
   const target = materialKey(kind, value);
   const matching = all.find(m => materialKey(m.kind, m.value) === target && m.id !== current?.id);

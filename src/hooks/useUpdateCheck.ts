@@ -1,3 +1,4 @@
+import { isWindows } from '../platform/system';
 import { useEffect } from 'react';
 import { create } from 'zustand';
 import { desktopBridge } from '../platform/desktop';
@@ -28,6 +29,7 @@ export const useUpdateStore = create<UpdateState>((set, get) => ({
   progress: 0,
   error: '',
   check: async (manual) => {
+    if (isWindows) return;
     const retry = manual && get().phase === 'failed';
     if (get().phase !== 'idle' && !retry) return;
     set({ phase: 'checking', error: '' });
@@ -81,7 +83,7 @@ export const useUpdateStore = create<UpdateState>((set, get) => ({
 export function useUpdateCheck(active: boolean) {
   const enabled = useSandglassStore((s) => s.settings.autoCheckUpdates);
   useEffect(() => {
-    if (!active || !enabled || !desktopBridge.isDesktop() || !shouldAutoCheck()) return;
+    if (isWindows || !active || !enabled || !desktopBridge.isDesktop() || !shouldAutoCheck()) return;
     const handle = window.setTimeout(() => {
       if (shouldAutoCheck()) void useUpdateStore.getState().check(false);
     }, 8000);

@@ -1,3 +1,4 @@
+import { keys } from '../platform/system';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
@@ -135,7 +136,7 @@ export function CommandPalette({ onTaskDetails }: { onTaskDetails?: (id: string)
         id: 'act-new-task',
         group: '操作',
         label: '新建任务',
-        hint: '⌘N',
+        hint: keys.create,
         icon: <Plus size={15} />,
         run: newTask,
       },
@@ -514,7 +515,7 @@ export function CommandPalette({ onTaskDetails }: { onTaskDetails?: (id: string)
                         <span className="flex shrink-0 flex-col text-right text-[10px] text-[var(--ink-muted)]">
                           {item.group === '已完成任务' && <span>已完成</span>}
                           {item.group === '专注' && <span><kbd>↵</kbd> {pickingNext ? '选择' : cmdkSwitch ? '换任务' : '开始专注'}</span>}
-                          {item.group !== '专注' ? <span><kbd>↵</kbd> 打开详情</span> : <span><kbd>⌘↵</kbd> 详情</span>}
+                          {item.group !== '专注' ? <span><kbd>↵</kbd> 打开详情</span> : <span><kbd>{keys.submit}</kbd> 详情</span>}
                         </span>
                       ) : <span className="sg-label shrink-0">{item.group}</span>}
                     </button>
@@ -532,7 +533,7 @@ export function CommandPalette({ onTaskDetails }: { onTaskDetails?: (id: string)
               ) : (
                 <>
                   <span>↵ 执行</span>
-                  <span>⌘N 新建任务</span>
+                  <span>{keys.create} 新建任务</span>
                 </>
               )}
             </div>

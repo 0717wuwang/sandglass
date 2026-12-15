@@ -1,0 +1,88 @@
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import App from '../App';
+import { useSandglassStore } from '../store/useSandglassStore';
+import { afterEach, expect, it, vi } from 'vitest';
+import { normalizeSnapshot } from '../data/normalize';
+import { createSeedSnapshot } from '../data/seed';
+import { materialKey, materialName, setMaterialHomeDirectory, writeDeliverable } from '../domain/deliverables';
+import { isLocalPath } from '../domain/localPath';
+import type { AgentClientInfo, AgentEnv } from '../platform/agentService';
+
+vi.mock('../components/hero/HeroScene', () => ({ HeroScene: () => null }));
+vi.hoisted(() => {
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Windows NT 10.0; Win64; x64)');
+});
+
+const initial = useSandglassStore.getState();
+
+afterEach(() => {
+  cleanup();
+  useSandglassStore.setState(initial, true);
+  setMaterialHomeDirectory(null);
+  vi.unstubAllGlobals();
+});
+
+it('保留中文路径原文，统一盘符和两种分隔符，支持主目录及网络共享', () => {
+  setMaterialHomeDirectory('D:\\用户\\甲\\');
+  const value = 'd:\\用户\\甲\\项目 A\\验收.pdf';
+  for (const path of ['D:/用户/甲/项目 A/验收.pdf', '~\\项目 A\\验收.pdf', '~/项目 A\\验收.pdf']) {
+    expect(materialKey('file', path)).toBe(materialKey('file', value));
+  }
+  expect(materialName('file', value)).toBe('验收.pdf');
+  expect(materialName('folder', '\\\\server\\共享\\报告\\')).toBe('报告');
+  expect(materialName('file', '/tmp/a\\b')).toBe('a\\b');
+  for (const invalid of ['D:report.pdf', '\\report.pdf', '\\\\server', '..\\a']) {
+    expect(isLocalPath(invalid)).toBe(false);
+  }
+  const seed = createSeedSnapshot();
+  const p = seed.projects.find(p => p.deliverables.length)!;
+  const paths = [value, '\\\\files\\资料\\Plan.txt', '//files/资料/plan.txt'];
+  const changed = writeDeliverable(p, seed.notes, p.deliverables[0].id, {
+    materials: paths.map(value => ({ kind: 'file', value, name: materialName('file', value), evidence: true })),
+  }).project;
+  const reloaded = normalizeSnapshot({ ...seed, projects: [changed] }).projects[0];
+  expect(reloaded.localPaths.map(p => p.path)).toEqual(expect.arrayContaining(paths));
+  expect(new Set(reloaded.deliverables[0].materialRefs.map(r => r.id)).size).toBe(3);
+});
+
+it('Windows 提示使用 Ctrl 和资源管理器，MCP 登记保留空格、单引号与反斜杠', async () => {
+  const { keys, fileManager } = await import('../platform/system');
+  expect(keys).toEqual({ search: 'Ctrl+K', create: 'Ctrl+N', submit: 'Ctrl+Enter', sidebar: 'Ctrl+B' });
+  expect(fileManager).toBe('文件资源管理器');
+  const { setupFor } = await import('../platform/agentSetup');
+  const env: AgentEnv = {
+    node: { ok: true, path: 'C:\\Program Files\\nodejs\\node.exe', version: 'v22.14.0' },
+    clients: [], bridgePath: "D:\\流沙\\Sam's Data\\sandglass-mcp.mjs",
+  };
+  const client: AgentClientInfo = {
+    id: 'codex', name: 'Codex', configPath: 'D:\\用户\\.codex\\config.toml', installed: true,
+    commandPath: 'D:\\用户\\codex.cmd', setupBlocker: null, registered: false, stale: false,
+    localOnly: [], registrations: [],
+  };
+  const cli = setupFor(client, env)!;
+  expect(cli.language).toBe('powershell');
+  expect(cli.text).toBe("& 'D:\\用户\\codex.cmd' mcp add sandglass -- 'C:\\Program Files\\nodejs\\node.exe' 'D:\\流沙\\Sam''s Data\\sandglass-mcp.mjs'");
+  expect(setupFor({ ...client, commandPath: null }, env)?.text).toContain(JSON.stringify(env.bridgePath));
+  const json = setupFor({ ...client, id: 'cursor' }, env)!;
+  expect(JSON.parse(json.text).mcpServers.sandglass.args).toEqual([env.bridgePath]);
+});
+
+it('Windows 设置隐藏 Mac 更新入口，Ctrl+B 切换侧栏且不抢输入法按键', async () => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+  const snapshot = createSeedSnapshot();
+  useSandglassStore.setState({
+    ...snapshot, phase: 'ready', view: 'settings', hydrate: async () => {},
+    initTimer: async () => () => {}, persist: async () => {},
+    settings: { ...snapshot.settings, onboarded: true, autoCheckUpdates: true },
+  });
+  render(<App />);
+  expect(await screen.findByText('Windows 测试版，暂不提供应用内更新')).toBeInTheDocument();
+  expect(screen.queryByText('启动时自动检查更新')).toBeNull();
+  expect(screen.getByText('Ctrl+K')).toBeInTheDocument();
+  const sidebar = screen.getByLabelText('收起侧栏');
+  const key = { key: 'b', code: 'KeyB', ctrlKey: true };
+  fireEvent.keyDown(window, { ...key, isComposing: true });
+  expect(sidebar).toHaveAttribute('aria-label', '收起侧栏');
+  fireEvent.keyDown(window, key);
+  expect(sidebar).toHaveAttribute('aria-label', '展开侧栏');
+});

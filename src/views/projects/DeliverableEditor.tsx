@@ -1,3 +1,4 @@
+import { pathHint } from '../../platform/system';
 import { useRef, useState } from 'react';
 import { FolderOpen, Plus, X } from 'lucide-react';
 import { DateField } from '../../components/DateField';
@@ -83,7 +84,7 @@ export function DeliverableEditor({ project, item, section, onClose, defaultMile
                 options={row.kind === 'path' ? [...kinds, { value: 'path', label: '本地路径' }] : [...kinds]}/>
               <input className={field} data-row={row.key} aria-label={'材料名称 ' + (i+1)} autoFocus={section === 'materials' && i === 0} value={row.name} placeholder="材料名称" onChange={e => change(row.key, { name: e.target.value })}/>
               <button type="button" tabIndex={0} aria-label={'移除材料 ' + (i+1)} onClick={() => setMaterials(rows => rows.filter(r => r.key !== row.key))}><X size={14}/></button></div>
-            <div className="flex items-center gap-2"><input className={field} aria-label={'链接或路径 ' + (i+1)} required placeholder={row.kind === 'link' ? 'https://… 或应用链接' : '绝对路径或 ~/…'} value={row.value} onChange={e => change(row.key, { value: e.target.value })}/>
+            <div className="flex items-center gap-2"><input className={field} aria-label={'链接或路径 ' + (i+1)} required placeholder={row.kind === 'link' ? 'https://… 或应用链接' : pathHint} value={row.value} onChange={e => change(row.key, { value: e.target.value })}/>
               {row.kind === 'path' && <Select ariaLabel="更换本地材料" variant="ghost" className="shrink-0" tabIndex={0} value="" display="更换" align="end"
                 options={[{ value: 'file', label: '选择文件' }, { value: 'folder', label: '选择文件夹' }]}
                 onChange={kind => void pick(row, kind === 'folder' ? 'folder' : 'file')}/>}

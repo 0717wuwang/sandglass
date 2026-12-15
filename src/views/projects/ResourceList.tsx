@@ -1,3 +1,5 @@
+import { pathHint } from '../../platform/system';
+import { pathForDisplay } from '../../domain/localPath';
 import { LocalMaterial } from './LocalMaterial';
 import { MaterialReuse } from './MaterialReuse';
 import { useState } from 'react';
@@ -55,7 +57,7 @@ function EditRow({ project, item, onSave, onCancel }: { project: Project; item: 
           if (!externalUrl(v)) { showToast(LINK_HINT); return; }
           onSave({ ...item, label: label.trim() || v, url: v, kind: linkKind });
         } else {
-          onSave({ ...item, label: label.trim() || v.split('/').pop() || item.label, path: v, kind: kind as LocalResource['kind'] });
+          onSave({ ...item, label: label.trim() || pathForDisplay(v).split('/').pop() || item.label, path: v, kind: kind as LocalResource['kind'] });
         }
       }}
       onKeyDown={(e) => {
@@ -69,7 +71,7 @@ function EditRow({ project, item, onSave, onCancel }: { project: Project; item: 
       <input autoFocus value={label} onChange={(e) => setLabel(e.target.value)} placeholder="名称" aria-label="名称"
         className={field} style={{ background: 'var(--bg-surface)', color: 'var(--ink-primary)' }} />
       <input value={value} onChange={(e) => setValue(e.target.value)} aria-label={isLink(item) ? '网址' : '路径'}
-        placeholder={isLink(item) ? 'https://…' : '~/Projects/my-repo 或绝对路径'}
+        placeholder={isLink(item) ? 'https://…' : pathHint}
         className={field + ' font-mono-num'} style={{ background: 'var(--bg-surface)', color: 'var(--ink-primary)' }} />
       <div className="flex items-center justify-end gap-1.5 sm:col-span-2">
         {!isLink(item) && <button type="button" onClick={() => void pick()} className="sg-link mr-auto text-xs">重新选择位置</button>}

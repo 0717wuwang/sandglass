@@ -1,3 +1,4 @@
+import { keys } from '../platform/system';
 import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react';
 import { flushSync } from 'react-dom';
 import {
@@ -958,7 +959,7 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
 
           <div className="flex items-center gap-2">
             <span className="font-mono-num hidden text-[11px] sm:inline" style={{ color: 'var(--ink-muted)' }}>
-              ⌘↵ 保存
+              {keys.submit} 保存
             </span>
             <button
               type="button"

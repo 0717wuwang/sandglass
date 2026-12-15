@@ -61,7 +61,8 @@ fn check_key(hash: &str) -> Result<(), Failure> {
 }
 
 fn checked_dir(dir: &Path) -> Result<(), Failure> {
-    if !fs::symlink_metadata(dir)?.is_dir() {
+    let meta = fs::symlink_metadata(dir)?;
+    if !meta.is_dir() || is_link(&meta) {
         return Err(Failure::Outside);
     }
     Ok(())
@@ -71,7 +72,8 @@ pub(super) fn existing(dir: &Path, hash: &str) -> Result<PathBuf, Failure> {
     check_key(hash)?;
     checked_dir(dir)?;
     let file = dir.join(hash);
-    if !fs::symlink_metadata(&file)?.is_file() {
+    let meta = fs::symlink_metadata(&file)?;
+    if !meta.is_file() || is_link(&meta) {
         return Err(Failure::Outside);
     }
     Ok(file)

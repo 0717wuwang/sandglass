@@ -1,3 +1,4 @@
+import { isWindows } from './system';
 import { Channel, invoke } from '@tauri-apps/api/core';
 import { desktopBridge } from './desktop';
 
@@ -89,7 +90,7 @@ export async function fetchLatestRelease(current = APP_VERSION): Promise<UpdateC
 }
 
 export function supportsAppUpdate() {
-  return desktopBridge.isDesktop() && !import.meta.env.DEV;
+  return !isWindows && desktopBridge.isDesktop() && !import.meta.env.DEV;
 }
 
 export async function installRelease(version: string, onProgress: (percent: number) => void) {

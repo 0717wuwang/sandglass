@@ -10,7 +10,7 @@
  * ============================================================ */
 :root {
   --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'Inter',
-    'PingFang SC', 'Hiragino Sans GB', sans-serif;
+    'PingFang SC', 'Hiragino Sans GB', 'Segoe UI', 'Microsoft YaHei UI', sans-serif;
   --font-mono: 'SF Mono', ui-monospace, Menlo, monospace;
 
   --dur-fast: 110ms;

@@ -114,7 +114,7 @@ mod tests {
                 .execute(&mut connection)
                 .await
                 .expect("create table");
-            drop(connection);
+            connection.close().await.expect("close test database");
 
             let result = execute_transaction_at(
                 &url,
@@ -139,7 +139,7 @@ mod tests {
                 .expect("count")
                 .get("count");
             assert_eq!(count, 0);
-            drop(connection);
+            connection.close().await.expect("close test database");
             std::fs::remove_file(path).expect("remove test database");
         });
     }

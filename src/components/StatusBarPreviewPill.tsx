@@ -1,3 +1,4 @@
+import { isWindows, trayName } from '../platform/system';
 import { useMemo } from 'react';
 import { CircleHelp } from 'lucide-react';
 import { MOTIFS } from '../domain/motifs';
@@ -32,10 +33,10 @@ export function StatusBarPreviewPill({
 
   // 顶栏缩写看不懂时悬停看说明（F0：看不懂的数字旁边放小问号）
   const help = [
-    '和 macOS 菜单栏上显示的一样，点一下预览菜单栏面板',
+    isWindows ? '鼠标悬停在系统托盘图标上也能看到这些信息，点一下预览快捷面板' : '和 macOS 菜单栏上显示的一样，点一下预览菜单栏面板',
     `${MOTIFS[settings.motif].statusVerb} x/y：x 是今天完成的任务数，y 是 x 加上「今天要做」中未完成的任务数。临时待办单独计数`,
     '项目名 + 天数：最近截止（或置顶）的项目还剩几天，「超」表示已超期',
-    '显示哪些，在「设置 › macOS 状态栏」里挑',
+    `显示哪些，在「设置 › ${trayName}」里挑`,
   ].join('\n');
 
   return (

@@ -34,6 +34,14 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             desktop::setup_tray(app)?;
+            #[cfg(windows)]
+            {
+                use tauri::Manager;
+                if let Some(orb) = app.get_webview_window("orb") {
+                    // Avoid the native border around a transparent undecorated window.
+                    let _ = orb.set_shadow(false);
+                }
+            }
             timer::spawn_ticker(app.handle().clone());
             reminders::spawn_scheduler(app.handle().clone());
             Ok(())

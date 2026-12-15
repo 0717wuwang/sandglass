@@ -74,6 +74,30 @@ fn browse_only_visible_descendants_of_bound_directory() {
     );
 }
 
+#[cfg(windows)]
+#[test]
+fn windows_material_paths_and_junctions_stay_in_scope() {
+    let d = tempfile::tempdir().unwrap();
+    let root = d.path().join("项目 A");
+    let folder = root.join("资料");
+    fs::create_dir_all(&folder).unwrap();
+    let file = folder.join("报告 %.txt");
+    fs::write(&file, "进度").unwrap();
+    let link = root.join("linked");
+    let status = std::process::Command::new("cmd.exe")
+        .args(["/d", "/c", "mklink", "/J"]).arg(&link).arg(&folder).status().unwrap();
+    assert!(status.success());
+    assert_eq!(directory::list(&root, 0).unwrap().entries.len(), 1);
+    for name in [r"linked\报告 %.txt", r"资料\..\报告 %.txt", r"资料\报告 %.txt:other", r"C:\other"] {
+        assert_eq!(checked_path(&root, name, "folder"), Err(Failure::Outside));
+    }
+    let path = checked_path(&root, "资料/报告 %.txt", "folder").unwrap();
+    assert_eq!(path, file.canonicalize().unwrap());
+    assert!(matches!(text_preview(&path), Ok(ResultView::Text { text, .. }) if text == "进度"));
+    assert_eq!(crate::desktop::local_path(r"~\资料").unwrap(), std::env::home_dir().unwrap().join("资料"));
+    assert!(crate::desktop::local_path("C:relative").is_err());
+}
+
 #[test]
 fn folder_first_and_bounded_pages() {
     let d = Scratch::new();

@@ -1,3 +1,4 @@
+import { fileManager } from '../../platform/system';
 import { memo, useLayoutEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Ellipsis, ExternalLink, FileText, Folder, FolderOpen, RefreshCw } from 'lucide-react';
 import { AnchoredPopover } from '../../components/AnchoredPopover';
@@ -20,7 +21,7 @@ export function MaterialActions({ name, relative, read }: { name: string; relati
       onClick={() => setOpen(!open)}><Ellipsis size={14}/></button>
     {open && <AnchoredPopover anchor={anchor} open width={182} label="材料操作" onClose={() => setOpen(false)}>
       <button type="button" className="sg-menu-item w-full hover:bg-[var(--bg-hover)]" onClick={() => choose('open')}><ExternalLink size={13}/>用默认应用打开</button>
-      <button type="button" className="sg-menu-item w-full hover:bg-[var(--bg-hover)]" onClick={() => choose('reveal')}><FolderOpen size={13}/>在访达中显示</button>
+      <button type="button" className="sg-menu-item w-full hover:bg-[var(--bg-hover)]" onClick={() => choose('reveal')}><FolderOpen size={13}/>在{fileManager}中显示</button>
     </AnchoredPopover>}
   </>;
 }

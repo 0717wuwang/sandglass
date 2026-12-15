@@ -1,3 +1,4 @@
+import { isWindows } from '../platform/system';
 import { Fragment, useRef } from 'react';
 import { Pause } from 'lucide-react';
 import { MotifIcon } from '../components/MotifIcon';
@@ -47,7 +48,7 @@ export function OrbView({
       tabIndex={0}
       aria-label={`${face.label}。点击展开工作台`}
       title={face.label}
-      className="sg-orb"
+      className={isWindows ? 'sg-orb sg-orb-windows' : 'sg-orb'}
       onPointerDown={(e) => {
         if (e.button !== 0) return;
         press.current = { x: e.clientX, y: e.clientY };

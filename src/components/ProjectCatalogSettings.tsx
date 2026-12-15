@@ -1,3 +1,4 @@
+import { keys } from '../platform/system';
 import { useState } from 'react';
 import { Plus, Trash2, X } from 'lucide-react';
 import { normalizePhaseDays, projectTagUsage, templateDays, type ProjectTemplate } from '../domain/projectTemplates';
@@ -198,7 +199,7 @@ export function ProjectCatalogSettings() {
           分类
         </div>
         <div className="mb-2.5 text-[11.5px]" style={{ color: 'var(--ink-muted)' }}>
-          分类会显示在甘特图和 ⌘K 里。点名称可改名，使用该分类的项目和模板会一起更新。
+          分类会显示在甘特图和 {keys.search} 里。点名称可改名，使用该分类的项目和模板会一起更新。
         </div>
         <TagManager />
       </div>

@@ -1,3 +1,5 @@
+import { pathHint } from '../../platform/system';
+import { pathForDisplay } from '../../domain/localPath';
 import { useLayoutEffect, useState } from 'react';
 import { FolderOpen, Link2, Trash2 } from 'lucide-react';
 import { DateRangeField } from '../../components/DateField';
@@ -51,7 +53,7 @@ export function ProjectSettingsPanel({ project, focusSource }: { project: Projec
       setPathValue(picked);
       setPathKind(directory ? 'folder' : 'file');
       if (!pathLabel) {
-        setPathLabel(picked.split('/').pop() || (directory ? '本地目录' : '本地文件'));
+        setPathLabel(pathForDisplay(picked).split('/').pop() || (directory ? '本地目录' : '本地文件'));
       }
     } else {
       showToast('浏览器预览模式下请直接粘贴本机路径；打包后的桌面端支持原生系统选择器');
@@ -205,7 +207,7 @@ export function ProjectSettingsPanel({ project, focusSource }: { project: Projec
               e.preventDefault();
               if (!pathValue.trim()) return;
               void addLocalResource(project.id, {
-                label: pathLabel || pathValue.split('/').pop() || '本地目录',
+                label: pathLabel || pathForDisplay(pathValue).split('/').pop() || '本地目录',
                 path: pathValue,
                 kind: pathKind,
               });
@@ -224,7 +226,7 @@ export function ProjectSettingsPanel({ project, focusSource }: { project: Projec
             <input
               value={pathValue}
               onChange={(e) => setPathValue(e.target.value)}
-              placeholder="~/Projects/my-repo 或绝对路径"
+              placeholder={pathHint}
               className="font-mono-num rounded-[var(--radius-sm)] px-2.5 py-1.5 text-xs outline-none"
               style={{ background: 'var(--badge-bg)', color: 'var(--ink-primary)' }}
             />

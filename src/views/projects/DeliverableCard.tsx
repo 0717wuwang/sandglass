@@ -1,3 +1,4 @@
+import { pathForDisplay } from '../../domain/localPath';
 import { Mark } from '../../components/DeliveryMaterial';
 import { imageType, materialDirectory } from '../../domain/delivery';
 import { useDeliveryDraft } from './useDeliveryDraft';
@@ -60,7 +61,7 @@ export function DeliverableCard({ project, item: d, tasks, work, waiting, target
   const locals = materials.filter(m => m.kind !== 'link');
   const pictures = locals.filter(imageType);
   const showFiles = (d.status === 'review' && locals.length > 0) || (d.status !== 'delivered' && pictures.length > 0);
-  const compare = pictures.length > 1 || new Set(locals.map(m => m.value.split('/').pop())).size < locals.length;
+  const compare = pictures.length > 1 || new Set(locals.map(m => pathForDisplay(m.value).split('/').pop())).size < locals.length;
   const canReview = d.status === 'review' && project.status !== 'done';
   const compact = !expanded && !grid && materials.length > 3;
   const visibleMaterials = compact ? [...pictures, ...locals.filter(m => !imageType(m))].slice(0, 3) : materials;

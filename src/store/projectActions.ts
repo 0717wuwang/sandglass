@@ -1,3 +1,4 @@
+import { pathForDisplay } from '../domain/localPath';
 import { deliveryTrace } from '../domain/delivery';
 import { deliveryChanges } from '../domain/activity';
 import { copyImpact, offerCopyCleanup } from './deliveryCopies';
@@ -597,7 +598,7 @@ export function createProjectActions(set: SetStore, get: GetStore, agent?: strin
       if (!res.path.trim()) return;
       const item: LocalResource = {
         id: uid('lp'),
-        label: res.label.trim() || res.path.split('/').pop() || '本地目录',
+        label: res.label.trim() || pathForDisplay(res.path).split('/').pop() || '本地目录',
         path: res.path.trim(),
         kind: res.kind,
       };

@@ -1,3 +1,4 @@
+import { pathForDisplay } from '../domain/localPath';
 import { useMaterialThumbnail } from './useMaterialThumbnail';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Check, FileText, FolderOpen, LoaderCircle, Search, X } from 'lucide-react';
@@ -62,7 +63,7 @@ export function DeliveryPreview({ target, kind, label, children }: {
 export function FileLabel({ m, stamp }: { m: DeliveryMaterial; stamp?: FileStamp | null | string }) {
   const local = m.kind !== 'link';
   const file = local ? materialName(m.kind, m.value) : m.name;
-  const dir = local ? m.value.replace(/\/+$/, '').slice(0, -file.length).replace(/\/$/, '') || '/' : m.value;
+  const dir = local ? pathForDisplay(m.value).slice(0, -file.length).replace(/\/$/, '') || '/' : m.value;
   return <span className="block min-w-0 flex-1 space-y-0.5 text-left">
     <span className="block truncate text-[13px] font-semibold" title={m.name}>{file}</span>
     <bdi dir="rtl" className="block truncate text-left text-[11.5px] text-[var(--ink-secondary)]" title={m.value}><bdi dir="ltr">{dir}</bdi></bdi>

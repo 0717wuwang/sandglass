@@ -1,3 +1,4 @@
+import { pathForDisplay } from './localPath';
 import type { Activity } from './activity';
 import type { Deliverable, DeliveryMaterial, DeliveryRecord, DeliveryTrace, Project, Task } from './types';
 import { formatTimeHHMM, isoDateOfTs } from '../utils/date';
@@ -28,10 +29,10 @@ export function imageType(m: DeliveryMaterial) {
 
 // 从最近的父目录起显示，遇到同名同目录才增加一级。
 export function materialDirectory(m: DeliveryMaterial, siblings: DeliveryMaterial[]) {
-  const parts = m.value.replace(/\/+$/, '').split('/');
+  const parts = pathForDisplay(m.value).split('/');
   const name = parts.pop();
   const others = siblings.filter(s => s.id !== m.id && s.kind !== 'link')
-    .map(s => s.value.replace(/\/+$/, '').split('/')).filter(p => p.pop() === name);
+    .map(s => pathForDisplay(s.value).split('/')).filter(p => p.pop() === name);
   let count = 1;
   while (count < parts.length && others.some(p => p.slice(-count).join('/') === parts.slice(-count).join('/'))) count++;
   return parts.slice(-count).join('/') || '/';

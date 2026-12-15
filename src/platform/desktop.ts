@@ -1,3 +1,4 @@
+import { isWindows } from './system';
 import { externalUrl } from '../domain/deliverables';
 import { invoke } from '@tauri-apps/api/core';
 import { isTauriRuntime } from '../data/repository';
@@ -35,7 +36,7 @@ export const desktopBridge = {
   },
 
   async setBadgeCount(count: number): Promise<void> {
-    if (!isTauriRuntime()) return;
+    if (isWindows || !isTauriRuntime()) return;
     try {
       const { getCurrentWindow } = await import('@tauri-apps/api/window');
       await getCurrentWindow().setBadgeCount(count > 0 ? count : undefined);

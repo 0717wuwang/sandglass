@@ -1,3 +1,4 @@
+import { isWindows, keys } from '../platform/system';
 import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { ArrowRight, Check } from 'lucide-react';
@@ -66,7 +67,7 @@ export function Onboarding() {
               欢迎使用{copy.name}
             </motion.h1>
             <motion.p variants={tm.item} className="mt-2 max-w-[460px] text-[13px] leading-relaxed" style={{ color: 'var(--ink-secondary)' }}>
-              把几个长期项目放在一张桌上：专注计时、阶段推进、交付验收和每日复盘，全部只存在这台 Mac 上。先挑一个你看着舒服的样子。
+              把几个长期项目放在一张桌上：专注计时、阶段推进、交付验收和每日复盘，全部只存在本机。先挑一个你看着舒服的样子。
             </motion.p>
 
             <motion.div variants={tm.item} className="mt-6 grid w-full grid-cols-4 gap-2.5">
@@ -183,8 +184,8 @@ export function Onboarding() {
 
             <motion.ul variants={tm.item} className="mt-5 flex flex-wrap justify-center gap-x-5 gap-y-1.5 text-[11.5px]" style={{ color: 'var(--ink-muted)' }}>
               <li>首页向下滚动 / ↓ 展开推进视图</li>
-              <li>⌘K 搜索项目、任务、笔记</li>
-              <li>点菜单栏图标随时开始专注</li>
+              <li>{keys.search} 搜索项目、任务、笔记</li>
+              <li>点{isWindows ? '系统托盘' : '菜单栏'}图标随时开始专注</li>
               <li>侧栏底部「使用指南」随时重看</li>
             </motion.ul>
 

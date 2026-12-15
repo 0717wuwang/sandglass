@@ -93,28 +93,44 @@ fn random_token() -> Result<String, String> {
 }
 
 #[cfg(windows)]
-fn restrict_config(path: &std::path::Path) -> Result<(), String> {
-    use std::os::windows::process::CommandExt;
-    use std::process::Command;
-    let system = PathBuf::from(std::env::var_os("SystemRoot").ok_or("找不到 Windows 系统目录")?).join("System32");
-    let run = |name: &str| {
-        let mut cmd = Command::new(system.join(name));
-        cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
-        cmd
+fn restrict_config(file: &fs::File) -> windows::core::Result<()> {
+    use std::os::windows::io::AsRawHandle;
+    use windows::Win32::{
+        Foundation::{CloseHandle, HANDLE},
+        Security::{
+            Authorization::{SetSecurityInfo, SE_FILE_OBJECT},
+            AddAccessAllowedAce, GetTokenInformation, InitializeAcl, TokenUser, ACL_REVISION,
+            DACL_SECURITY_INFORMATION, PROTECTED_DACL_SECURITY_INFORMATION, TOKEN_QUERY, TOKEN_USER,
+        },
+        Storage::FileSystem::FILE_ALL_ACCESS,
+        System::Threading::{GetCurrentProcess, OpenProcessToken},
     };
-    let who = run("whoami.exe").args(["/user", "/fo", "csv", "/nh"])
-        .output().map_err(|e| e.to_string())?;
-    let text = String::from_utf8_lossy(&who.stdout);
-    let sid = text.trim().rsplit(',').next().unwrap_or("").trim_matches('"');
-    if !who.status.success() || !sid.starts_with("S-1-") || !sid[2..].bytes().all(|c| c.is_ascii_digit() || c == b'-') {
-        return Err("无法识别当前 Windows 账户".into());
+
+    // Each aligned buffer fits the header and one maximum-sized Windows SID (68 bytes).
+    let mut user = [0u64; 16];
+    let mut acl = [0u64; 16];
+    let mut token = HANDLE::default();
+    let mut length = 0;
+    // SAFETY: the buffers stay alive through SetSecurityInfo. The kernel returns a TOKEN_USER
+    // whose SID points inside user. Only close our process token, never the borrowed file handle.
+    unsafe {
+        OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token)?;
+        let result = GetTokenInformation(
+            token, TokenUser, Some(user.as_mut_ptr().cast()),
+            std::mem::size_of_val(&user) as u32, &mut length,
+        );
+        CloseHandle(token)?;
+        result?;
+        let sid = (*user.as_ptr().cast::<TOKEN_USER>()).User.Sid;
+        let dacl = acl.as_mut_ptr().cast();
+        InitializeAcl(dacl, std::mem::size_of_val(&acl) as u32, ACL_REVISION)?;
+        AddAccessAllowedAce(dacl, ACL_REVISION, FILE_ALL_ACCESS.0, sid)?;
+        SetSecurityInfo(
+            HANDLE(file.as_raw_handle()), SE_FILE_OBJECT,
+            DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
+            None, None, Some(dacl), None,
+        ).ok()
     }
-    let acl = run("icacls.exe").arg(path).args(["/inheritance:r", "/grant:r", &format!("*{sid}:F")])
-        .output().map_err(|e| e.to_string())?;
-    if !acl.status.success() {
-        return Err("无法将 Agent 连接文件限制为仅当前账户访问".into());
-    }
-    Ok(())
 }
 
 fn write_config(path: &PathBuf, port: u16, token: &str) -> Result<(), String> {
@@ -137,11 +153,12 @@ fn write_config(path: &PathBuf, port: u16, token: &str) -> Result<(), String> {
     #[cfg(windows)]
     {
         use std::os::windows::fs::OpenOptionsExt;
-        opts.share_mode(0);
+        use windows::Win32::{Foundation::GENERIC_WRITE, Storage::FileSystem::WRITE_DAC};
+        opts.access_mode(GENERIC_WRITE.0 | WRITE_DAC.0).share_mode(0);
     }
     let mut file = opts.open(path).map_err(|e| format!("无法写入 agent.json：{e}"))?;
     #[cfg(windows)]
-    restrict_config(path)?;
+    restrict_config(&file).map_err(|e| format!("无法将 Agent 连接文件限制为当前账户访问：{e}"))?;
     file.write_all(body.as_bytes()).map_err(|e| format!("无法写入 agent.json：{e}"))?;
     Ok(())
 }
@@ -387,6 +404,17 @@ mod tests {
             v
         });
         assert!(roundtrip(raw).is_err());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn can_write_and_replace_private_connection_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("agent.json");
+        for _ in 0..2 {
+            write_config(&path, 12345, "test-only").unwrap();
+            assert!(fs::metadata(&path).unwrap().len() > 0);
+        }
     }
 
     #[test]

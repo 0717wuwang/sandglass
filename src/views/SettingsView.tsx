@@ -1,3 +1,4 @@
+import { fileManager, isWindows, keys, trayName } from '../platform/system';
 import { CopyBackupRow } from '../components/CopyBackupRow';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { motion } from 'framer-motion';
@@ -437,7 +438,7 @@ export function SettingsView() {
       </Section>
 
       {/* ==================== 侧栏 ==================== */}
-      <Section title="侧栏" hint="拖动调整顺序，点眼睛显示或隐藏；隐藏的页面仍可以用 ⌘K 打开">
+      <Section title="侧栏" hint={`拖动调整顺序，点眼睛显示或隐藏；隐藏的页面仍可以用 ${keys.search} 打开`}>
         <NavSettings />
       </Section>
 
@@ -447,7 +448,7 @@ export function SettingsView() {
       </Section>
 
       {/* ==================== 提醒 ==================== */}
-      <Section title="提醒" hint="用 macOS 系统通知；窗口收进状态栏后照样准点。">
+      <Section title="提醒" hint="使用系统通知，关闭窗口后仍可在后台提醒">
         <Row label="交付提前提醒" hint="交付物到期前几天进首页「需要注意」。填 0 时只算今天到期和已过期的。">
           <DeliverableLookaheadField />
         </Row>
@@ -499,7 +500,7 @@ export function SettingsView() {
       </Section>
 
       {/* ==================== 状态栏 ==================== */}
-      <Section title="macOS 状态栏" toc="状态栏" hint="选择菜单栏上显示什么；左键点击状态栏图标打开快捷面板。">
+      <Section title={trayName} toc={isWindows ? trayName : "状态栏"} hint={isWindows ? "选择悬停提示的内容，左键点击托盘图标打开快捷面板" : "选择菜单栏上显示什么；左键点击状态栏图标打开快捷面板。"}>
         <div className="mb-2 flex items-center gap-2 rounded-[var(--radius-md)] px-3 py-2 text-xs" style={{ background: 'var(--bg-surface)', border: '1px solid var(--hairline)' }}>
           <span className="sg-label">预览</span>
           <span className="font-mono-num inline-flex items-center gap-1.5" style={{ color: 'var(--ink-primary)' }}>
@@ -553,10 +554,10 @@ export function SettingsView() {
 
       {/* ==================== 桌面与数据 ==================== */}
       <Section title="桌面与数据" hint="所有数据只保存在本机。">
-        <Row label="关闭窗口后驻留状态栏" hint="计时会在后台继续">
+        <Row label={isWindows ? '关闭窗口后驻留系统托盘' : '关闭窗口后驻留状态栏'} hint="计时会在后台继续">
           <Toggle
             checked={settings.closeToTray}
-            label="关闭窗口后驻留状态栏"
+            label={isWindows ? '关闭窗口后驻留系统托盘' : '关闭窗口后驻留状态栏'}
             onChange={(v) => void desktopBridge.setCloseToTray(v).then((res) => updateSettings({ closeToTray: res }))}
           />
         </Row>
@@ -600,7 +601,7 @@ export function SettingsView() {
           <Row label="数据目录">
             <button type="button" onClick={() => void desktopBridge.openDataDirectory()} className={quietBtn}>
               <FolderOpen size={13} />
-              在访达中打开
+              在{fileManager}中打开
             </button>
           </Row>
         )}
@@ -628,10 +629,16 @@ export function SettingsView() {
 
       {/* ==================== 关于与更新 ==================== */}
       <Section title="关于与更新">
-        <AppUpdateRow className={quietBtn} />
-        <Row label="启动时自动检查更新" hint="每天最多查一次；有新版只在右下角提示，不打扰">
-          <Toggle checked={settings.autoCheckUpdates} label="启动时自动检查更新" onChange={(v) => void updateSettings({ autoCheckUpdates: v })} />
-        </Row>
+        {isWindows ? (
+          <Row label={`流沙 · Sandglass ${APP_VERSION}`} hint="Windows 测试版，暂不提供应用内更新">
+            <span>Windows x64</span>
+          </Row>
+        ) : <>
+          <AppUpdateRow className={quietBtn} />
+          <Row label="启动时自动检查更新" hint="每天最多查一次；有新版只在右下角提示，不打扰">
+            <Toggle checked={settings.autoCheckUpdates} label="启动时自动检查更新" onChange={(v) => void updateSettings({ autoCheckUpdates: v })} />
+          </Row>
+        </>}
         <Row label="帮助">
           <AboutLinks className={quietBtn} />
         </Row>

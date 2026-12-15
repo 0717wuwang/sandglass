@@ -1,3 +1,4 @@
+import { pathForDisplay } from '../../domain/localPath';
 import { useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Dialog } from '../../components/Dialog';
@@ -25,7 +26,7 @@ export function LocalMaterial(props: Props) {
 function BoundMaterial({ projectId, item, menu, settings, floating, children, preview }: Props) {
   if (!preview && (menu || settings)) {
     const material = { id: item.id, value: item.path, kind: item.kind, name: item.label, evidence: false };
-    if (imageType(material)) preview = { material, directory: item.path.split('/').at(-2) || '/' };
+    if (imageType(material)) preview = { material, directory: pathForDisplay(item.path).split('/').at(-2) || '/' };
   }
   const thumb = useMaterialThumbnail(projectId, preview?.material, undefined, true);
   const picture = preview && imageType(preview.material);

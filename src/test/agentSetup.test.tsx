@@ -68,7 +68,7 @@ describe('本地 Agent 接入', () => {
     expect(prompt).toContain(`'/opt/homebrew/bin/pi' mcp add sandglass -- '${nodePath}'`);
     expect(prompt).toContain(`'${bridgePath.replace("'", `'"'"'`)}'`);
     expect(prompt).not.toMatch(/Cursor|Codex|\/Applications\/Sandglass\.app/);
-    expect(screen.getByText('已复制')).toBeInTheDocument();
+    expect(await screen.findByText('已复制')).toBeInTheDocument();
   });
 
   it('旧版 Pi 显示升级提示，并且不提供不支持的命令', async () => {

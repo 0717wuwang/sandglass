@@ -1,3 +1,4 @@
+import { keys } from '../../platform/system';
 import { ResumePromptBand } from '../../components/ResumePromptBand';
 import { motion } from 'framer-motion';
 import { ArrowDown, Moon, Sun } from 'lucide-react';
@@ -42,7 +43,7 @@ export function CalmHome({ m, onExpand }: { m: HomeModel; onExpand: () => void }
             style={{ border: '1px solid var(--hairline-strong)', color: 'var(--ink-muted)' }}
             aria-label="搜索或命令"
           >
-            ⌘K
+            {keys.search}
           </button>
           <button
             type="button"

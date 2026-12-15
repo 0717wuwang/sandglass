@@ -1,3 +1,5 @@
+import { fileManager } from '../../platform/system';
+import { pathForDisplay } from '../../domain/localPath';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight, Download, ExternalLink, FolderOpen, Minus, Plus, X } from 'lucide-react';
@@ -88,7 +90,7 @@ export function MaterialPreview({ selection, onClose }: {
   selection: { target: MaterialTarget; preview: Preview }; onClose: () => void;
 }) {
   const { target, preview } = selection;
-  const name = (target.relative || target.root).split('/').pop()!;
+  const name = (target.relative || pathForDisplay(target.root)).split('/').pop()!;
   const close = useRef<HTMLButtonElement>(null);
   const [error, setError] = useState('');
   useEffect(() => { close.current?.focus({ preventScroll: true }); }, []);
@@ -100,9 +102,9 @@ export function MaterialPreview({ selection, onClose }: {
     <div className="flex items-center gap-2 border-b border-[var(--hairline)] px-4 py-2">
       <div className="min-w-0 flex-1">
         <h3 className="truncate text-sm font-semibold">{target.copy ? '交付副本 · ' : target.receipt ? '当前原件 · ' : ''}{name}</h3>
-        <p className="truncate text-[11px] text-[var(--ink-muted)]">{target.copy ? '流沙留存 · 已核对内容摘要' : [target.root, target.relative].filter(Boolean).join('/')}</p>
+        <p className="truncate text-[11px] text-[var(--ink-muted)]">{target.copy ? '流沙留存 · 已核对内容摘要' : target.relative ? `${pathForDisplay(target.root)}/${target.relative}` : target.root}</p>
       </div>
-      <button type="button" className="sg-menu-item shrink-0" title="在访达中显示" aria-label="在访达中显示" onClick={() => external('reveal')}><FolderOpen size={14}/></button>
+      <button type="button" className="sg-menu-item shrink-0" title={`在${fileManager}中显示`} aria-label={`在${fileManager}中显示`} onClick={() => external('reveal')}><FolderOpen size={14}/></button>
       {target.copy ? <button type="button" className="sg-menu-item shrink-0" onClick={() => external('saveCopy')}><Download size={14}/>另存副本</button> : <button type="button" className="sg-menu-item shrink-0" onClick={() => external('open')}><ExternalLink size={14}/>用默认应用打开</button>}
       <button type="button" ref={close} className="sg-menu-item shrink-0" aria-label="关闭预览" onClick={onClose}><X size={15}/></button>
     </div>

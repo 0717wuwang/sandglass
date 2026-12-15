@@ -12,13 +12,16 @@ if (!(Test-Path $bridge)) { throw 'Missing MCP bridge' }
 $access = Join-Path $data 'agent-access'
 $config = Join-Path $data 'agent.json'
 function Start-Preview([bool]$enabled) {
+    $previous = (Get-Item -LiteralPath $config -ErrorAction SilentlyContinue).LastWriteTimeUtc
     $app = Start-Process $exe -PassThru
     for ($i = 0; $i -lt 60; $i++) {
         Start-Sleep 1
         $app.Refresh()
         if ($app.HasExited) { throw "Unexpected exit $($app.ExitCode)" }
+        $marker = Get-Item -LiteralPath $config -ErrorAction SilentlyContinue
+        $ready = $marker.Length -gt 0 -and $marker.LastWriteTimeUtc -ne $previous
         if ($app.MainWindowHandle -ne [IntPtr]::Zero -and $app.MainWindowTitle -match 'Sandglass' -and
-            (Test-Path "$data/sandglass.db") -and (Test-Path $access) -and (!$enabled -or (Test-Path $config))) {
+            (Test-Path "$data/sandglass.db") -and (Test-Path $access) -and (!$enabled -or $ready)) {
             Write-Host "Window ready: $($app.MainWindowTitle)"
             return $app
         }
@@ -57,7 +60,10 @@ try {
     $acl = Get-Acl $config
     $rules = $acl.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier])
     $user = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
-    if (!$acl.AreAccessRulesProtected -or $rules.Count -ne 1 -or $rules[0].IdentityReference -ne $user) {
+    $matchesUser = $rules.Count -eq 1 -and $rules[0].IdentityReference.Value -eq $user.Value
+    $allowed = $rules.Count -eq 1 -and $rules[0].AccessControlType -eq 'Allow' -and !$rules[0].IsInherited
+    Write-Host "ACL protected=$($acl.AreAccessRulesProtected), rules=$($rules.Count), current user=$matchesUser, explicit allow=$allowed"
+    if (!$acl.AreAccessRulesProtected -or !$matchesUser -or !$allowed) {
         throw 'MCP connection file is not restricted to the current account'
     }
     Test-Bridge get_today @{} 'todo'

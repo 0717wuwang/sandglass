@@ -1,3 +1,4 @@
+import { isWindows } from '../platform/system';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, ChevronRight, CircleAlert, Copy, LoaderCircle, Plug, RefreshCw } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
@@ -138,7 +139,7 @@ function ClientRow({ c, env }: { c: AgentClientInfo; env: AgentEnv }) {
               <span style={{ color: 'var(--ink-muted)' }}>如果 WorkBuddy 尚未连接，在自定义连接器中找到 sandglass，按界面提示点「信任」。</span>
             )}
             {!c.installed && <span style={{ color: 'var(--ink-muted)' }}>打开或安装助手后，点「重新检测」。</span>}
-            {c.installed && !c.commandPath && (c.id === 'claude-code' || c.id === 'codex' || c.id === 'opencode' || c.id === 'pi') && (
+            {c.installed && !setup && !c.commandPath && (c.id === 'claude-code' || c.id === 'codex' || c.id === 'opencode' || c.id === 'pi') && (
               <span style={{ color: 'var(--ink-muted)' }}>检测到了用户配置。确认终端能运行该助手后，点「重新检测」。</span>
             )}
             {setup && (
@@ -192,6 +193,7 @@ export function AgentApiDetails() {
     <div className="flex flex-col gap-3 pb-4 pt-1 text-xs">
       <p style={{ color: 'var(--ink-secondary)' }}>
         {info && `接口已在本机 127.0.0.1:${info.port} 上监听，连接信息写在 ${info.configPath}（只有你的账户能读，每次打开都会换新令牌）。`}
+        {desktop && isWindows && ' Windows 离线读取建议使用 Node 22.13 以上的 LTS 版本，写入需要保持流沙运行。'}
         {!desktop && '浏览器预览里没有本地接口；在桌面版里打开后才能连接。'}
         {desktop && !info && !access?.error && '正在启动接口…'}
       </p>
