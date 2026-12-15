@@ -71,7 +71,6 @@ function Test-Bridge([string]$method, [hashtable]$params, [string]$expected, [bo
     Write-Host "MCP $method OK (expected error: $reject)"
 }
 
-$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9248'
 $app = Start-Preview $false
 try {
     if ((Get-Content -Raw $access) -ne 'disabled' -or (Test-Path $config)) { throw 'MCP must start disabled' }
@@ -88,8 +87,14 @@ $env:SANDGLASS_MCP_LIVE_ONLY = '1'
 $project = 'Windows CI 资料'
 $task = '重启后复查'
 try {
-    $app = Start-Preview $true
-    Remove-Item Env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS
+    # Elevated hosted runners ignore WebView2 environment overrides. Apply only to
+    # this test executable on the disposable VM, only while creating its webviews.
+    if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Hosted CI only' }
+    $key = 'HKLM:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+    if (!(Test-Path $key)) { New-Item -Path $key -Force | Out-Null }
+    New-ItemProperty -Path $key -Name sandglass.exe -Value '--remote-debugging-port=9248' -PropertyType String | Out-Null
+    try { $app = Start-Preview $true }
+    finally { Remove-ItemProperty -Path $key -Name sandglass.exe }
     $acl = Get-Acl $config
     $rules = $acl.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier])
     $user = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
