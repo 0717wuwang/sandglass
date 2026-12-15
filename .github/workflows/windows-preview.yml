@@ -6,48 +6,36 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
-  frontend:
+  reproduce-aebc2ab:
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['22', '24.15.0']
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm test -- --minWorkers=1 --maxWorkers=2
-
-  windows:
-    runs-on: windows-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: src-tauri
-      - run: npm ci
-      - run: npm run dist:win
-        id: bundle
-      - uses: actions/upload-artifact@v4
+          node-version: ${{ matrix.node }}
+      - uses: actions/download-artifact@v4
         with:
           name: Sandglass-Windows-x64
-          path: src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe
-          if-no-files-found: error
-      - name: Install and launch
-        if: "!cancelled() && steps.bundle.outcome == 'success'"
-        run: ./scripts/smoke-windows.ps1
-      - name: Rust tests
-        if: "!cancelled()"
-        run: cargo test --release --locked --target x86_64-pc-windows-msvc --manifest-path src-tauri/Cargo.toml
+          run-id: 49508382599
+          github-token: ${{ github.token }}
+          path: src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis
+      - name: Reproduce on the existing preview installer
+        run: |
+          $installer = Get-Item 'src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe'
+          if ((Get-FileHash $installer).Hash -ne '60e804a5f4c44370a13e23b8edeb242e207547b2e47e3ebc1fbcd513cef4f911') { throw 'Unexpected installer' }
+          $nodeDir = 'D:\流沙 Node'
+          New-Item -ItemType Directory $nodeDir | Out-Null
+          Copy-Item (Get-Command node.exe).Source $nodeDir
+          $env:Path = "$nodeDir;$env:Path"
+          node -p "process.execPath + ' ' + process.version"
+          ./scripts/smoke-windows.ps1

@@ -87,7 +87,9 @@ $env:SANDGLASS_MCP_LIVE_ONLY = '1'
 $project = 'Windows CI 资料'
 $task = '重启后复查'
 try {
+    $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9248'
     $app = Start-Preview $true
+    Remove-Item Env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS
     $acl = Get-Acl $config
     $rules = $acl.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier])
     $user = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
@@ -98,6 +100,8 @@ try {
         throw 'MCP connection file is not restricted to the current account'
     }
     Test-Bridge get_today @{} 'todo'
+    node ./scripts/check-windows-preview.mjs $bridge
+    if ($LASTEXITCODE -ne 0) { throw 'Installed app checks failed' }
     Test-Bridge create_project @{ title = $project } 'id'
     Test-Bridge add_task @{ project_id = $project; title = $task } 'id'
     $app.Kill()
