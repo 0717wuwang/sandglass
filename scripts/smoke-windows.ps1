@@ -11,6 +11,36 @@ $bridge = Join-Path $dir 'mcp/sandglass-mcp.mjs'
 if (!(Test-Path $bridge)) { throw 'Missing MCP bridge' }
 $access = Join-Path $data 'agent-access'
 $config = Join-Path $data 'agent.json'
+# Process.MainWindowHandle can select the single-instance helper instead of the workbench.
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+
+public static class PreviewWindow {
+    private delegate bool Visitor(IntPtr window, IntPtr context);
+    [DllImport("user32.dll")] private static extern bool EnumWindows(Visitor visitor, IntPtr context);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetWindowText(IntPtr window, StringBuilder title, int capacity);
+
+    public static string FindWorkbench(uint processId) {
+        string match = null;
+        EnumWindows((window, context) => {
+            GetWindowThreadProcessId(window, out uint owner);
+            if (owner != processId || !IsWindowVisible(window)) return true;
+            var title = new StringBuilder(256);
+            GetWindowText(window, title, title.Capacity);
+            if (title.ToString() != "流沙 · Sandglass") return true;
+            match = title.ToString();
+            return false;
+        }, IntPtr.Zero);
+        return match;
+    }
+}
+'@
+
 function Start-Preview([bool]$enabled) {
     $previous = (Get-Item -LiteralPath $config -ErrorAction SilentlyContinue).LastWriteTimeUtc
     $app = Start-Process $exe -PassThru
@@ -20,14 +50,15 @@ function Start-Preview([bool]$enabled) {
         if ($app.HasExited) { throw "Unexpected exit $($app.ExitCode)" }
         $marker = Get-Item -LiteralPath $config -ErrorAction SilentlyContinue
         $ready = $marker.Length -gt 0 -and $marker.LastWriteTimeUtc -ne $previous
-        if ($app.MainWindowHandle -ne [IntPtr]::Zero -and $app.MainWindowTitle -match 'Sandglass' -and
+        $title = [PreviewWindow]::FindWorkbench($app.Id)
+        if ($title -and
             (Test-Path "$data/sandglass.db") -and (Test-Path $access) -and (!$enabled -or $ready)) {
-            Write-Host "Window ready: $($app.MainWindowTitle)"
+            Write-Host "Window ready: $title (PID $($app.Id), visible)"
             return $app
         }
     }
     $app.Kill()
-    throw "Startup timeout: window '$($app.MainWindowTitle)', access $(Test-Path $access), bridge $(Test-Path $config)"
+    throw "Startup timeout: PID $($app.Id), visible workbench '$title', access $(Test-Path $access), bridge $(Test-Path $config)"
 }
 
 function Test-Bridge([string]$method, [hashtable]$params, [string]$expected, [bool]$reject = $false) {
