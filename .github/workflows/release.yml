@@ -1,81 +1,106 @@
 name: Release
 
-# 推送 v* 标签时打包 .dmg 和签名更新包，生成草稿 Release，确认后再手动发布
+# 两端独立构建和签名，验收后只生成一次更新清单和一个草稿。
 on:
   push:
     tags: ['v*']
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
-    runs-on: macos-latest
-    timeout-minutes: 45
+    if: startsWith(github.ref, 'refs/tags/v')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            platform: macos
+            command: dist:mac
+          - os: windows-latest
+            platform: windows
+            command: dist:win
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
-
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
-
       - uses: dtolnay/rust-toolchain@stable
-
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Release notes from CHANGELOG
-        id: notes
-        run: |
-          version="${GITHUB_REF_NAME#v}"
-          test "$version" = "$(node -p "require('./src-tauri/tauri.conf.json').version")"
-          test "$version" = "$(node -p "require('./package.json').version")"
-          # 取 CHANGELOG 里「## [版本]」到下一个「## 」之间的内容
-          awk -v v="$version" '
-            $0 ~ "^## \\[" v "\\]" { on = 1; next }
-            on && /^## / { exit }
-            on { print }
-          ' CHANGELOG.md > notes.md
-          {
-            echo 'body<<NOTES_EOF'
-            cat notes.md
-            echo
-            echo '---'
-            echo '安装包没有经过 Apple 公证，第一次打开请在「应用程序」里右键流沙 › 打开，或执行：'
-            echo '`xattr -dr com.apple.quarantine /Applications/Sandglass.app`'
-            echo 'NOTES_EOF'
-          } >> "$GITHUB_OUTPUT"
-
-      - uses: tauri-apps/tauri-action@v0
+      - run: npm ci
+      - name: Build signed updater bundles
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
-        with:
-          tagName: ${{ github.ref_name }}
-          releaseName: '流沙 Sandglass ${{ github.ref_name }}'
-          releaseBody: ${{ steps.notes.outputs.body }}
-          releaseDraft: true
-          includeUpdaterJson: true
-          args: --bundles app,dmg --config ${{ github.workspace }}/src-tauri/tauri.updater.conf.json
-
-      - name: Verify signed macOS update manifest
+        run: npm run ${{ matrix.command }} -- --config src-tauri/tauri.updater.conf.json
+      - name: Collect installers and signatures
+        shell: bash
         run: |
-          node <<'NODE'
-          const assert = require('node:assert/strict');
-          const { readFileSync } = require('node:fs');
-          const { version, platforms } = require('./latest.json');
-          const target = platforms['darwin-aarch64-app'] ?? platforms['darwin-aarch64'];
-          const signature = readFileSync('src-tauri/target/release/bundle/macos/Sandglass.app.tar.gz.sig', 'utf8').trim();
-          assert.equal('v' + version, process.env.GITHUB_REF_NAME);
-          assert.ok(target.url.startsWith(`https://github.com/${process.env.GITHUB_REPOSITORY}/releases/download/v${version}/`));
-          assert.ok(target.url.endsWith('.app.tar.gz'));
-          assert.equal(target.signature.trim(), signature);
-          assert.ok(Buffer.from(signature, 'base64').toString().split(/\s/).includes('version:' + version));
-          NODE
+          set -eu
+          mkdir packages
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            cd src-tauri/target/release/bundle
+            cp dmg/*.dmg "$GITHUB_WORKSPACE/packages/"
+            cp macos/Sandglass.app.tar.gz "$GITHUB_WORKSPACE/packages/Sandglass_aarch64.app.tar.gz"
+            cp macos/Sandglass.app.tar.gz.sig "$GITHUB_WORKSPACE/packages/Sandglass_aarch64.app.tar.gz.sig"
+          else
+            cp src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe{,.sig} packages/
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signed-${{ matrix.platform }}
+          path: packages/*
+          if-no-files-found: error
+
+  installed:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.15.0'
+      - uses: actions/download-artifact@v4
+        with:
+          name: signed-windows
+          path: src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis
+      - name: Exercise the signed Windows installer
+        run: ./scripts/smoke-windows.ps1
+
+  draft:
+    needs: installed
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: signed-*
+          merge-multiple: true
+          path: packages
+      - run: node scripts/prepare-release.mjs
+      - name: Create draft with both platforms
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" packages/* --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --draft --title "流沙 Sandglass $GITHUB_REF_NAME" --notes-file notes.md

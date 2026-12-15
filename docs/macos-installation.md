@@ -62,4 +62,4 @@ npm run dist:mac      # 打包 .app 与 .dmg
 
 普通本地构建无需私钥。发布时让 Git 标签 `vX.Y.Z`、应用配置和包版本保持一致。Release 工作流通过 `tauri.updater.conf.json` 启用更新包签名，使用 GitHub Actions 的 `TAURI_SIGNING_PRIVATE_KEY`。更新签名与 Apple 公证相互独立。
 
-公开草稿前确认 `.dmg`、`.app.tar.gz`、签名和 `latest.json` 已上传，清单中的版本、`darwin-aarch64` 下载地址和签名与本次发布一致。保留原签名密钥的离线备份，私钥不得进入仓库。
+公开草稿前确认 `.dmg`、`.app.tar.gz`、签名和 `latest.json` 已上传，同时核对 Windows 的 x64 安装器及签名。清单中的版本、`darwin-aarch64` 与 `windows-x86_64` 下载地址和签名应与本次发布一致。保留原签名密钥的离线备份，私钥不得进入仓库。

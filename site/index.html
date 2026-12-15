@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>流沙 · Sandglass — 长期项目，一粒一粒推到交付</title>
-  <meta name="description" content="流沙 3.6 是本地优先的 macOS 多项目工作台。切换项目时接着上次的进度做，交付后可对比历次定稿、核对验收条件、追溯跨项目等待关系。支持专注计时、甘特时间轴、笔记和复盘。免费开源。">
+  <meta name="description" content="流沙 3.7 是本地优先的 macOS 与 Windows 多项目工作台。切换项目时接着上次的进度做，交付后可对比历次定稿、核对验收条件、追溯跨项目等待关系。支持专注计时、甘特时间轴、笔记和复盘。免费开源。">
   <meta property="og:title" content="流沙 · Sandglass — 长期项目，一粒一粒推到交付">
-  <meta property="og:description" content="专注计时、阶段推进、交付验收与每日复盘，都在你的 Mac 本地。免费开源。">
+  <meta property="og:description" content="专注计时、阶段推进、交付验收与每日复盘，都在你的电脑上。免费开源。">
   <meta property="og:image" content="https://sandglass.moclab.top/assets/readme/themes.webp">
   <link rel="icon" type="image/png" href="img/favicon.png">
   <link rel="stylesheet" href="style.css?v=3.0.0">
@@ -38,18 +38,18 @@
     <!-- ==================== 第一幕：时间流逝特写（Hero） ==================== -->
     <div class="wrap h-hero">
       <div>
-        <div class="h-eyebrow"><span class="h-eyebrow-dot" aria-hidden="true"></span>Sandglass 3.6 · macOS 本地项目工作台</div>
+        <div class="h-eyebrow"><span class="h-eyebrow-dot" aria-hidden="true"></span>Sandglass 3.7 · 本地项目工作台</div>
         <h1 class="h-title">长期项目，<br>一粒一粒推到交付</h1>
         <p class="h-lead">切回一个项目，看清上次停在哪、现在能做什么。交付后，对比两次定稿，查到哪项改动让下一个项目可以继续。</p>
         <div class="h-cta">
-          <a class="btn btn-primary" href="https://github.com/Zhong0118/sandglass/releases/latest">下载 macOS 版</a>
+          <a class="btn btn-primary" href="https://github.com/Zhong0118/sandglass/releases/latest">下载 macOS / Windows 版</a>
           <a class="btn btn-ghost" href="#prelude">看项目全景</a>
           <a class="btn btn-ghost" href="guide.html">使用指南</a>
         </div>
         <p class="h-meta">
           <span>免费开源</span>
           <span>零账号 · 本地 SQLite</span>
-          <span>Apple Silicon · macOS 12+</span>
+          <span>macOS 12+ · Windows 11 x64</span>
         </p>
       </div>
 
@@ -100,7 +100,7 @@
           <div class="mac-bar" aria-hidden="true">
             <span class="mac-dot"></span><span class="mac-dot"></span><span class="mac-dot"></span>
             <span class="mac-bar-title" id="view-title">项目工作台 · 阶段全景</span>
-            <span class="mac-bar-right">Sandglass 3.6</span>
+            <span class="mac-bar-right">Sandglass 3.7</span>
           </div>
           <img id="view-shot" src="img/shots/panorama-sandglass.webp" width="1600" height="1000" alt="项目工作台 · 阶段全景">
         </div>
@@ -251,8 +251,8 @@
         <div class="spotlight-top" data-reveal>
           <div>
             <div class="kicker">03 · 甘特与复盘</div>
-            <h2>时间轴、复盘、笔记与 macOS 本机生态</h2>
-            <p class="sub">所有专注投入自动流向双层甘特、24 小时分布与自然周周报；关掉主窗口后常驻菜单栏，按 ⌘K 随时快搜，四套主题可选，也可以通过 MCP 接入本地助手。</p>
+            <h2>时间轴、复盘、笔记与桌面快捷操作</h2>
+            <p class="sub">所有专注投入自动流向双层甘特、24 小时分布与自然周周报；关掉主窗口后常驻菜单栏或系统托盘。按 ⌘K 或 Ctrl+K 快搜，四套主题可搭配本机字体。</p>
           </div>
           <div class="cam-tabs" role="group" aria-label="按模块跳转">
             <button type="button" class="cam-tab" data-chapter="gantt" aria-pressed="true">双层甘特</button>
@@ -412,7 +412,7 @@
         <div class="mcp-band" data-reveal>
           <div>
             <h3>支持本机 AI 助手（MCP）</h3>
-            <p>在设置里连接 Claude Code、Codex 等本机助手。点「最近改动」核对助手改了什么，或在项目历程里按来源筛选。接口默认关闭，仅监听 127.0.0.1。删除任务和归档项目需要你确认。</p>
+            <p>在设置里一键登记 Claude Code、Codex 等本机助手，在助手中确认授权。点「最近改动」核对助手改了什么，或在项目历程里按来源筛选。接口默认关闭，仅监听 127.0.0.1。删除任务和归档项目需要你确认。</p>
           </div>
           <div class="mcp-prompts" aria-label="常用自然语言指令示例">
             <span>「看看我今天该先做什么」</span>
@@ -430,22 +430,22 @@
         <div>
           <h2>下载与安装</h2>
           <ol class="steps">
-            <li>在 <a href="https://github.com/Zhong0118/sandglass/releases/latest">Releases</a> 下载 <code>Sandglass_&lt;版本&gt;_aarch64.dmg</code>，把流沙拖进「应用程序」。</li>
-            <li>安装包尚未经过 Apple 公证，首次打开会被系统拦下：在「应用程序」里右键流沙选「打开」，或在终端执行：
+            <li><strong>Windows 11 x64</strong>　下载 <code>Sandglass_&lt;版本&gt;_x64-setup.exe</code>，按当前用户安装。安装器未做 Windows 发布者签名，请核对下载来源。</li>
+            <li><strong>macOS</strong>　在 <a href="https://github.com/Zhong0118/sandglass/releases/latest">Releases</a> 下载 <code>Sandglass_&lt;版本&gt;_aarch64.dmg</code>，把流沙拖进「应用程序」。安装包尚未经过 Apple 公证，如系统拦截，在「应用程序」里右键流沙选「打开」，或在终端执行：
               <pre>xattr -dr com.apple.quarantine /Applications/Sandglass.app</pre></li>
             <li>首次启动可先加载示例项目熟悉界面，之后在「设置」里一键清空换成自己的数据。</li>
-            <li>在「设置 › 关于与更新」点「检查并更新」，装好后可稍后重启。3.0.0 及更早版本需先手动升级一次。</li>
+            <li>在「设置 › 关于与更新」检查新版。macOS 安装后可稍后重启，Windows 下载并验签后点「退出并安装」。</li>
           </ol>
         </div>
         <div class="card req">
-          <h3>数据只在你的 Mac 上</h3>
+          <h3>数据只在你的电脑上</h3>
           <ul>
             <li>不用账号，不上传工作数据。检查和下载更新时连接 GitHub，自动检查可以关闭。</li>
             <li>每天自动备份一份，保留 7 天，破坏性操作前再自动留档，一键恢复。</li>
             <li>普通备份与 JSON 导出包含交付清单。手动留存的文件可在设置里单独备份、恢复。</li>
           </ul>
-          <p class="note">Apple Silicon · macOS 12+ · 安装包约 10 MB。Intel Mac 可按 <a href="https://github.com/Zhong0118/sandglass#本地开发">README</a> 本地构建。</p>
-          <p><a class="btn btn-primary" href="https://github.com/Zhong0118/sandglass/releases/latest">下载 macOS 版</a></p>
+          <p class="note">macOS 12+（Apple Silicon）或 Windows 11 x64。Intel Mac 可按 <a href="https://github.com/Zhong0118/sandglass#本地开发">README</a> 本地构建。</p>
+          <p><a class="btn btn-primary" href="https://github.com/Zhong0118/sandglass/releases/latest">下载 macOS / Windows 版</a></p>
         </div>
       </div>
     </section>

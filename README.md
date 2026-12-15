@@ -1,16 +1,17 @@
 <p align="center">
-  <img src="./assets/readme/hero.svg" width="100%" alt="流沙 Sandglass：本地优先的 macOS 多项目推进工作台，把专注计时、阶段推进、交付验收与每日复盘放在一张桌上">
+  <img src="./assets/readme/hero.svg" width="100%" alt="流沙 Sandglass：本地优先的 macOS 与 Windows 多项目推进工作台，把专注计时、阶段推进、交付验收与每日复盘放在一张桌上">
 </p>
 
 <p align="center">
   <a href="https://github.com/Zhong0118/sandglass/releases/latest"><img alt="最新版本" src="https://img.shields.io/github/v/release/Zhong0118/sandglass?display_name=tag&style=flat-square&color=b0602a&label=release"></a>
   <img alt="macOS · Apple Silicon" src="https://img.shields.io/badge/macOS-Apple%20Silicon-2a2219?style=flat-square&logo=apple&logoColor=white">
+  <img alt="Windows 11 · x64" src="https://img.shields.io/badge/Windows%2011-x64-2057a5?style=flat-square">
   <img alt="数据只存在本机" src="https://img.shields.io/badge/data-local--first-605241?style=flat-square">
   <a href="./LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-13807d?style=flat-square"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/Zhong0118/sandglass/releases/latest"><b>下载 .dmg</b></a> ·
+  <a href="https://github.com/Zhong0118/sandglass/releases/latest"><b>下载 macOS / Windows 版</b></a> ·
   <a href="https://sandglass.moclab.top/">项目主页</a> ·
   <a href="./docs/guide.md">使用指南</a> ·
   <a href="./CHANGELOG.md">更新日志</a> ·
@@ -23,7 +24,7 @@
 
 ## 这是什么
 
-流沙是给**同时推进好几个长期项目**的人用的 Mac 应用——一篇论文、一次客户交付、一门课。每个项目拆成阶段，阶段里有任务和要交出去的交付物。
+流沙是给**同时推进好几个长期项目**的人用的桌面应用——一篇论文、一次客户交付、一门课。每个项目拆成阶段，阶段里有任务和要交出去的交付物。
 
 每天打开它，先看今天要做什么，开一轮专注，做完勾掉；晚上花一分钟写复盘；周末一键生成周报。不需要账号，不用联网，所有数据都在本机的 SQLite 里。
 
@@ -96,14 +97,22 @@
 
 ### 状态栏、提醒与主题
 
-- **菜单栏**：显示什么由你挑（专注倒计时、今日进度、置顶项目截止倒计时……）；左键弹出快捷面板，能开始专注、勾掉任务、记临时待办并归入项目；右键可以直接「记一条临时待办」。
+- **菜单栏与系统托盘**：显示什么由你挑（专注倒计时、今日进度、置顶项目截止倒计时……）；左键弹出快捷面板，能开始专注、勾掉任务、记临时待办并归入项目；右键可以直接「记一条临时待办」。
 - **提醒**：每天早上汇总今天、明天到期和已逾期的交付物；晚上复盘还没写会提醒一次。窗口收进菜单栏后照样准点。
-- **本地 Agent（MCP）**：在设置里打开后，Claude Code、Codex、OpenCode、Antigravity、WorkBuddy、Pi 等本机 AI 助手可以读写你的项目、阶段、任务、交付物、笔记和专注计时。设置页会检测本机路径、助手及登记状态，支持一键复制配置提示词和测试连接。接入后直接说「今天先做什么」「这个任务帮我拆一下」就能用。接口只对本机开放，默认关闭，关着时什么也读不到。
+- **本地 Agent（MCP）**：在设置里打开后，Claude Code、Codex、OpenCode、Antigravity、WorkBuddy、Pi 等本机 AI 助手可以读写你的项目、阶段、任务、交付物、笔记和专注计时。设置页会检测本机路径、助手及登记状态，七类助手可逐个或批量登记，OpenCode 与 WorkBuddy 仍需手动配置。登记后按助手提示完成授权。接入后直接说「今天先做什么」「这个任务帮我拆一下」就能用。接口只对本机开放，默认关闭，关着时什么也读不到。
 - **助手改动**保存在本机，打开「设置 › 本地 Agent › 最近改动」即可查看。点「后续改动」可核对自己后来调整的截止日期和子步骤。
-- **四套主题**可选流沙、潮汐、星轨和松林，各有浅色和深色，菜单栏图标随主题切换。松林里有风吹过的树梢和落叶，太阳随专注进度升起。
+- **四套主题**可选流沙、潮汐、星轨和松林，各有浅色和深色，菜单栏图标随主题切换。松林里有风吹过的树梢和落叶，太阳随专注进度升起。可搜索本机字体并选择四档正文字号。
 - **到期事项**可以按未来两周的日期、待处理或自动续费筛选，逾期事项会单独置顶。
 
 ## 下载与安装
+
+### Windows 11 x64
+
+从 [Releases](https://github.com/Zhong0118/sandglass/releases/latest) 下载 `Sandglass_<版本>_x64-setup.exe`，按当前用户安装。安装器未做 Windows 发布者签名，系统可能提示未知发布者。请核对下载来源。
+
+在「设置 › 关于与更新」点「检查更新」。有新版时，下载并通过更新签名校验后，先保存当前工作，再点「退出并安装」。
+
+### macOS · Apple Silicon
 
 1. 在 [Releases](https://github.com/Zhong0118/sandglass/releases/latest) 下载 `Sandglass_<版本>_aarch64.dmg`，把流沙拖进「应用程序」。
 2. 安装包没有经过 Apple 公证，第一次打开会被拦下。任选一种方式放行：
@@ -126,16 +135,17 @@
 - 不需要账号，应用不上传工作数据。检查版本和下载更新时会连接 GitHub，自动检查可以在设置里关掉。本地 Agent 接口只监听 127.0.0.1，默认关闭。工作台数据存放在本机的 SQLite 数据库中。
 
   ```text
-  ~/Library/Application Support/com.sandglass.workbench/sandglass.db
+  macOS    ~/Library/Application Support/com.sandglass.workbench/sandglass.db
+  Windows  %APPDATA%\com.sandglass.workbench\sandglass.db
   ```
 
 - **自动备份**：每天第一次打开时在同目录的 `backups/` 里存一份 JSON，保留最近 7 天；恢复备份、清空数据、换成演示数据之前也会先存一份。在「设置 › 桌面与数据 › 自动备份」里可以一键恢复。
-- **交付副本**默认不留存，验收时可逐个文件开启。普通备份和 JSON 导出包含项目历程、交付清单与核对信息。迁移到另一台 Mac 时，需在设置里单独备份和恢复留存的文件。
+- **交付副本**默认不留存，验收时可逐个文件开启。普通备份和 JSON 导出包含项目历程、交付清单与核对信息。迁移到另一台电脑时，需在设置里单独备份和恢复留存的文件。
 - 还可导出 `.ics` 日历、PNG 沉淀卡和 Markdown 日报、周报、阶段汇报。
 
 ## 本地开发
 
-需要 Node.js 20.19+、Rust 工具链和 Xcode Command Line Tools。
+需要 Node.js 20.19+ 和 Rust 工具链。macOS 使用 Xcode Command Line Tools，Windows 使用 MSVC、Windows SDK 与 WebView2。
 
 ```bash
 npm install
@@ -143,13 +153,14 @@ npm run dev            # 浏览器预览（http://localhost:1430，没有菜单�
 npm run dev:desktop    # 启动 Tauri 桌面端，含菜单栏、通知与自动备份
 npm run check          # ESLint + Vitest + TypeScript + 构建
 npm run dist:mac       # 打包 .app 与 .dmg
+npm run dist:win       # 在 Windows 打包 x64 NSIS 安装器
 ```
 
-打包产物在 `src-tauri/target/release/bundle/`。技术栈：Tauri 2、React 19、TypeScript、Tailwind CSS v4、Framer Motion、Zustand、SQLite。设计规范与取舍记录在 [DESIGN.md](./DESIGN.md)。
+macOS 产物位于 `src-tauri/target/release/bundle/`，Windows 产物位于 `src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/`。技术栈：Tauri 2、React 19、TypeScript、Tailwind CSS v4、Framer Motion、Zustand、SQLite。设计规范与取舍记录在 [DESIGN.md](./DESIGN.md)。
 
 ## 致谢
 
-流沙由 [Layman-art/Research-Workbench](https://github.com/Layman-art/Research-Workbench)（科研工作台，Windows / Electron）发展而来，在其基础上重写为 macOS 原生的 Tauri 应用。感谢原作者的开源工作。
+流沙由 [Layman-art/Research-Workbench](https://github.com/Layman-art/Research-Workbench)（科研工作台，Windows / Electron）发展而来，在其基础上重写为 macOS 与 Windows 共用的 Tauri 应用。感谢原作者的开源工作。
 
 白噪音录音来自 [BigSoundBank](https://bigsoundbank.com/)（Joseph Sardin，CC0）：Small Stream、Rain on plastic tarpaulin、Sea Waves。
 

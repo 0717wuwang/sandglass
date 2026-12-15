@@ -69,17 +69,17 @@ MONO = "ui-monospace, SFMono-Regular, Menlo, monospace"
 
 svg = f'''<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" role="img" aria-labelledby="title desc">
   <title id="title">流沙 · Sandglass</title>
-  <desc id="desc">本地优先的 macOS 多项目推进工作台：专注计时、阶段推进、交付验收与每日复盘。右侧是与 App 首页相同的点阵沙漏。</desc>
+  <desc id="desc">本地优先的 macOS 与 Windows 多项目推进工作台：专注计时、阶段推进、交付验收与每日复盘。右侧是与 App 首页相同的点阵沙漏。</desc>
   <rect width="{W}" height="{H}" rx="28" fill="{BG}"/>
 
   <g id="title-block" transform="translate(64 0)">
-    <text x="0" y="86" font-family="{MONO}" font-size="18" letter-spacing="3" fill="{ACCENT}">LOCAL-FIRST · macOS WORKBENCH</text>
+    <text x="0" y="86" font-family="{MONO}" font-size="18" letter-spacing="3" fill="{ACCENT}">LOCAL-FIRST · macOS + WINDOWS</text>
     <text x="-4" y="190" font-family="{SERIF}" font-size="104" font-weight="700" fill="{INK}">流沙</text>
     <text x="226" y="186" font-family="{SANS}" font-size="44" font-weight="300" fill="{MUTED}">Sandglass</text>
     <text x="0" y="248" font-family="{SANS}" font-size="26" fill="{INK}">把几个长期项目放在一张桌上：</text>
     <text x="0" y="286" font-family="{SANS}" font-size="26" fill="{INK}">专注计时、阶段推进、交付验收与每日复盘，</text>
-    <text x="0" y="324" font-family="{SANS}" font-size="26" fill="{INK}">数据只留在你的 Mac 上。</text>
-    <text x="0" y="366" font-family="{MONO}" font-size="18" fill="{MUTED}" fill-opacity="0.8">Tauri 2 · React 19 · SQLite · Apple Silicon · MIT</text>
+    <text x="0" y="324" font-family="{SANS}" font-size="26" fill="{INK}">数据只留在你的电脑上。</text>
+    <text x="0" y="366" font-family="{MONO}" font-size="18" fill="{MUTED}" fill-opacity="0.8">Tauri 2 · React 19 · SQLite · MIT</text>
   </g>
 
   <g id="hourglass">

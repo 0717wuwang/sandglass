@@ -1,15 +1,19 @@
-# Windows x64 测试路线图
+# Windows x64 适配路线图
 
 本轮以 Windows 11 x64 为目标。沿用 [桌面平台适配约定](../DESIGN.md#桌面平台适配)，共享工作台、四套主题、计时逻辑、SQLite 快照、交付记录和 MCP 工具。只在平台接口和构建配置里处理系统差异。
 
 ## 版本和进度
 
 - **Preview 2 已通过**　[`8e21d08` 的 Windows 验收](https://github.com/Zhong0118/sandglass/actions/runs/49535272559)覆盖 712 项前端、57 项 Rust 测试。Node 22 和 24.15 的安装版均通过设置页自测、授权与离线检查、从计时数字快慢拖和单击展开。已修复引导页换主题重复入场，调整 Windows 默认字体回退。
-- **Preview 3 进行中**　已在 macOS 通过本地回归，Windows 构建及安装以对应提交的工作流结果为准。复用设置与启动检查，只接受匹配的 Windows 包并验证签名。无对应包时明确说明渠道状态。未签名预览包不用于自动安装。
+- **Preview 3 已通过**　[`c07b4a6` 构建与安装验收](https://github.com/Zhong0118/sandglass/actions/runs/49548951189)覆盖 741 项前端、69 项 Windows Rust、Node 22 和 24.15 双版本安装测试。复用设置与启动检查，只接受匹配的 Windows 包并验证签名。无对应包时明确说明渠道状态。未签名预览包不用于自动安装。
 - **3.7 两端共用**　已合入文件和目录的绑定名称、重复目标与交付选择、本机字体设置和按助手登记与断开。测试 MCP 桥与客户端实际授权分开验收。已有手动配置继续可用。
 - **3.8 分期**　先支持 Office 文档与表格预览，再检测文件变化，逐步补充更多格式和失效资料集中管理。
 
-## 如何拿到测试包
+## 正式版与预览版
+
+3.7.0 起，macOS Apple Silicon 和 Windows 11 x64 共用 `main`，推送版本标签后分别打包，合并更新清单并生成一个 GitHub Release 草稿。Windows 在 [Releases](https://github.com/Zhong0118/sandglass/releases/latest) 下载 `Sandglass_<版本>_x64-setup.exe`。应用更新包使用流沙的更新密钥签名，Windows 发布者证书另行处理。
+
+### 如何拿到测试包
 
 在 [Windows preview 构建记录](https://github.com/Zhong0118/sandglass/actions/workflows/windows-preview.yml?query=branch%3Awindows%2Fpreview) 选择 `windows/preview` 最新通过的提交，登录 GitHub，在 Artifacts 下载 `Sandglass-Windows-x64`，解压后运行 NSIS 安装器。下载前核对提交及全部步骤。产物在测试前上传，失败运行也可能有安装器。
 
@@ -36,8 +40,8 @@
 | 界面字体 | macOS 与 Windows 共用字体选择和四档字号。系统字族按需读取，偏好仅存本机。已补充安装版的字体枚举和还原检查 | 核对中文字体、跨屏缩放和缺少字体时的回退 |
 | 窗口和输入 | Windows 原生标题栏，Ctrl+K、Ctrl+N、Ctrl+Enter 和 Ctrl+B。停用 Dock 角标 | 中文输入法、系统通知、开机启动、不同分辨率、标准用户卸载 |
 
-## 发布前
+## 真机与后续验收
 
 1. 使用真实 Windows 11 x64 标准账户完成上述操作，记录系统版本、WebView2 版本、缩放、复现步骤和结果。
 2. 用合成数据验证异常退出、备份轮换、恢复失败、跨版本升级和回退。安装更新前先处理编辑、运行中的专注、交付写入和 MCP 退出。
-3. 另行验证 Windows 代码签名、更新签名、平台匹配和双平台发布清单。本轮不发布正式版，不提供 MSI、ARM64 或商店渠道。
+3. 后续验证 Windows 发布者证书与真实跨版本更新。当前 Windows 仅提供 x64 NSIS，不提供 MSI、ARM64 或商店渠道。
