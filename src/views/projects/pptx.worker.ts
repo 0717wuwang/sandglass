@@ -2,10 +2,12 @@ import { getSlides, loadPresentation } from '@office-kit/pptx';
 import { renderSlideToSvg } from '@office-kit/pptx-preview';
 
 const MB = 1024 * 1024;
+let latest = 0;
 let deck: Promise<Awaited<ReturnType<typeof loadPresentation>> | null>;
 
 // 一个预览窗口只解析一次。按放映顺序绘制当前页，关闭窗口即终止线程。
 self.onmessage = async ({ data }: MessageEvent<ArrayBuffer | number>) => {
+  const request = ++latest;
   if (data instanceof ArrayBuffer) {
     deck = loadPresentation(data, { limits: {
       maxEntries: 4096, maxTotalUncompressedBytes: 64 * MB, maxXmlPartBytes: 8 * MB, maxTotalXmlBytes: 24 * MB,
@@ -14,6 +16,8 @@ self.onmessage = async ({ data }: MessageEvent<ArrayBuffer | number>) => {
   }
   try {
     const presentation = await deck;
+    // 解析期间可能收到多次翻页，往返同一页时也只绘制最后一次请求。
+    if (request !== latest) return;
     if (!presentation) return self.postMessage({ page: data });
     const slides = getSlides(presentation);
     const svg = renderSlideToSvg(presentation, slides[data], { textLayout: 'svg' });

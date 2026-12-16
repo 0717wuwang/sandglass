@@ -31,6 +31,7 @@ function LinkDialog({ row, root, context, card, close }: Selected & { card: bool
   const value = pathAt(root.root, row.relative);
   const kind = row.folder ? 'folder' : 'file';
   const existing = project && sameTargetMaterial(project, '', kind, value);
+  const mismatch = existing && existing.kind !== 'path' && existing.kind !== kind;
   const [name, setName] = useState(materialName(kind, value));
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -39,7 +40,7 @@ function LinkDialog({ row, root, context, card, close }: Selected & { card: bool
     project?.localPaths.some(r => r.id === existing.id && !r.deliverableOnly));
   const title = card ? '关联交付物' : '添加到项目资料';
   async function submit() {
-    if (!project || (card && !delivery) || busy || duplicate) return;
+    if (!project || (card && !delivery) || busy || duplicate || mismatch) return;
     if (value.trim() !== value) return setError('路径首尾有空格，无法安全绑定');
     setBusy(true);
     try {
@@ -73,10 +74,11 @@ function LinkDialog({ row, root, context, card, close }: Selected & { card: bool
       </label>
       {project && <MaterialNameHint draft={{ name, kind, value }} others={projectMaterials(project)} onChoose={setName}/>}
       <p className="text-[var(--ink-muted)]">{row.folder ? '只关联目录，不导入其中的文件。' : '保留磁盘上的原文件和名称。'}{card && '定稿和验收仍在交付卡上完成。'}</p>
-      {error && <p role="alert" className="text-[var(--danger)]">{error}</p>}
+      {mismatch ? <p role="alert" className="text-[var(--danger)]">此路径的文件或目录类型已改变，请先在项目中重新绑定资料</p> :
+        error && <p role="alert" className="text-[var(--danger)]">{error}</p>}
       <div className="flex justify-end gap-4">
         <button type="button" onClick={close} disabled={busy}>取消</button>
-        <button className="px-btn-primary fm-primary" disabled={!project || !label.trim() || (card && !delivery) || duplicate || busy}>{duplicate ? '已关联' : card ? '确认关联' : '确认添加'}</button>
+        <button className="px-btn-primary fm-primary" disabled={!project || !label.trim() || (card && !delivery) || duplicate || mismatch || busy}>{duplicate ? '已关联' : card ? '确认关联' : '确认添加'}</button>
       </div>
     </form>
   </Dialog>, document.body);
@@ -105,7 +107,7 @@ export function Details({ root, row, context, focus, close, add, previewRef }: S
   const { relative } = row;
   const path = pathAt(root.root, relative);
   useDialogEscape(!link && !browser.selection, close);
-  const origin = { label: '文件地图', fileMapTarget: context && { ...context, resume: true } };
+  const origin = { label: '文件地图' };
   const preview = (el: HTMLElement) => void browser.read(el, relative);
   const usageRow = (usage: Usage, card?: Deliverable) => {
     const { project, item } = usage;

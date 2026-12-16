@@ -151,7 +151,7 @@ it('搜索首批没有匹配项时仍可继续加载，清空搜索后保留后�
   const files = Array.from({ length: 200 }, (_, i) => row(i + '.txt'));
   invoke.mockResolvedValueOnce(['/实验']).mockResolvedValueOnce({ ...listing(...files), more: true })
     .mockResolvedValueOnce(listing(row('封面.psd')));
-  show();
+  const map = show();
   await screen.findByText('0.txt');
   fireEvent.change(screen.getByLabelText('搜索已加载文件'), { target: { value: '封面' } });
   await click('继续加载此目录');
@@ -159,6 +159,26 @@ it('搜索首批没有匹配项时仍可继续加载，清空搜索后保留后�
   await click('封面.psd');
   await click('清空搜索');
   expect(screen.getByRole('button', { name: '封面.psd' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.queryByTitle('/实验/199.txt')).toBeNull();
+  map.unmount();
+  invoke.mockClear().mockResolvedValueOnce(['/实验']).mockResolvedValueOnce({ ...listing(...files), more: true });
+  show();
+  await screen.findByRole('heading', { name: '封面.psd' });
+  expect(invoke.mock.calls.filter(([name]) => name === 'inspect_material')).toHaveLength(1);
+  expect(invoke.mock.calls.some(([name, args]) => name === 'delivery_stamp' && args.target.relative === '封面.psd')).toBe(true);
+});
+
+it('搜索定位后收起分支会取消置顶，恢复默认展示数量', async () => {
+  invoke.mockResolvedValueOnce(['/实验']).mockResolvedValueOnce(listing(...Array.from({ length: 13 }, (_, i) => row(i + '.txt'))));
+  show();
+  await screen.findByText('0.txt');
+  fireEvent.change(screen.getByLabelText('搜索已加载文件'), { target: { value: '12.txt' } });
+  await click('12.txt');
+  await click('清空搜索');
+  expect(screen.getByRole('button', { name: '12.txt' })).toHaveAttribute('aria-pressed', 'true');
+  await click('收起分支');
+  expect(screen.queryByTitle('/实验/12.txt')).toBeNull();
+  expect(screen.getByText(/展开更多/)).toBeInTheDocument();
 });
 
 it('从项目进入修改同一目录的显示名，只改来源项目的绑定', async () => {
@@ -260,6 +280,51 @@ it('没有父目录授权时，只展示项目绑定文件，不调用目录列�
   await click('预览');
   await screen.findByRole('heading', { name: '实验摘要' });
   expect(invoke.mock.calls[1][1].target).toEqual({ ...target, root: doc.path, relative: '' });
+});
+
+it('单文件地图经命令面板跳到其他项目再返回，恢复原文件且不读取父目录', async () => {
+  store.setState({ projects: [bound, seed.projects[1]], fileMapTarget: target });
+  invoke.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+  const map = show();
+  await screen.findByText('选择所在目录');
+  act(() => state().setView('files'));
+  act(() => state().jumpTo('files'));
+  expect(screen.getByText('选择所在目录')).toBeInTheDocument();
+  act(() => state().openProject(seed.projects[1].id));
+  map.unmount();
+  act(() => state().goBack());
+  expect(state().fileMapTarget).toEqual({ ...target, resume: true });
+  show();
+  await screen.findByText('选择所在目录');
+  expect(invoke.mock.calls.map(([name]) => name)).toEqual(['file_map_roots', 'file_map_roots']);
+});
+
+it('从项目进入后手动切换目录，跨页返回不再跳回原文件', async () => {
+  store.setState({ projects: [bound], fileMapTarget: target });
+  const map = show();
+  await screen.findByRole('heading', { name: '数据.md' });
+  await click('切换目录');
+  fireEvent.click(await screen.findByTitle('/实验二'));
+  expect(state().fileMapTarget).toBeUndefined();
+  act(() => state().jumpTo('today'));
+  map.unmount();
+  act(() => state().goBack());
+  expect(state().fileMapTarget).toBeUndefined();
+  show();
+  expect(await screen.findByTitle('/实验二/结果')).toBeInTheDocument();
+});
+
+it.each(['folder', 'file'] as const)('同路径旧绑定 %s 与磁盘类型冲突，不能直接复用到交付物', async old => {
+  const current = { ...doc, kind: old };
+  store.setState({ projects: [{ ...bound, localPaths: [current] }], fileMapTarget: { ...target, deliverableId: card.id } });
+  invoke.mockResolvedValueOnce(['/实验']).mockResolvedValueOnce(listing(row('结果', true)))
+    .mockResolvedValueOnce(listing(row('数据.md', old === 'file'))).mockResolvedValueOnce(old === 'file' ? null : { size: 12, modified: 1 });
+  show();
+  await click('关联交付物');
+  expect(await screen.findByRole('alert')).toHaveTextContent('类型');
+  expect(screen.getByRole('button', { name: '确认关联' })).toBeDisabled();
+  expect(state().projects[0].deliverables[0].materialRefs).toEqual([]);
+  expect(state().projects[0].localPaths).toEqual([current]);
 });
 
 it('从项目进入预填交付卡，沿用项目别名，关联与解除都不改定稿、其他项目或历史', async () => {

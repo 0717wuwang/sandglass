@@ -25,12 +25,13 @@ export type { BackEntry, ConfirmOptions } from './types';
 const BACK_STACK_LIMIT = 10;
 
 /** 跨页时记下当前位置。页内有明确来源的跳转也能回到原控件。 */
-function pushBack(s: Pick<SandglassStore, 'view' | 'backStack' | 'selectedProjectId' | 'projects'>, to: NavView, origin?: NavigationOrigin): BackEntry[] {
+function pushBack(s: Pick<SandglassStore, 'view' | 'backStack' | 'selectedProjectId' | 'projects' | 'fileMapTarget'>, to: NavView, origin?: NavigationOrigin): BackEntry[] {
   if (s.view === to && !origin) return s.backStack;
   const project = s.view === 'projects' ? s.projects.find((p) => p.id === s.selectedProjectId) ?? null : null;
   const entry: BackEntry = {
     view: s.view,
     label: project?.title ?? NAV_LABEL[s.view],
+    ...(s.view === 'files' && s.fileMapTarget ? { fileMapTarget: { ...s.fileMapTarget, resume: true } } : {}),
     ...origin,
     projectId: project?.id ?? null,
     scrollTop: typeof document === 'undefined' ? 0 : document.querySelector('main')?.scrollTop ?? 0,
@@ -125,8 +126,12 @@ export const useSandglassStore = create<SandglassStore>((set, get) => {
       set({ confirmDialog: null });
     },
 
-    setView: (view) => set({ view, fileMapTarget: undefined, pendingProjectTarget: null, pendingNoteId: null, pendingNoteReturn: null, backStack: [], pendingScroll: null }),
-    jumpTo: (view) => set((s) => ({ view, fileMapTarget: undefined, pendingProjectTarget: null, pendingNoteId: null, pendingNoteReturn: null, backStack: pushBack(s, view) })),
+    setView: view => set(s => view === 'files' && s.view === view ? s : {
+      view, fileMapTarget: undefined, pendingProjectTarget: null, pendingNoteId: null, pendingNoteReturn: null, backStack: [], pendingScroll: null,
+    }),
+    jumpTo: view => set(s => view === 'files' && s.view === view ? s : {
+      view, fileMapTarget: undefined, pendingProjectTarget: null, pendingNoteId: null, pendingNoteReturn: null, backStack: pushBack(s, view),
+    }),
     goBack: () => {
       const { backStack, selectedProjectId } = get();
       const entry = backStack[backStack.length - 1];
@@ -150,6 +155,7 @@ export const useSandglassStore = create<SandglassStore>((set, get) => {
     setCmdkOpen: (open) => set({ cmdkOpen: open, cmdkSwitch: false }),
     openTaskSwitch: () => set({ cmdkOpen: true, cmdkSwitch: true }),
     setSelectedProjectId: (id) => set({ selectedProjectId: id }),
+    setFileMapTarget: fileMapTarget => { if (get().view === 'files') set({ fileMapTarget }); },
     openFileMap: (fileMapTarget, origin) => set(s => ({
       view: 'files', fileMapTarget, pendingProjectTarget: null, pendingScroll: null, backStack: pushBack(s, 'files', origin),
     })),

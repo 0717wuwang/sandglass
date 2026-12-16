@@ -109,7 +109,7 @@ export type Filter = { query: string; kind: Kind; linked: boolean };
 export const pageSize = 12;
 
 // 只走已加载的目录。搜索时展示命中的祖先，不改变用户手动折叠的状态。
-export function visibleRows(root: Root, branches: Map<string, Branch>, state: Pick<Settings, 'expanded' | 'counts' | 'focus'>, usage: Map<string, Usage[]>, filter: Filter) {
+export function visibleRows(root: Root, branches: Map<string, Branch>, state: Pick<Settings, 'expanded' | 'counts' | 'focus'>, usage: Map<string, Usage[]>, filter: Filter, reveal: string[] = []) {
   const open = new Set(state.expanded);
   const query = filter.query.trim().toLocaleLowerCase();
   const searching = !!query || filter.linked || !['all', 'folder'].includes(filter.kind);
@@ -134,6 +134,11 @@ export function visibleRows(root: Root, branches: Map<string, Branch>, state: Pi
       const entries = (branch?.entries ?? []).filter(e => filter.kind !== 'folder' || e.folder);
       const limit = Number(state.counts[relative]) || pageSize;
       const batch = searching ? entries : entries.slice(0, limit);
+      if (batch.length < entries.length) {
+        const next = reveal[reveal.indexOf(relative) + 1];
+        const pin = next && entries.find(e => e.relative === next);
+        if (pin && !batch.includes(pin)) batch.unshift(pin);
+      }
       for (const child of batch) walk(child, depth + 1);
       const extra = entries.length - batch.length;
       const more = extra > 0 || branch?.more;

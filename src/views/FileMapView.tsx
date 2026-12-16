@@ -28,7 +28,8 @@ const store = useSandglassStore.getState;
 
 export function FileMapView() {
   const projects = useSandglassStore(s => s.projects);
-  const [context, setContext] = useState(store().fileMapTarget);
+  const context = useSandglassStore(s => s.fileMapTarget);
+  const setContext = useSandglassStore(s => s.setFileMapTarget);
   const [paths, setPaths] = useState<string[]>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);

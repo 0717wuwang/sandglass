@@ -7,7 +7,7 @@ import { ancestors, pageSize, prefKey, restored, visibleRows, type Branch, type 
 export function useTree(root: Root, locate: string | undefined, usage: Map<string, Usage[]>, filter: Filter) {
   const [state, setState] = useState(() => restored(root, locate));
   const [branches, setBranches] = useState(new Map<string, Branch>());
-  const [reveal, setReveal] = useState(() => ancestors(state.selected ?? state.focus));
+  const reveal = useMemo(() => ancestors(state.selected ?? state.focus), [state.selected, state.focus]);
   const pending = useRef(new Set<string>());
   const { projectId, id, root: path, mapRoot } = root;
 
@@ -52,8 +52,6 @@ export function useTree(root: Root, locate: string | undefined, usage: Map<strin
       const combined = new Map(previous?.entries.map(e => [e.relative, e]));
       for (const [key, entry] of entries) combined.set(key, entry);
       const items = [...combined.values()];
-      const pin = items.findIndex(e => e.relative === next);
-      if (pin >= pageSize) items.unshift(...items.splice(pin, 1));
       if (requests !== pending.current) return;
       setBranches(old => new Map(old).set(relative, { ...page, entries: items, offset: offset + page.entries.length }));
     } catch (error) {
@@ -65,8 +63,8 @@ export function useTree(root: Root, locate: string | undefined, usage: Map<strin
   }, [projectId, id, path, mapRoot, reveal]);
 
   const { expanded, counts, focus: focused } = state;
-  const model = useMemo(() => visibleRows(root, branches, { expanded, counts, focus: focused }, usage, filter),
-    [root, branches, expanded, counts, focused, usage, filter]);
+  const model = useMemo(() => visibleRows(root, branches, { expanded, counts, focus: focused }, usage, filter, reveal),
+    [root, branches, expanded, counts, focused, usage, filter, reveal]);
   useEffect(() => {
     for (const key of model.load) {
       if (pending.current.size >= 3) break;
@@ -84,18 +82,11 @@ export function useTree(root: Root, locate: string | undefined, usage: Map<strin
   }, [branches, counts, filter.kind, model.searching, read]);
 
   const select = useCallback((relative: string) => {
-    setState(s => {
-      if (!model.searching) return { ...s, selected: relative };
-      // 从搜索命中进入详情，清空搜索后仍能看见刚才选中的原件。
-      const trail = ancestors(relative);
-      const counts = { ...s.counts };
-      for (const [i, parent] of trail.slice(0, -1).entries()) {
-        const index = branches.get(parent)?.entries.findIndex(e => e.relative === trail[i + 1]) ?? -1;
-        if (index >= (Number(counts[parent]) || pageSize)) counts[parent] = index + 1;
-      }
-      return { ...s, selected: relative, expanded: [...new Set([...s.expanded, ...trail.slice(0, -1)])], counts };
-    });
-  }, [branches, model.searching]);
+    if (!model.searching) return setState(s => ({ ...s, selected: relative }));
+    // 搜索只定位这一条路径，不把命中项之前的几千条都记成手动展开。
+    const trail = ancestors(relative);
+    setState(s => ({ ...s, selected: relative, expanded: [...new Set([...s.expanded, ...trail.slice(0, -1)])] }));
+  }, [model.searching]);
   const toggle = useCallback((relative: string) => {
     setState(s => {
       const closing = s.expanded.includes(relative);
@@ -108,7 +99,6 @@ export function useTree(root: Root, locate: string | undefined, usage: Map<strin
   }, []);
   function reload() {
     pending.current = new Set();
-    setReveal(ancestors(state.selected ?? state.focus));
     setBranches(new Map());
   }
   return { state, setState, model, reload, more, toggle, focus, select, branches };

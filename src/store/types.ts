@@ -112,6 +112,7 @@ export interface SandglassStore extends TaskActions, ProjectActions, FocusAction
   /** 跨页面打开项目时要选中的阶段、交付物或资料与设置 */
   pendingProjectTarget: ProjectTarget | null;
   fileMapTarget?: FileMapTarget;
+  setFileMapTarget: (target?: FileMapTarget) => void;
   openFileMap: (target: FileMapTarget, origin?: NavigationOrigin) => void;
   /** 最近一次解除等待的任务，只在本次会话中提供接续入口。 */
   lastRelease: { projectId: string; ids: string[] } | null;

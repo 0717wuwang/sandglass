@@ -2,7 +2,7 @@ import { memo, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type S
 import { ChevronsDownUp, File, FileImage, FileSpreadsheet, FileText, FileVideo, Folder, FolderOpen, Link2, Maximize, Minus, Plus, Presentation, RotateCcw } from 'lucide-react';
 import { useTargetThumbnail } from '../../components/useMaterialThumbnail';
 import { imageFormat } from '../../domain/delivery';
-import { arrange, wire } from './layout';
+import { arrange, wire, type Box } from './layout';
 import { kindOf, pathAt, type Camera, type Point, type Root, type Row, type Settings } from './model';
 
 const icons = { folder: Folder, document: FileText, sheet: FileSpreadsheet, slide: Presentation, video: FileVideo, image: FileImage, other: File, all: File };
@@ -48,6 +48,21 @@ const Node = memo(function Node({ root, row, list, picked, select, toggle, more,
   </div>;
 });
 
+// 平移和缩放只更新外层变换，节点和连线保持不变。
+const MapNodes = memo(function MapNodes({ boxes, selected, side, ...props }: Omit<Props, 'rows' | 'state' | 'setState'> & {
+  boxes: Box[]; selected: string | null; side: boolean;
+}) {
+  return <>
+    <svg aria-hidden width="1" height="1" className="fm-lines">
+      {boxes.map(b => b.parent && <path key={b.row.key} d={wire(b, side)}
+        data-active={!!selected && !b.row.action && (selected === b.row.key || selected.startsWith(b.row.key + '/'))}/>)}
+    </svg>
+    {boxes.map((b, i) => <div key={b.row.key} className="fm-box" data-box={i} style={{ left: b.x, top: b.y, width: b.w, height: b.h }}>
+      <Node {...props} list={false} picked={selected === b.row.relative} row={b.row}/>
+    </div>)}
+  </>;
+});
+
 export function Canvas({ rows, state, setState, ...props }: Props) {
   const { mode, offsets, selected } = state;
   const area = useRef<HTMLDivElement>(null);
@@ -56,7 +71,7 @@ export function Canvas({ rows, state, setState, ...props }: Props) {
   const suppress = useRef(false);
   const layout = useMemo(() => arrange(rows, mode, offsets), [rows, mode, offsets]);
   const { boxes, left, top, width, height } = layout;
-  const chosen = boxes.find(b => !b.row.action && b.row.key === selected);
+  const chosen = useMemo(() => boxes.find(b => !b.row.action && b.row.key === selected), [boxes, selected]);
   const list = mode === 'list', sideView = mode === 'side';
   const fit = (all: boolean): Camera => {
     const zoom = Math.max(all ? 0.01 : .94, Math.min(1.15, (size.w - 50) / width, (size.h - 60) / height));
@@ -129,19 +144,17 @@ export function Canvas({ rows, state, setState, ...props }: Props) {
     onPointerUp={() => { drag.current = null; }}
     onClickCapture={e => { if (suppress.current && e.detail) { e.stopPropagation(); suppress.current = false; } }}>
     {list ? rows.map(row => <div key={row.key} style={{ paddingLeft: Math.min(16, row.depth) * 20 }}><Node {...props} list picked={selected === row.relative} row={row}/></div>) :
-      <div className="fm-frame"><div className="fm-world" style={{ transform: 'translate(' + camera.x + 'px,' + camera.y + 'px) scale(' + camera.zoom + ')' }}>
-        <svg aria-hidden width="1" height="1" className="fm-lines">
-          {boxes.map(b => b.parent && <path key={b.row.key} d={wire(b, mode === 'side')}
-            data-active={!!selected && !b.row.action && (selected === b.row.key || selected.startsWith(b.row.key + '/'))}/>)}
-        </svg>
-        {boxes.map(b => <div key={b.row.key} className="fm-box" style={{ left: b.x, top: b.y, width: b.w, height: b.h }}
-          onFocus={e => {
-            if (!e.target.matches(':focus-visible')) return;
-            const { x, y, zoom } = camera;
-            if (x + b.x * zoom < 0 || x + (b.x + b.w) * zoom > size.w || y + b.y * zoom < 0 || y + (b.y + b.h) * zoom > size.h - 45) {
-              move({ x: size.w / 2 - (b.x + b.w / 2) * zoom, y: size.h / 2 - (b.y + b.h / 2) * zoom, zoom });
-            }
-          }}><Node {...props} list={false} picked={selected === b.row.relative} row={b.row}/></div>)}
+      <div className="fm-frame"><div className="fm-world" style={{ transform: 'translate(' + camera.x + 'px,' + camera.y + 'px) scale(' + camera.zoom + ')' }}
+        onFocus={e => {
+          if (!e.target.matches(':focus-visible')) return;
+          const b = boxes[Number(e.target.closest<HTMLElement>('.fm-box')?.dataset.box)];
+          if (!b) return;
+          const { x, y, zoom } = camera;
+          if (x + b.x * zoom < 0 || x + (b.x + b.w) * zoom > size.w || y + b.y * zoom < 0 || y + (b.y + b.h) * zoom > size.h - 45) {
+            move({ x: size.w / 2 - (b.x + b.w / 2) * zoom, y: size.h / 2 - (b.y + b.h / 2) * zoom, zoom });
+          }
+        }}>
+        <MapNodes {...props} boxes={boxes} selected={selected} side={sideView}/>
       </div></div>}
     {!list && <div className="fm-tools" role="group" aria-label="地图工具">
       <button type="button" title="收起分支" aria-label="收起分支" disabled={props.searching}
