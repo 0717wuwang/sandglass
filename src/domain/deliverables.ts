@@ -56,6 +56,11 @@ export function materialName(kind: MaterialKind, value: string): string {
   return pathForDisplay(value).split('/').pop() || '本地路径';
 }
 
+/** 旧名称和原路径末段一致时视为自动命名，否则保留各项目的别名。 */
+export function relocatedName(name: string, before: string, after: string) {
+  return !name.trim() || name === materialName('path', before) ? materialName('path', after) : name;
+}
+
 export function materialSource(m: MaterialInput) {
   const type = { file: '文件', folder: '目录', path: '本地路径', link: '链接' }[m.kind];
   return type + ' · ' + m.value;
@@ -362,7 +367,7 @@ export function sharedMaterialMoves(projects: Project[], before: Project, after:
   });
 }
 
-/** 各项目保留自己的资料 id 和名称，交付卡继续引用同一条记录。 */
+/** 各项目保留自己的资料 id 和别名，交付卡继续引用同一条记录。 */
 export function moveSharedMaterials(projects: Project[], moves: ReturnType<typeof sharedMaterialMoves>): Project[] {
   if (!moves.length) return projects;
   return projects.map(project => {
@@ -376,7 +381,8 @@ export function moveSharedMaterials(projects: Project[], moves: ReturnType<typeo
         if (sameTargetMaterial(pool, material.id, next.kind, next.value)) {
           throw new Error(`「${project.title}」已有这份资料，未保存。可重试并选择「只改这里」`);
         }
-        bindMaterial(pool, { ...material, kind: next.kind, value: next.value });
+        const name = material.kind === 'link' || next.kind === 'link' ? material.name : relocatedName(material.name, material.value, next.value);
+        bindMaterial(pool, { ...material, name, kind: next.kind, value: next.value });
       }
     }
     return pool.links === project.links && pool.localPaths === project.localPaths ? project : { ...project, ...pool, updatedAt: Date.now() };

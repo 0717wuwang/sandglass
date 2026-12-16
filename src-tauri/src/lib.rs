@@ -74,6 +74,7 @@ pub fn run() {
             materials::delivery::backup::transfer_copies,
             materials::delivery::backup::unused_copies,
             materials::delivery::backup::clean_copies,
+            materials::map::file_map_roots,
             materials::inspect_material,
             materials::material_content,
             materials::release_video,

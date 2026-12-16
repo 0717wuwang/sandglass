@@ -6,7 +6,7 @@ type Folder = DirectoryListing & { relative: string; offset: number; recent: boo
 type Selection = { target: MaterialTarget; preview: Preview; source: HTMLElement };
 type Request = { relative: string; action: MaterialAction; offset: number; source: HTMLElement };
 
-export function useMaterialBrowser({ projectId, id, root, receipt, copy }: Omit<MaterialTarget, 'relative'>) {
+export function useMaterialBrowser({ projectId, id, root, receipt, copy, mapRoot }: Omit<MaterialTarget, 'relative'>) {
   const [folder, setFolder] = useState<Folder>();
   const [selection, setSelection] = useState<Selection>();
   const [pending, setPending] = useState<Request>();
@@ -38,7 +38,7 @@ export function useMaterialBrowser({ projectId, id, root, receipt, copy }: Omit<
 
   const read = useCallback(async (source: HTMLElement, relative: string, action: MaterialAction = 'inspect', offset = 0) => {
     const seq = ++current.current;
-    const target = { projectId, id, root, relative, ...(receipt && { receipt, copy }) };
+    const target = { projectId, id, root, relative, ...(mapRoot && { mapRoot }), ...(receipt && { receipt, copy }) };
     const request = { source, relative, action, offset };
     setPending(request);
     setFailure(undefined);
@@ -50,7 +50,7 @@ export function useMaterialBrowser({ projectId, id, root, receipt, copy }: Omit<
     }
     try {
       // 新绑定可能尚在防抖保存中。先落盘再交由桌面端核对。
-      if (!folder) await useSandglassStore.getState().flushPersist(true).catch(() => { throw 'save'; });
+      if (!folder && !mapRoot) await useSandglassStore.getState().flushPersist(true).catch(() => { throw 'save'; });
       if (seq !== current.current) return;
       const result = await inspectMaterial(target, action, offset);
       if (seq !== current.current) {
@@ -69,7 +69,7 @@ export function useMaterialBrowser({ projectId, id, root, receipt, copy }: Omit<
     } finally {
       if (seq === current.current) setPending(undefined);
     }
-  }, [projectId, id, root, receipt, copy, folder]);
+  }, [projectId, id, root, receipt, copy, mapRoot, folder]);
 
   return { folder, selection, pending, failure, read, collapse, closePreview };
 }

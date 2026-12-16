@@ -35,6 +35,7 @@ fn only_current_binding_of_the_selected_project_is_accepted() {
             root: "/old".into(),
             relative: String::new(),
             copy: false,
+            map_root: false,
             receipt: None,
         };
         assert_eq!(target.binding(&url).await.unwrap(), "folder");
@@ -96,6 +97,31 @@ fn windows_material_paths_and_junctions_stay_in_scope() {
     assert!(matches!(text_preview(&path), Ok(ResultView::Text { text, .. }) if text == "进度"));
     assert_eq!(crate::desktop::local_path(r"~\资料").unwrap(), std::env::home_dir().unwrap().join("资料"));
     assert!(crate::desktop::local_path("C:relative").is_err());
+}
+
+#[test]
+fn listing_does_not_require_a_preview_format() {
+    let dir = Scratch::new();
+    let files = [
+        "README",
+        "草图.psd",
+        "测绘.tif",
+        "相片.HEIC",
+        "项目.zip",
+        "说明.pdf",
+        "data.xyz",
+    ];
+    for name in files {
+        fs::write(dir.0.join(name), b"example").unwrap();
+    }
+    fs::write(dir.0.join(".hidden"), b"private").unwrap();
+    let list = directory::list(&dir.0, 0).unwrap();
+    assert_eq!(list.entries.len(), files.len());
+    for name in files {
+        assert!(list.entries.iter().any(|e| e.name == name && !e.folder));
+    }
+    assert_eq!(format(&dir.0.join("测绘.tif")), "unsupported");
+    assert_eq!(format(&dir.0.join("说明.pdf")), "pdf");
 }
 
 #[test]

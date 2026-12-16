@@ -55,7 +55,9 @@ export interface NoteReturn {
   filter: 'all' | NoteTemplate;
   query: string;
 }
+export interface FileMapTarget { projectId: string; id: string; deliverableId?: string; resume?: boolean }
 export interface NavigationOrigin {
+  fileMapTarget?: FileMapTarget;
   /** 「← 回到」后显示的来源名称 */
   label: string;
   projectTarget?: ProjectTarget;
@@ -109,6 +111,8 @@ export interface SandglassStore extends TaskActions, ProjectActions, FocusAction
   selectedProjectId: string | null;
   /** 跨页面打开项目时要选中的阶段、交付物或资料与设置 */
   pendingProjectTarget: ProjectTarget | null;
+  fileMapTarget?: FileMapTarget;
+  openFileMap: (target: FileMapTarget, origin?: NavigationOrigin) => void;
   /** 最近一次解除等待的任务，只在本次会话中提供接续入口。 */
   lastRelease: { projectId: string; ids: string[] } | null;
   /** 从 ⌘K 打开某篇笔记 */

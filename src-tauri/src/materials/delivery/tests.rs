@@ -12,6 +12,7 @@ fn request(path: &Path, kept: bool) -> (PathBuf, Request) {
                 relative: String::new(),
                 receipt: None,
                 copy: false,
+                map_root: false,
             },
             expected: stamp(&fs::metadata(path).unwrap()).unwrap(),
             kept,
@@ -152,6 +153,7 @@ fn archived_target_requires_matching_saved_receipt_and_path() {
             relative: String::new(),
             receipt: Some("r".into()),
             copy: true,
+            map_root: false,
         };
         assert_eq!(
             t.record_binding(&url).await.unwrap().1,

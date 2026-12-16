@@ -24,7 +24,11 @@ export function deliverySize(size: number) {
 
 export function imageType(m: DeliveryMaterial) {
   if (m.kind === 'link' || m.kind === 'folder') return '';
-  const ext = /\.(png|jpe?g|webp|gif)$/i.exec(m.value)?.[1].toLowerCase();
+  return imageFormat(m.value);
+}
+
+export function imageFormat(value: string) {
+  const ext = /\.(png|jpe?g|webp|gif)$/i.exec(value)?.[1].toLowerCase();
   return ext ? 'image/' + (ext === 'jpg' ? 'jpeg' : ext) : '';
 }
 

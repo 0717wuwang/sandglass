@@ -82,6 +82,7 @@ function EditRow({ project, item, onSave, onCancel }: { project: Project; item: 
         others={projectMaterials(project)} onChoose={setLabel} />
       <div className="flex items-center justify-end gap-1.5 sm:col-span-2">
         {!isLink(item) && <button type="button" onClick={() => void pick()} className="sg-link mr-auto text-xs">重新选择位置</button>}
+        {!isLink(item) && editedLabel !== null && <button type="button" onClick={() => setLabel(null)} className="sg-link text-xs">恢复原名</button>}
         <button type="button" onClick={onCancel} className="rounded-[var(--radius-sm)] px-2.5 py-1 hover:bg-[var(--bg-hover)]" style={{ color: 'var(--ink-secondary)' }}>
           取消
         </button>

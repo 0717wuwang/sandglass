@@ -1,4 +1,4 @@
-import { externalUrl, LINK_HINT, sameTargetMaterial, type Material } from '../../domain/deliverables';
+import { externalUrl, LINK_HINT, relocatedName, sameTargetMaterial, type Material } from '../../domain/deliverables';
 import { PROJECT_COLOR_SLOTS } from '../../domain/projectColors';
 import type { LocalResource } from '../../domain/types';
 import { desktopBridge } from '../../platform/desktop';
@@ -29,12 +29,14 @@ export async function relocateLocalResource(projectId: string, res: Pick<LocalRe
     store.showToast(`项目里已有「${taken.name}」指向这里`);
     return false;
   }
+  const label = relocatedName(current.label, current.path, picked);
   if (review) {
     const cards = project.deliverables.filter(d => d.materialRefs.some(r => r.id === res.id)).map(d => d.title);
-    const impact = cards.length ? '以下交付物会一起更新引用，保留历史清单和验收结论。' + cards.join('、') : '保留原名称。';
+    const impact = cards.length ? '以下交付物会一起更新引用，保留历史清单和验收结论。' + cards.join('、') : '';
+    const naming = label === current.label ? '保留显示名「' + label + '」。' : '显示名将更新为「' + label + '」。';
     if (!await store.requestConfirm({
       title: '更新「' + current.label + '」的位置？',
-      message: '「' + project.title + '」中的 ' + current.path + ' → ' + picked + '。' + impact,
+      message: '「' + project.title + '」中的 ' + current.path + ' → ' + picked + '。' + naming + impact,
       confirmLabel: '更新位置',
     })) return false;
     if (!useSandglassStore.getState().projects.includes(project)) {
@@ -42,7 +44,7 @@ export async function relocateLocalResource(projectId: string, res: Pick<LocalRe
       return false;
     }
   }
-  return store.updateProject(projectId, { localPaths: project.localPaths.map((l) => (l.id === res.id ? { ...l, path: picked, kind } : l)) });
+  return store.updateProject(projectId, { localPaths: project.localPaths.map((l) => (l.id === res.id ? { ...l, path: picked, kind, label } : l)) });
 }
 
 /** 打开项目绑定的本地文件或文件夹；找不到时问要不要重新选位置 */

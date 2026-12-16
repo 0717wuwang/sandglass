@@ -2,8 +2,8 @@ import { invoke } from '@tauri-apps/api/core';
 import { isTauriRuntime } from '../data/repository';
 import { isWindows } from './system';
 
-export type MaterialTarget = { projectId: string; id: string; root: string; relative: string; receipt?: string; copy?: boolean };
-export type MaterialAction = 'inspect' | 'recent' | 'open' | 'reveal' | 'saveCopy';
+export type MaterialTarget = { projectId: string; id: string; root: string; relative: string; mapRoot?: boolean; receipt?: string; copy?: boolean };
+export type MaterialAction = 'inspect' | 'list' | 'recent' | 'open' | 'reveal' | 'saveCopy';
 export type DirectoryEntry = { name: string; relative: string; folder: boolean; modified: number };
 export type DirectoryListing = { kind: 'directory'; entries: DirectoryEntry[]; more: boolean; partial: boolean };
 export type Preview =
@@ -12,6 +12,11 @@ export type Preview =
   | { kind: 'file'; format: string; size: number }
   | { kind: 'text'; text: string; truncated: boolean }
   | { kind: 'video'; token: string };
+
+export async function fileMapRoots(operation: 'list' | 'pick' | 'remove', previous?: string) {
+  if (!isTauriRuntime()) throw 'desktop';
+  return invoke<string[] | null>('file_map_roots', { operation, previous });
+}
 
 export async function inspectMaterial(target: MaterialTarget, action: MaterialAction, offset = 0) {
   if (!isTauriRuntime()) throw 'desktop';

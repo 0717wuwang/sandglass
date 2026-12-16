@@ -1,3 +1,4 @@
+import { writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { normalize, resolve } from 'node:path';
@@ -175,6 +176,7 @@ if (writing !== 'ok') throw Error('Installed notes check failed at ' + writing);
 console.log('Installed notes: live Markdown, source, split, reading and Ctrl+Z / Ctrl+Y passed');
 
 // Bind a local folder containing a repeated Word header and a sectioned PowerPoint deck.
+writeFileSync(resolve('scripts/fixtures/Office 样例/说明.md'), '# 地图验收\n\n' + 'A'.repeat(33000));
 const office = await interaction(`
     await click('项目工作台');
     await click('资料与设置');
@@ -203,4 +205,40 @@ const office = await interaction(`
 `);
 if (office !== 'ok') throw Error('Installed Office check failed at ' + office);
 console.log('Installed Office: folder binding, Word table and repeated header images, PowerPoint sections, paging and text passed');
+const map = await interaction(`
+    await until(() => !button('关闭预览'), 'close slides');
+    const path = ${JSON.stringify(resolve('scripts/fixtures/Office 样例'))};
+    const bound = await until(() => [...document.querySelectorAll('button[data-source]')].find(b => b.title === path), 'source');
+    bound.parentElement.querySelector('button.sg-material-actions').click();
+    await click('在文件地图中定位');
+    const node = name => [...document.querySelectorAll('.fm-label')].find(b => b.getAttribute('aria-label') === name);
+    await until(() => node('复核.docx'), 'map children');
+    for (const mode of ['大纲', '侧向树', '向下导图']) {
+      const tab = () => [...document.querySelectorAll('[aria-label="文件地图排布"] button')].find(b => b.textContent === mode);
+      (await until(tab, mode)).click();
+      await until(() => tab()?.getAttribute('aria-pressed') === 'true', 'switch ' + mode);
+    }
+    async function preview(name) {
+      (await until(() => node(name), name)).click();
+      const selected = () => document.querySelector('.fm-details h2')?.textContent === name;
+      await until(selected, 'select ' + name);
+      document.querySelector('.fm-actions button').click();
+    }
+    await preview('说明.md');
+    await until(() => document.querySelector('.sg-prose h1')?.textContent === '地图验收', 'Markdown');
+    await click('关闭预览');
+    await until(() => !button('关闭预览'), 'close Markdown');
+    await preview('竖页.pdf');
+    const img = await until(() => {
+      const el = document.querySelector('img[alt="竖页.pdf"]');
+      return el?.naturalWidth && el;
+    }, 'PDF');
+    const area = img.parentElement;
+    await until(() => Math.abs(img.clientWidth - area.clientWidth) <= 1 && img.clientHeight > area.clientHeight, 'PDF width');
+    img.dispatchEvent(new WheelEvent('wheel', { ctrlKey: true, deltaY: -100, bubbles: true, cancelable: true }));
+    await until(() => img.clientWidth > area.clientWidth, 'Ctrl wheel');
+    await click('关闭预览');
+`);
+if (map !== 'ok') throw Error('Installed file map check failed at ' + map);
+console.log('Installed file map: project location, three layouts, long Markdown, portrait PDF and Ctrl wheel passed');
 process.exit(0);

@@ -1,6 +1,7 @@
-//! 资料只从已保存的绑定进入。外部打开、预览和下钻共用路径检查。
+//! 资料只从已保存的绑定或本机选择的目录进入。外部打开、预览和下钻共用路径检查。
 pub mod delivery;
 mod directory;
+pub mod map;
 mod media;
 mod office;
 #[cfg(target_os = "macos")]
@@ -57,6 +58,8 @@ pub struct Target {
     receipt: Option<String>,
     #[serde(default)]
     copy: bool,
+    #[serde(default)]
+    map_root: bool,
 }
 
 impl Target {
@@ -82,6 +85,9 @@ impl Target {
     async fn resolve(&self, window: &WebviewWindow) -> Result<PathBuf, Failure> {
         if window.label() != "main" {
             return Err(Failure::Outside);
+        }
+        if self.map_root {
+            return map::resolve(window, self).await;
         }
         let db =
             crate::database::database_url(window.app_handle()).map_err(|_| Failure::Unreadable)?;
@@ -119,7 +125,10 @@ fn checked_path(bound: &Path, relative: &str, kind: &str) -> Result<PathBuf, Fai
     if !bound.is_absolute() {
         return Err(Failure::Outside);
     }
-    let root = bound.canonicalize()?;
+    checked_under(bound.canonicalize()?, relative, kind)
+}
+
+fn checked_under(root: PathBuf, relative: &str, kind: &str) -> Result<PathBuf, Failure> {
     let meta = fs::metadata(&root)?;
     if (kind == "folder" && !meta.is_dir()) || (kind == "file" && !meta.is_file()) {
         return Err(Failure::Changed);
@@ -164,6 +173,7 @@ async fn blocking<T: Send + 'static>(
 #[serde(rename_all = "camelCase")]
 pub enum Action {
     Inspect,
+    List,
     Recent,
     Open,
     Reveal,
@@ -288,7 +298,7 @@ pub async fn inspect_material(
             };
             return Ok(ResultView::Directory(list));
         }
-        if matches!(action, Action::Recent) {
+        if matches!(action, Action::Recent | Action::List) {
             return Err(Failure::Changed);
         }
         match format(if target.copy {

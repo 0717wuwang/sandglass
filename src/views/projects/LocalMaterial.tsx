@@ -6,6 +6,7 @@ import { ChevronRight, ExternalLink, FileText, FolderOpen, LoaderCircle } from '
 import { Mark } from '../../components/DeliveryMaterial';
 import { useMaterialThumbnail } from '../../components/useMaterialThumbnail';
 import { deliverySize, deliveryTime, imageType } from '../../domain/delivery';
+import type { NavigationOrigin } from '../../store/types';
 import type { Material } from '../../domain/deliverables';
 import type { LocalResource } from '../../domain/types';
 import { useDialogEscape } from '../../hooks/useDialogKeyboard';
@@ -17,13 +18,13 @@ import { relocateLocalResource } from './shared';
 import { useMaterialBrowser } from './useMaterialBrowser';
 
 type PreviewRow = { material: Material; directory: string; grid?: boolean; selected?: boolean; toggle?: () => void };
-type Props = { preview?: PreviewRow; projectId: string; item: LocalResource; menu?: boolean; settings?: boolean; floating?: boolean; children?: ReactNode };
+type Props = { origin?: NavigationOrigin; deliverableId?: string; preview?: PreviewRow; projectId: string; item: LocalResource; menu?: boolean; settings?: boolean; floating?: boolean; children?: ReactNode };
 
 export function LocalMaterial(props: Props) {
   return <BoundMaterial key={JSON.stringify([props.projectId, props.item.id, props.item.path])} {...props} />;
 }
 
-function BoundMaterial({ projectId, item, menu, settings, floating, children, preview }: Props) {
+function BoundMaterial({ origin, deliverableId, projectId, item, menu, settings, floating, children, preview }: Props) {
   if (!preview && (menu || settings)) {
     const material = { id: item.id, value: item.path, kind: item.kind, name: item.label, evidence: false };
     if (imageType(material)) preview = { material, directory: pathForDisplay(item.path).split('/').at(-2) || '/' };
@@ -97,7 +98,10 @@ function BoundMaterial({ projectId, item, menu, settings, floating, children, pr
       {!menu && !floating && (!preview || settings) && <button type="button" title="用默认应用打开" aria-label={'用默认应用打开：' + item.label}
         className="sg-link shrink-0 rounded-[var(--radius-sm)] p-1 opacity-0 group-hover/material:opacity-100 group-focus-within/material:opacity-100"
         onClick={e => void read(e.currentTarget, '', 'open')}><ExternalLink size={13} /></button>}
-      <MaterialActions name={item.label} relative="" read={read}/>
+      <MaterialActions name={item.label} relative="" read={read} onLocate={() =>
+        useSandglassStore.getState().openFileMap({ projectId, id: item.id, deliverableId }, origin ?? (settings ? {
+          label: '项目资料', projectTarget: { kind: 'context', sourceId: item.id },
+        } : undefined))} />
     </div>
     {floating && (folder || failure) ? createPortal(
       <Dialog open containFocus ariaLabel={item.label} onClose={close}>

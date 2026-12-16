@@ -13,12 +13,13 @@ export const NAV_LABEL: Record<NavView, string> = {
   calendar: '甘特时间轴',
   telemetry: '复盘',
   notes: '笔记',
+  files: '文件地图',
   due: '到期事项',
   settings: '设置',
 };
 
 /** 可排序的页面（默认顺序）；以后新增的页面加在这里末尾，老用户读取时自动补到最后 */
-export const NAV_ORDERABLE: NavView[] = ['today', 'projects', 'tasks', 'calendar', 'telemetry', 'notes', 'due'];
+export const NAV_ORDERABLE: NavView[] = ['today', 'projects', 'tasks', 'calendar', 'telemetry', 'notes', 'files', 'due'];
 
 /** 首页是启动页，设置隐藏了就回不来：这两个不能隐藏 */
 export const canHideNav = (v: NavView) => v !== 'today' && v !== 'settings';
@@ -31,6 +32,7 @@ export function normalizeNav(raw: unknown): NavPrefs {
   const known = new Set<string>(NAV_ORDERABLE);
   const pick = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is NavView => typeof x === 'string' && known.has(x)) : []);
   const order = [...new Set(pick(r.order))];
+  if (!order.includes('files') && order.includes('due')) order.splice(order.indexOf('due'), 0, 'files');
   for (const v of NAV_ORDERABLE) if (!order.includes(v)) order.push(v);
   const hidden = [...new Set(pick(r.hidden))].filter(canHideNav);
   return { order, hidden };

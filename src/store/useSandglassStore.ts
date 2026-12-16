@@ -125,14 +125,15 @@ export const useSandglassStore = create<SandglassStore>((set, get) => {
       set({ confirmDialog: null });
     },
 
-    setView: (view) => set({ view, pendingProjectTarget: null, pendingNoteId: null, pendingNoteReturn: null, backStack: [], pendingScroll: null }),
-    jumpTo: (view) => set((s) => ({ view, pendingProjectTarget: null, pendingNoteId: null, pendingNoteReturn: null, backStack: pushBack(s, view) })),
+    setView: (view) => set({ view, fileMapTarget: undefined, pendingProjectTarget: null, pendingNoteId: null, pendingNoteReturn: null, backStack: [], pendingScroll: null }),
+    jumpTo: (view) => set((s) => ({ view, fileMapTarget: undefined, pendingProjectTarget: null, pendingNoteId: null, pendingNoteReturn: null, backStack: pushBack(s, view) })),
     goBack: () => {
       const { backStack, selectedProjectId } = get();
       const entry = backStack[backStack.length - 1];
       if (!entry) return;
       set({
         view: entry.view,
+        fileMapTarget: entry.fileMapTarget,
         selectedProjectId: entry.projectId ?? selectedProjectId,
         pendingProjectTarget: entry.projectTarget ?? null,
         pendingNoteId: null,
@@ -149,6 +150,9 @@ export const useSandglassStore = create<SandglassStore>((set, get) => {
     setCmdkOpen: (open) => set({ cmdkOpen: open, cmdkSwitch: false }),
     openTaskSwitch: () => set({ cmdkOpen: true, cmdkSwitch: true }),
     setSelectedProjectId: (id) => set({ selectedProjectId: id }),
+    openFileMap: (fileMapTarget, origin) => set(s => ({
+      view: 'files', fileMapTarget, pendingProjectTarget: null, pendingScroll: null, backStack: pushBack(s, 'files', origin),
+    })),
     openProject: (projectId, milestoneId = null, tab = 'board', origin) =>
       set((s) => ({
         selectedProjectId: projectId,

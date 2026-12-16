@@ -1,11 +1,10 @@
 import { fileManager } from '../../platform/system';
 import { pathForDisplay } from '../../domain/localPath';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight, Download, ExternalLink, FolderOpen, Minus, Plus, X } from 'lucide-react';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
-import rehypeSanitize from 'rehype-sanitize';
+import { MarkdownText } from '../../components/MarkdownText';
+import { Segmented } from '../../components/Segmented';
 import { Dialog } from '../../components/Dialog';
 import { inspectMaterial, loadMaterialImage, materialMessage, type MaterialTarget, type Preview } from '../../platform/materials';
 import { DeliveryVerification } from '../../components/DeliveryVerification';
@@ -19,6 +18,40 @@ function MaterialImage({ target, format, name }: { target: MaterialTarget; forma
   const [zoom, setZoom] = useState(1);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
+  const pdf = format === 'pdf';
+  const viewport = useRef<HTMLDivElement>(null);
+  const picture = useRef<HTMLImageElement>(null);
+  const anchor = useRef<{ x: number; y: number; u: number; v: number } | null>(null);
+  const minimum = pdf ? .25 : 1;
+  const percent = Math.round(zoom * 100);
+
+  useLayoutEffect(() => {
+    const area = viewport.current!;
+    function wheel(event: WheelEvent) {
+      if (!(event.ctrlKey || event.metaKey)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const rect = picture.current?.getBoundingClientRect();
+      if (!rect || !event.deltaY) return;
+      const { clientX: x, clientY: y } = event;
+      if (rect.width && rect.height) anchor.current = { x, y, u: (x - rect.left) / rect.width, v: (y - rect.top) / rect.height };
+      const pixels = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? area.clientHeight : 1);
+      setZoom(z => Math.min(4, Math.max(minimum, z * Math.exp(-pixels / 420))));
+    }
+    area.addEventListener('wheel', wheel, { passive: false });
+    return () => area.removeEventListener('wheel', wheel);
+  }, [page, minimum]);
+
+  // 布局更新后让指针所指的页内位置保持不动，包括小于窗口宽度时的居中边距。
+  useLayoutEffect(() => {
+    const point = anchor.current;
+    const rect = picture.current?.getBoundingClientRect();
+    if (point && rect && viewport.current) {
+      viewport.current.scrollLeft += rect.left + point.u * rect.width - point.x;
+      viewport.current.scrollTop += rect.top + point.v * rect.height - point.y;
+    }
+    anchor.current = null;
+  }, [zoom, page]);
 
   useEffect(() => {
     let active = true;
@@ -34,27 +67,29 @@ function MaterialImage({ target, format, name }: { target: MaterialTarget; forma
   const loading = !error && image?.page !== page;
   const turn = (n: number) => { setError(''); setPage(n); };
   return <>
-    <div key={page} className="flex min-h-0 flex-1 overflow-auto bg-[var(--badge-bg)]">
+    <div key={page} ref={viewport} className="flex min-h-0 flex-1 overflow-auto overscroll-contain bg-[var(--badge-bg)] [overflow-anchor:none]">
       {error ? <p className="m-auto p-5" role="alert">{error}
         <button type="button" className="sg-link ml-2" onClick={() => { setError(''); setImage(undefined); setAttempt(n => n + 1); }}>重试</button>
       </p> : loading ? <p className="m-auto" role="status">正在读取…</p> :
-        <img src={image?.url} alt={name} className="m-auto max-w-none shrink-0 object-contain" draggable={false}
-          style={{ width: zoom * 100 + '%', height: zoom * 100 + '%' }} onError={() => setError('无法显示图片')} />}
+        <img ref={picture} src={image?.url} alt={name} className="m-auto max-w-none shrink-0 self-start object-contain" draggable={false}
+          style={{ width: zoom * 100 + '%', height: pdf ? 'auto' : zoom * 100 + '%' }} onError={() => setError('无法显示图片')} />}
     </div>
     <div className="flex items-center justify-center gap-2 border-t border-[var(--hairline)] py-1.5 text-xs">
-      {format === 'pdf' && <>
+      {pdf && <>
         <button type="button" aria-label="上一页" className="sg-menu-item" disabled={loading || page <= 1} onClick={() => turn(page - 1)}><ChevronLeft size={14}/></button>
         <span className="font-mono-num" aria-live="polite">{page} / {image?.pages ?? '…'}</span>
         <button type="button" aria-label="下一页" className="sg-menu-item mr-4" disabled={loading || page >= (image?.pages ?? 1)} onClick={() => turn(page + 1)}><ChevronRight size={14}/></button>
       </>}
-      <button type="button" className="sg-menu-item" aria-label="缩小" disabled={zoom <= 1} onClick={() => setZoom(zoom - 0.5)}><Minus size={14}/></button>
-      <button type="button" className="sg-link font-mono-num" title="适应窗口" onClick={() => setZoom(1)}>{zoom * 100}%</button>
-      <button type="button" className="sg-menu-item" aria-label="放大" disabled={zoom >= 4} onClick={() => setZoom(zoom + 0.5)}><Plus size={14}/></button>
+      <button type="button" className="sg-menu-item" aria-label="缩小" disabled={zoom <= minimum} onClick={() => setZoom(Math.max(minimum, zoom - .25))}><Minus size={14}/></button>
+      <button type="button" className="sg-link font-mono-num" title={pdf ? '适应宽度' : '适应窗口'} onClick={() => setZoom(1)}>{percent}%</button>
+      <button type="button" className="sg-menu-item" aria-label="放大" disabled={zoom >= 4} onClick={() => setZoom(Math.min(4, zoom + .25))}><Plus size={14}/></button>
+      {pdf && <span className="ml-2 text-[var(--ink-muted)]">⌘ / Ctrl + 滚轮缩放</span>}
     </div>
   </>;
 }
 
 function PreviewBody({ preview, target, name }: { preview: Preview; target: MaterialTarget; name: string }) {
+  const [mode, setMode] = useState<'read' | 'source'>('read');
   if (preview.kind === 'video') return <MaterialVideo token={preview.token} />;
   if (preview.kind === 'document' || preview.kind === 'table') return <OfficePreview preview={preview} target={target} />;
   if (preview.kind === 'file') {
@@ -64,15 +99,18 @@ function PreviewBody({ preview, target, name }: { preview: Preview; target: Mate
     if (preview.format === 'unsupported') return <p className="m-auto p-5">{target.copy ? '暂不支持预览此格式，可另存副本后查看' : materialMessage('unsupported')}</p>;
     return <MaterialImage format={preview.format} target={target} name={name} />;
   }
-  const markdown = /\.(md|markdown)$/i.test(name) && preview.text.length <= 32768;
-  return <div className="min-h-0 flex-1 select-text overflow-auto px-6 py-5">
-    {markdown ? <div className="sg-prose">
-      <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeSanitize]} skipHtml
-        components={{ a: ({ children }) => <span>{children}</span>, img: ({ alt }) => <span>{alt}</span>,
-          input: ({ checked }) => <span>{checked ? '[x] ' : '[ ] '}</span> }}>{preview.text}</ReactMarkdown>
-    </div> : <pre className="font-mono text-[12.5px] leading-relaxed">{preview.text}</pre>}
-    {preview.truncated && <p className="mt-3 text-xs text-[var(--ink-muted)]">仅显示前 128 KB，{target.copy ? '可另存副本查看全文' : '查看全文请用默认应用打开'}</p>}
-  </div>;
+  const markdown = /\.(md|markdown)$/i.test(name);
+  return <>
+    {markdown && <div className="flex justify-end px-4 pt-2">
+      <Segmented label="Markdown 预览" value={mode} onChange={setMode}
+        options={[{ key: 'read', label: '排版' }, { key: 'source', label: '源码' }]}/>
+    </div>}
+    <div className="min-h-0 flex-1 select-text overflow-auto px-6 py-5">
+      {markdown && mode === 'read' ? <MarkdownText file text={preview.text}/> :
+        <pre className="font-mono text-[12.5px] leading-relaxed">{preview.text}</pre>}
+      {preview.truncated && <p className="mt-3 text-xs text-[var(--ink-muted)]">仅显示前 128 KB，{target.copy ? '可另存副本查看全文' : '查看全文请用默认应用打开'}</p>}
+    </div>
+  </>;
 }
 
 function LatestDelivery({ target }: { target: MaterialTarget }) {

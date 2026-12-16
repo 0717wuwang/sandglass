@@ -102,6 +102,17 @@ it.each([true, false])('失效绑定明确提醒验收影响，只按确认范�
   expect(st().projects[1]).toBe(other);
 });
 
+it('默认目录名称跟随新路径，交付卡仍引用原记录', async () => {
+  const source = { ...item, label: 'bound' };
+  useSandglassStore.setState({ projects: [{ ...project, localPaths: [source] }] });
+  invoke.mockRejectedValueOnce('missing').mockResolvedValueOnce('/new/资料');
+  render(<LocalMaterial item={source} projectId={project.id}/>);
+  await click(source.label);
+  await click('重新选择位置');
+  await waitFor(() => expect(st().projects[0].localPaths[0]).toEqual({ ...item, path: '/new/资料', label: '资料' }));
+  expect(st().projects[0].deliverables).toEqual(project.deliverables);
+});
+
 it('原位置失效可重新定位，交付卡继续引用同一份材料', async () => {
   invoke.mockRejectedValueOnce('missing').mockResolvedValueOnce('/new/location');
   render(local);
@@ -149,6 +160,22 @@ it('切换绑定后迟到的视频响应直接释放，不在新位置打开', a
   expect(invoke.mock.calls.at(-1)?.slice(0, 2)).toEqual(['release_video', { token: 'old' }]);
 });
 
+it('较长的 Markdown 默认排版，支持源码切换且不加载外部资源', async () => {
+  const text = '# 数据报告\n\n|组|数量|\n|-|-|\n|甲|1|\n\n![外部图](https://example.org/x)\n\n' + 'a'.repeat(33000);
+  invoke.mockResolvedValueOnce({ kind: 'text', text, truncated: true });
+  render(<LocalMaterial item={{ ...item, path: '/a.MD', kind: 'file' }} projectId={project.id}/>);
+  await click(item.label);
+  await screen.findByRole('heading', { name: '数据报告' });
+  expect(screen.getByRole('table')).toBeInTheDocument();
+  expect(screen.queryByRole('img')).toBeNull();
+  expect(screen.getByText(/仅显示前 128 KB/)).toBeInTheDocument();
+  await click('源码');
+  expect(document.querySelector('pre')?.textContent).toBe(text);
+  await click('排版');
+  expect(screen.getByRole('table')).toBeInTheDocument();
+  expect(invoke).toHaveBeenCalledTimes(1);
+});
+
 it('PDF 按页读取，关闭和翻页均释放上页图片', async () => {
   const revoke = vi.fn();
   const original = URL;
@@ -161,6 +188,16 @@ it('PDF 按页读取，关闭和翻页均释放上页图片', async () => {
     render(<LocalMaterial item={{ ...item, path: '/a.pdf', kind: 'file' }} projectId={project.id}/>);
     await click(item.label);
     await screen.findByText('1 / 2');
+    const image = screen.getByRole('img');
+    expect(image.style.height).toBe('auto');
+    expect(fireEvent.wheel(image, { deltaY: -80, cancelable: true })).toBe(true);
+    expect(image.style.width).toBe('100%');
+    expect(fireEvent.wheel(image, { deltaY: -80, ctrlKey: true, cancelable: true })).toBe(false);
+    expect(parseFloat(image.style.width)).toBeGreaterThan(100);
+    expect(fireEvent.wheel(image, { deltaY: 200, metaKey: true, cancelable: true })).toBe(false);
+    expect(parseFloat(image.style.width)).toBeLessThan(100);
+    fireEvent.click(screen.getByTitle('适应宽度'));
+    expect(image.style.width).toBe('100%');
     fireEvent.click(screen.getByLabelText('下一页'));
     await screen.findByText('2 / 2');
     expect(invoke.mock.calls.map(([, args]) => args.page)).toEqual([undefined, 1, 2]);

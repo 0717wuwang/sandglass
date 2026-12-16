@@ -139,7 +139,7 @@ fn probe(path: &Path, root: &str) -> Result<Probe, Failure> {
 
 #[tauri::command]
 pub async fn probe_material(window: WebviewWindow, target: Target) -> Result<Probe, Failure> {
-    if target.copy || target.receipt.is_some() || !target.relative.is_empty() {
+    if target.map_root || target.copy || target.receipt.is_some() || !target.relative.is_empty() {
         return Err(Failure::Outside);
     }
     let path = target.resolve(&window).await?;
@@ -353,6 +353,7 @@ pub async fn capture_delivery(
         for item in files {
             cancelled(&stop)?;
             if item.target.copy
+                || item.target.map_root
                 || !item.target.relative.is_empty()
                 || (item.kept && item.target.receipt.is_some())
             {

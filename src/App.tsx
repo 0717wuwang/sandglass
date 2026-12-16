@@ -61,6 +61,7 @@ const VIEW_LOADERS = {
   tasks: () => import('./views/tasks/AllTasksView').then((m) => ({ default: m.AllTasksView })),
   calendar: () => import('./views/CalendarView').then((m) => ({ default: m.CalendarView })),
   notes: () => import('./views/NotesView').then((m) => ({ default: m.NotesView })),
+  files: () => import('./views/FileMapView').then((m) => ({ default: m.FileMapView })),
   due: () => import('./views/DueView').then((m) => ({ default: m.DueView })),
   settings: () => import('./views/SettingsView').then((m) => ({ default: m.SettingsView })),
 } satisfies Record<NavView, () => Promise<{ default: React.ComponentType }>>;
@@ -70,6 +71,7 @@ const ProjectsView = lazy(VIEW_LOADERS.projects);
 const AllTasksView = lazy(VIEW_LOADERS.tasks);
 const CalendarView = lazy(VIEW_LOADERS.calendar);
 const NotesView = lazy(VIEW_LOADERS.notes);
+const FileMapView = lazy(VIEW_LOADERS.files);
 const DueView = lazy(VIEW_LOADERS.due);
 const SettingsView = lazy(VIEW_LOADERS.settings);
 // 主窗口启动时，首页代码与本地数据并行加载，而不是等数据读完再去下载页面
@@ -474,6 +476,7 @@ export default function App() {
     calendar: ['甘特时间轴', ''],
     telemetry: ['复盘', ''],
     notes: ['笔记', `${notes.length} 篇`],
+    files: ['文件地图', ''],
     due: ['到期事项', ''],
     settings: ['设置', ''],
   };
@@ -826,7 +829,7 @@ export default function App() {
               initial={settings.motion === 'reduce' ? false : { opacity: 0.85, y: 4 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-              className={immersive || view === 'tasks' || view === 'projects' ? 'h-full' : undefined}
+              className={immersive || view === 'tasks' || view === 'projects' || view === 'files' ? 'h-full' : undefined}
             >
               <Suspense fallback={null}>
                 {view === 'today' && <TodayView />}
@@ -835,6 +838,7 @@ export default function App() {
                 {view === 'tasks' && <AllTasksView />}
                 {view === 'calendar' && <CalendarView />}
                 {view === 'notes' && <NotesView />}
+                {view === 'files' && <FileMapView />}
                 {view === 'due' && <DueView />}
                 {view === 'settings' && <SettingsView />}
                 <ScrollRestore />
