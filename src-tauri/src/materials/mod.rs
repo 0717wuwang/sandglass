@@ -351,12 +351,13 @@ pub async fn material_content(
             &path
         }) {
             #[cfg(any(target_os = "macos", windows))]
-            "pdf" => pdf::render(&path, page).map(tauri::ipc::Response::new),
+            "pdf" if page > 0 => pdf::render(&path, page).map(tauri::ipc::Response::new),
             kind @ ("docx" | "pptx") => {
                 let revision = revision.ok_or(Failure::Changed)?;
                 office::layout(&path, kind, &revision).map(tauri::ipc::Response::new)
             }
-            mime if mime.starts_with("image/") => {
+            // PDF 的第 0 页请求返回原文档，复用图片的读取上限。超限或不兼容时才按页读取。
+            mime if mime.starts_with("image/") || (mime == "pdf" && page == 0) => {
                 const MAX: u64 = 24 * 1024 * 1024;
                 let file = fs::File::open(path)?;
                 if file.metadata()?.len() > MAX {

@@ -229,16 +229,25 @@ const map = await interaction(`
     await click('关闭预览');
     await until(() => !button('关闭预览'), 'close Markdown');
     await preview('竖页.pdf');
-    const img = await until(() => {
-      const el = document.querySelector('img[alt="竖页.pdf"]');
-      return el?.naturalWidth && el;
+    const canvas = await until(() => {
+      const el = document.querySelector('.sg-pdf-page canvas');
+      return el?.width && el.style.visibility !== 'hidden' && el;
     }, 'PDF');
-    const area = img.parentElement;
-    await until(() => Math.abs(img.clientWidth - area.clientWidth) <= 1 && img.clientHeight > area.clientHeight, 'PDF width');
-    img.dispatchEvent(new WheelEvent('wheel', { ctrlKey: true, deltaY: -100, bubbles: true, cancelable: true }));
-    await until(() => img.clientWidth > area.clientWidth, 'Ctrl wheel');
+    const area = canvas.closest('[data-preview-viewport]');
+    const rect = () => canvas.getBoundingClientRect();
+    await until(() => Math.abs(rect().width - area.clientWidth) <= 1 && rect().height > area.clientHeight, 'PDF width');
+    const text = await until(() => [...document.querySelectorAll('.sg-pdf-page .textLayer span')]
+      .find(s => s.textContent === 'Sandglass Preview'), 'PDF text layer');
+    const location = () => (text.getBoundingClientRect().x - rect().x) / rect().width;
+    await until(() => Math.abs(location() - 24 / 180) < .01 && getComputedStyle(text).userSelect !== 'none', 'PDF text position');
+    const x = Math.floor(canvas.width / 2), y = Math.floor(canvas.height / 3);
+    if (canvas.getContext('2d').getImageData(x, y, 1, 1).data[0] > 180) throw 'PDF page content';
+    window.getSelection().selectAllChildren(text);
+    canvas.dispatchEvent(new WheelEvent('wheel', { ctrlKey: true, deltaY: -100, bubbles: true, cancelable: true }));
+    await until(() => rect().width > area.clientWidth && Math.abs(location() - 24 / 180) < .01 &&
+      window.getSelection().toString().includes('Sandglass Preview'), 'Ctrl wheel and text selection');
     await click('关闭预览');
 `);
 if (map !== 'ok') throw Error('Installed file map check failed at ' + map);
-console.log('Installed file map: project location, three layouts, long Markdown, portrait PDF and Ctrl wheel passed');
+console.log('Installed file map: project location, three layouts, long Markdown, PDF page content, selection and Ctrl wheel passed');
 process.exit(0);

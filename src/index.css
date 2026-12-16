@@ -357,6 +357,12 @@ button {
   background: color-mix(in srgb, var(--ink-muted) 75%, transparent);
 }
 
+/* PDF.js 的透明文字层必须能接收拖选，桌面端其他区域默认不可选。 */
+.sg-pdf-page .textLayer, .sg-pdf-page .textLayer :is(span, br) {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
 /* Markdown prose inside Notes */
 .sg-prose h1 {
   font-size: 1.35rem;

@@ -27,10 +27,14 @@ export function loadOfficeLayout(target: MaterialTarget, revision: string) {
   return invoke<ArrayBuffer>('material_content', { target, page: 0, revision });
 }
 
+export function loadPdfDocument(target: MaterialTarget) {
+  return invoke<ArrayBuffer>('material_content', { target, page: 0 });
+}
+
 export async function loadMaterialImage(target: MaterialTarget, format: string, page: number) {
   const bytes = await invoke<ArrayBuffer>('material_content', { target, page });
   const pdf = format === 'pdf';
-  // PDF 按页解码。前四个字节为总页数，后面是一页 PNG。
+  // PDF 兼容模式按页解码。前四个字节为总页数，后面是一页 PNG。
   const pages = pdf ? new DataView(bytes).getUint32(0, true) : 1;
   const blob = new Blob([new Uint8Array(bytes, pdf ? 4 : 0)], { type: pdf ? 'image/png' : format });
   return { pages, blob };

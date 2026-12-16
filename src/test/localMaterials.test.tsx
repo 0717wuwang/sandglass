@@ -176,7 +176,7 @@ it('较长的 Markdown 默认排版，支持源码切换且不加载外部资源
   expect(invoke).toHaveBeenCalledTimes(1);
 });
 
-it('PDF 按页读取，关闭和翻页均释放上页图片', async () => {
+it('超限 PDF 兼容预览按页读取，关闭和翻页均释放上页图片', async () => {
   const revoke = vi.fn();
   const original = URL;
   vi.stubGlobal('URL', class extends original {
@@ -184,7 +184,7 @@ it('PDF 按页读取，关闭和翻页均释放上页图片', async () => {
     static revokeObjectURL = revoke;
   });
   try {
-    invoke.mockResolvedValueOnce({ kind: 'file', format: 'pdf' }).mockResolvedValue(new Uint8Array([2, 0, 0, 0, 1]).buffer);
+    invoke.mockResolvedValueOnce({ kind: 'file', format: 'pdf', size: 24 * 1024 * 1024 + 1 }).mockResolvedValue(new Uint8Array([2, 0, 0, 0, 1]).buffer);
     render(<LocalMaterial item={{ ...item, path: '/a.pdf', kind: 'file' }} projectId={project.id}/>);
     await click(item.label);
     await screen.findByText('1 / 2');

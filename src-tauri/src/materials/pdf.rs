@@ -32,7 +32,7 @@ pub fn render(path: &Path, page_number: usize) -> Result<Vec<u8>, Failure> {
     let height = ((h * scale).round() as usize).clamp(1, 2200);
     let rect = CGRect::new(
         CGPoint::new(0.0, 0.0),
-        CGSize::new(width as f64, height as f64),
+        CGSize::new(w, h),
     );
     let color = CGColorSpace::new_device_rgb().ok_or(Failure::Unreadable)?;
     let mut pixels = vec![255u8; width * height * 4];
@@ -49,6 +49,9 @@ pub fn render(path: &Path, page_number: usize) -> Result<Vec<u8>, Failure> {
         )
     }
     .ok_or(Failure::Unreadable)?;
+    // 先把页面点数映射到输出像素。drawing_transform 负责裁切框原点和旋转，
+    // 直接传入大于纸张的像素框会让小页面以原始点数居中，正文四周留下大片空白。
+    CGContext::scale_ctm(Some(&ctx), width as f64 / w, height as f64 / h);
     CGContext::concat_ctm(
         Some(&ctx),
         CGPDFPage::drawing_transform(Some(&page), CGPDFBox::CropBox, rect, 0, true),

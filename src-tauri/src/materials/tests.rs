@@ -288,6 +288,12 @@ fn pdf_renders_only_requested_page_with_count() {
     assert_eq!((info.width, info.height), (1600, 1200));
     let channels = info.color_type.samples();
     assert!(matches!(channels, 3 | 4));
-    assert!(rgba.chunks_exact(channels).any(|pixel| pixel[..3] == [255, 0, 0]));
+    let red = rgba
+        .chunks_exact(channels)
+        .filter(|pixel| pixel[0] > 245 && pixel[1] < 10 && pixel[2] < 10)
+        .count();
+    // 60 × 90 的实心块应覆盖 240 × 180 纸张的 1/8，不能仅检查画布大小。
+    let coverage = red as f64 / (info.width * info.height) as f64;
+    assert!((0.12..0.13).contains(&coverage), "page coverage {coverage}");
     assert_eq!(pdf::render(&path, 3), Err(Failure::Changed));
 }
