@@ -1,3 +1,4 @@
+import { timerIsActive } from './platform/timerService';
 import { isImeKey } from './utils/ime';
 import { isWindows, keys } from './platform/system';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -496,6 +497,11 @@ export default function App() {
   const navTransition = navAnimating && settings.motion !== 'reduce' ? NAV_EASE : undefined;
   const goalPct = Math.min(100, Math.round((todayStats.focusMinutes / Math.max(60, settings.dailyGoalHours * 60)) * 100));
   const focusSegments = todayStats.strata.map((seg) => ({ percent: (goalPct * seg.percent) / 100, color: seg.color }));
+  const roundActive = timerIsActive(timer);
+  const roundLabel = timer.running ? '专注中' : '已暂停';
+  const roundTask = roundActive && tasks.find(t => t.id === timer.taskId);
+  const roundProject = roundTask && projects.find(p => p.id === roundTask.projectId);
+  const roundName = (roundTask && roundTask.title) || timer.taskAtStart?.title || '自由专注';
   const focusLabel = `${formatHoursShort(todayStats.focusMinutes)} / ${settings.dailyGoalHours}h`;
 
   return (
@@ -582,7 +588,7 @@ export default function App() {
                 <CircleHelp size={15} />
               </button>
               <div
-                title={`今日专注 ${focusLabel}`}
+                title={roundActive ? `${roundLabel} · ${roundName}\n今日专注 ${focusLabel}` : `今日专注 ${focusLabel}`}
                 className="w-12 rounded-[var(--radius-md)] px-1.5 py-2"
                 style={{ background: 'var(--bg-surface)', border: '1px solid var(--hairline-strong)', boxShadow: 'var(--shadow-card)' }}
               >
@@ -640,7 +646,8 @@ export default function App() {
                       key={item.key}
                       data-nav={item.key}
                       onClick={() => setView(item.key)}
-                      className="relative flex h-9 items-center gap-2.5 rounded-[var(--radius-md)] px-2.5 text-left text-[13.5px] font-medium transition-colors"
+                      aria-current={active ? 'page' : undefined}
+                      className="relative flex h-9 items-center gap-2.5 rounded-[var(--radius-md)] px-2.5 text-left text-[13.5px] font-medium transition-colors hover:bg-[var(--bg-hover)]"
                       style={{
                         color: active ? 'var(--ink-primary)' : 'var(--ink-secondary)',
                         fontWeight: active ? 600 : 500,
@@ -697,7 +704,7 @@ export default function App() {
                   boxShadow: 'var(--shadow-card)',
                 }}
               >
-                <div className="mb-2 flex items-center justify-between text-xs" style={{ color: 'var(--ink-muted)' }}>
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-x-1 text-xs" style={{ color: 'var(--ink-muted)' }}>
                   <span>今日专注</span>
                   <strong className="font-mono-num font-semibold" style={{ color: 'var(--ink-primary)' }}>
                     {focusLabel}
@@ -706,9 +713,15 @@ export default function App() {
                 <div className="mb-2">
                   <PixelMeter blocks={16} height={7} segments={focusSegments} />
                 </div>
-                <div className="font-mono-num flex items-center justify-between text-[11px]" style={{ color: 'var(--ink-muted)' }}>
-                  <span>STREAK {weekly.streakDays}D</span>
-                  <GradeButton g={todayStats.grade} label="GRADE" size="sm" className="-my-0.5 -mr-1 py-0.5 pl-1 pr-0.5" />
+                {roundActive && <div className="mb-2 flex items-center gap-1.5 text-[11px]" title={roundName}>
+                  <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-[var(--radius-dot)]"
+                    style={{ background: roundProject ? roundProject.color : 'var(--accent)' }}/>
+                  <span className="shrink-0 text-[var(--ink-secondary)]">{roundLabel}</span>
+                  <span className="truncate">{roundName}</span>
+                </div>}
+                <div className="flex flex-wrap items-center justify-between gap-1 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+                  <span>连续 <span className="font-mono-num">{weekly.streakDays}</span> 天</span>
+                  <GradeButton g={todayStats.grade} label="评级" size="sm" className="-my-0.5 -mr-1 py-0.5 pl-1 pr-0.5" />
                 </div>
               </div>
             </>

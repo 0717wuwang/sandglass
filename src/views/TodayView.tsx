@@ -19,7 +19,7 @@ function DetailHome({ m }: { m: HomeModel }) {
   return (
     <motion.div variants={entrance.variants.container} initial={entrance.initial} animate="show" className="flex flex-col gap-8 pb-4">
       <FocusBand m={m} />
-      <div className="grid grid-cols-1 items-start gap-8 xl:grid-cols-[minmax(0,1.55fr)_minmax(300px,1fr)]">
+      <div className="home-columns grid grid-cols-1 items-start gap-8 xl:grid-cols-[minmax(0,1.55fr)_minmax(300px,1fr)]">
         <SideColumn m={m} />
         <AttentionColumn health={m.health} tasks={m.tasks} todayStats={m.todayStats} lookaheadDays={m.settings.deliverableLookaheadDays} variants={m.motion.item} />
       </div>

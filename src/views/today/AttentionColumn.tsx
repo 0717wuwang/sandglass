@@ -1,4 +1,5 @@
-import { Fragment, useMemo, useState } from 'react';
+import { timerIsActive } from '../../platform/timerService';
+import { useMemo, useState } from 'react';
 import { motion, type Variants } from 'framer-motion';
 import { ArrowRight, CalendarClock, ChevronDown, ChevronRight, CircleCheck, CirclePause, FolderKanban } from 'lucide-react';
 import { replaceSessionState } from '../../hooks/useSessionState';
@@ -49,9 +50,11 @@ function AttentionRow({ item, tasks, first, today }: { item: AttentionItem; task
   const openPhaseSlip = useSandglassStore((s) => s.openPhaseSlip);
   const openDeliverable = useSandglassStore((s) => s.openDeliverable);
   const startFocus = useSandglassStore((s) => s.startFocus);
+  const timer = useSandglassStore(s => s.timer);
   const style = { borderTop: first ? undefined : borderTop };
   if (!reason) return <div style={style}><PauseDetail project={project} today={today} withTitle /></div>;
-  const resumeTask = reason.kind === 'stale' ? resumeTaskOf(project, tasks) : null;
+  const resume = reason.kind === 'stale' && !timerIsActive(timer) ? resumeTaskOf(project, tasks) : null;
+  const resumeTask = resume?.waitingFor ? null : resume;
   let label = '打开项目';
   let onClick = () => openProject(project.id);
   if (reason.kind === 'phase_overdue' && reason.milestoneId) {
@@ -68,19 +71,18 @@ function AttentionRow({ item, tasks, first, today }: { item: AttentionItem; task
     onClick = () => openDeliverable(project.id, id);
   } else if (resumeTask) {
     label = '接着做';
-    onClick = () => void startFocus(resumeTask.id, 'pomodoro');
+    onClick = () => void startFocus(resumeTask.id, 'pomodoro', undefined, timer.revision);
   }
 
   return (
     <div className="px-4 py-3" style={style}>
-      <div className="flex items-center gap-3.5">
-        <span className="h-2 w-2 shrink-0 rounded-[var(--radius-dot)]" style={{ background: project.color }} />
-        <div className="min-w-0 flex-1">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <div className="min-w-0 flex-1 basis-[11.5rem] border-l-[3px] pl-2.5" style={{ borderColor: project.color }}>
           <button type="button" onClick={() => openProject(project.id)} className="block max-w-full truncate text-left text-[13px] font-semibold hover:text-[var(--accent-ink)]">
             {project.title}
           </button>
           <div className="mt-0.5 flex min-w-0 items-baseline gap-1.5 text-[12.5px]" style={{ color: 'var(--ink-secondary)' }}>
-            <span className="min-w-0 truncate" title={reason.head + reason.tail}>
+            <span className="line-clamp-2 min-w-0 break-words" title={reason.head + reason.tail}>
               <span className="font-semibold" style={{ color: reason.tone === 'accent' ? 'var(--accent-ink)' : `var(--${reason.tone})` }}>{reason.head}</span>{reason.tail}
             </span>
             {others.length > 0 && (
@@ -88,7 +90,7 @@ function AttentionRow({ item, tasks, first, today }: { item: AttentionItem; task
             )}
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="ml-auto flex shrink-0 items-center gap-1.5">
           <button type="button" className={actionClass} onClick={onClick} title={resumeTask ? `接着做：${resumeTask.title}` : undefined}
             style={{ background: 'var(--bg-surface)', borderColor: 'var(--accent)', color: 'var(--accent-ink)' }}>
             {label}
@@ -185,30 +187,31 @@ export function AttentionColumn({ health, tasks, todayStats, lookaheadDays, vari
   );
   const pinned = active.filter((h) => h.project.pinned);
   const pinnedLinks = pinned.length > 0 && (
-    <span className="inline-flex min-w-0 flex-wrap items-center gap-1">
+    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs">
       <span className="shrink-0">重点项目</span>
-      {pinned.map(({ project }, index) => (
-        <Fragment key={project.id}>
-          {index > 0 && ' · '}
-          <button type="button" className="sg-link max-w-[10rem] truncate" title={project.title} onClick={() => openProject(project.id)}>{project.title}</button>
+      {pinned.map(({ project }) => (
+        <button key={project.id} type="button" title={project.title} onClick={() => openProject(project.id)}
+          className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-[var(--radius-sm)] bg-[var(--badge-bg)] px-2 py-1 text-[var(--ink-secondary)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent-ink)]">
+          <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-[var(--radius-dot)]" style={{ background: project.color }}/>
+          <span className="max-w-[10rem] truncate">{project.title}</span>
           {project.attentionPause && <CirclePause size={12} aria-label="暂缓中" />}
-        </Fragment>
+        </button>
       ))}
-    </span>
+    </div>
   );
 
   return (
     <section className="min-w-0 xl:order-1">
-      <motion.div variants={variants} className="mb-1 flex items-baseline justify-between">
+      <motion.div variants={variants} className="mb-2.5 flex min-h-[30px] items-center justify-between gap-2">
         <h2 className="sg-section-title flex items-baseline gap-1.5">
           需要注意
           {items.length + due.length > 0 && <span className="font-mono-num text-[14px]" style={{ color: 'var(--ink-muted)' }}>{items.length + due.length}</span>}
         </h2>
-        <button type="button" className="sg-link" onClick={openGantt}>甘特时间轴 →</button>
+        <button type="button" className="sg-link inline-flex min-h-[30px] items-center gap-1 text-xs" aria-label="甘特时间轴 →" onClick={openGantt}>甘特时间轴 <ArrowRight size={14} aria-hidden/></button>
       </motion.div>
       <motion.div variants={variants}>
         {items.length + due.length > 0 || pauseList ? (
-          <div className="overflow-hidden rounded-[var(--radius-lg)]" style={{ background: 'var(--bg-surface)', border: borderTop }}>
+          <div className="overflow-hidden rounded-[var(--radius-md)] shadow-[var(--shadow-card)]" style={{ background: 'var(--bg-surface)', border: borderTop }}>
             {!items.length && !due.length && <p className="px-4 py-3 text-[12.5px] text-[var(--ink-secondary)]">暂无需要处理的提醒</p>}
             {(showAll ? items : items.slice(0, 5)).map((item, i) => <AttentionRow today={todayStats.todayDate} key={item.health.project.id} item={item} tasks={tasks} first={i === 0} />)}
             {items.length > 5 && (
@@ -226,18 +229,18 @@ export function AttentionColumn({ health, tasks, todayStats, lookaheadDays, vari
             <div className="flex flex-wrap items-center gap-2 px-4 py-2.5 text-[12.5px]" style={{ borderTop, background: 'var(--bg-elevated)', color: 'var(--ink-muted)' }}>
               {normalCount > 0 && <><CircleCheck size={13} style={{ color: 'var(--success)' }} />{items.length > 0 ? '其余 ' : ''}{normalCount} 个项目暂无提醒</>}
               {pinnedLinks}
-              <button type="button" className="sg-link ml-auto shrink-0" onClick={() => jumpTo('projects')}>项目工作台 →</button>
+              <button type="button" className="sg-link ml-auto inline-flex shrink-0 items-center gap-1" onClick={() => jumpTo('projects')}>项目工作台 <ArrowRight size={13} aria-hidden/></button>
             </div>
           </div>
         ) : active.length > 0 ? (
-          <div className="flex flex-wrap items-center gap-2.5 rounded-[var(--radius-lg)] px-4 py-3 text-[12.5px]" style={{ border: '1px dashed var(--hairline-strong)', color: 'var(--ink-muted)' }}>
+          <div className="flex flex-wrap items-center gap-2 rounded-[var(--radius-md)] px-4 py-3 text-[12.5px]" style={{ background: 'var(--bg-surface)', border: borderTop, color: 'var(--ink-muted)' }}>
             <CircleCheck size={14} style={{ color: 'var(--success)' }} />
             <span className="font-semibold" style={{ color: 'var(--ink-primary)' }}>暂无需要处理的提醒</span>
-            {pinnedLinks}
-            <span className="ml-auto flex shrink-0 gap-4">
+            <span className="ml-auto flex shrink-0 gap-3">
               <span>完成 <b className="font-mono-num" style={{ color: 'var(--ink-primary)' }}>{todayStats.doneCount}</b></span>
               <GradeButton g={todayStats.grade} label="评级" hint className="-my-1 px-1 py-0.5" />
             </span>
+            {pinnedLinks}
           </div>
         ) : (
           <EmptyState icon={FolderKanban} className="py-4">

@@ -267,6 +267,7 @@ export function getToday(s: SandglassSnapshot, now = new Date(), extras: AgentRe
     .flatMap((p) => p.milestones.filter((m) => phaseOverdueDays(m, today) > 0).map((m) => ({ project: p.title, projectId: p.id, phaseId: m.id, title: phaseName(m.title), end: m.date, overdueDays: phaseOverdueDays(m, today) }))), options);
   const blocked = page(s.projects.filter((p) => p.status === 'blocked'), options);
   const timer = extras.timer;
+  const timerState = timer?.running ? 'running' : timer && (timer.startedAt !== null || timer.accumulatedMs > 0) ? 'paused' : 'idle';
   const timerTask = timer?.taskId ? s.tasks.find((t) => t.id === timer.taskId) : undefined;
   return {
     date: today,
@@ -283,11 +284,13 @@ export function getToday(s: SandglassSnapshot, now = new Date(), extras: AgentRe
     paging: { todo: todo.meta, doneToday: doneToday.meta, lateStages: lateStages.meta, blockedProjects: blocked.meta },
     timer: timer
       ? {
-          state: timer.running ? 'running' : timer.startedAt !== null || timer.accumulatedMs > 0 ? 'paused' : 'idle',
+          state: timerState,
           mode: timer.mode,
           task: timerTask ? { id: timerTask.id, title: timerTask.title } : null,
           elapsedMinutes: Math.floor((timer.accumulatedMs + (timer.running && timer.resumedAt ? now.getTime() - timer.resumedAt : 0)) / 60000),
-          targetMinutes: timer.mode === 'pomodoro' ? Math.round(timer.targetSeconds / 60) : undefined,
+          targetMinutes: timer.mode === 'pomodoro'
+            ? timerState === 'idle' ? s.settings.pomodoroMinutes : Math.round(timer.targetSeconds / 60)
+            : undefined,
         }
       : undefined,
     review: review ? { win: review.winNote, blocker: review.blockerNote, next: review.nextStepNote, mood: review.mood, emotions: review.emotions } : null,

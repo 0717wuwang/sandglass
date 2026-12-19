@@ -74,7 +74,7 @@ export function FocusBand({ m }: { m: HomeModel }) {
                       style={{ background: 'var(--bg-surface)', boxShadow: 'var(--shadow-card)' }}
                     />
                   )}
-                  {mode === 'pomodoro' ? `番茄 ${settings.pomodoroMinutes}′` : '正计时'}
+                  {mode === 'pomodoro' ? `番茄 ${timerActive && clock.timer.mode === mode ? clock.timer.targetSeconds / 60 : settings.pomodoroMinutes}′` : '正计时'}
                 </button>
               );
             })}

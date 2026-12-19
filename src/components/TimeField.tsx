@@ -7,6 +7,7 @@ import { useEffect, useState, type CSSProperties } from 'react';
 export function TimeField({
   value,
   onChange,
+  onValidityChange,
   disabled,
   label,
   allowEmpty = false,
@@ -15,6 +16,8 @@ export function TimeField({
 }: {
   value: string;
   onChange: (v: string) => void;
+  /** 排期确认需保留输错的值，禁止退回原时间后误提交。 */
+  onValidityChange?: (valid: boolean) => void;
   disabled?: boolean;
   label: string;
   allowEmpty?: boolean;
@@ -26,6 +29,7 @@ export function TimeField({
   const commit = () => {
     const raw = draft.trim();
     if (allowEmpty && !raw) {
+      onValidityChange?.(true);
       setDraft('');
       if (value) onChange('');
       return;
@@ -35,8 +39,11 @@ export function TimeField({
     const min = m ? Number(m[2]) : NaN;
     if (h >= 0 && h < 24 && min >= 0 && min < 60) {
       const next = `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}`;
+      onValidityChange?.(true);
       setDraft(next);
       if (next !== value) onChange(next);
+    } else if (onValidityChange) {
+      onValidityChange(false);
     } else {
       setDraft(value);
     }
@@ -53,6 +60,11 @@ export function TimeField({
       onChange={(e) => setDraft(e.target.value)}
       onBlur={commit}
       onKeyDown={(e) => {
+        if (e.key === 'Escape' && onValidityChange) {
+          e.stopPropagation();
+          setDraft(value);
+          onValidityChange(true);
+        }
         if (e.key === 'Enter') {
           // 弹窗里回车只确认时间，不触发保存
           e.preventDefault();

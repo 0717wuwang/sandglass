@@ -110,6 +110,7 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
   const [scheduledDate, setScheduledDate] = useState<string>('');
   const [scheduledStart, setScheduledStart] = useState<string>('');
   const [scheduledEnd, setScheduledEnd] = useState<string>('');
+  const [estimateSource, setEstimateSource] = useState<Task['estimateSource']>();
   const [estimatedMinutes, setEstimatedMinutes] = useState<number>(45);
   /** 自填分钟框正在输入的原文；不在输入时为 null */
   const [estimateDraft, setEstimateDraft] = useState<string | null>(null);
@@ -136,7 +137,7 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
     const initial = editingTask ?? buildTask({
       title: '', projectId: taskDialog.defaultProjectId ?? defProject?.id ?? null,
       milestoneId: taskDialog.defaultMilestoneId === undefined ? defProject?.milestones.find(m => !m.done)?.id ?? null : taskDialog.defaultMilestoneId,
-      deliverableId: taskDialog.defaultDeliverableId, scheduledDate: date, estimatedMinutes: 45,
+      deliverableId: taskDialog.defaultDeliverableId, scheduledDate: date, estimatedMinutes: 45, estimateSource: 'default',
     }, '', 0);
     initialTaskRef.current = { ...initial, title: initial.title.trim() };
     setTitle(initial.title);
@@ -151,6 +152,7 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
     setScheduledStart(initial.scheduledStart ?? '');
     setScheduledEnd(initial.scheduledEnd ?? '');
     setEstimatedMinutes(initial.estimatedMinutes);
+    setEstimateSource(initial.estimateSource);
     setEstimateDraft(null);
     setRecurrence(initial.recurrence);
     setIsFocus(initial.isFocus);
@@ -186,7 +188,7 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
     boardStatus, priority, dueDate: dueDate || null, scheduledDate: scheduledDate || null,
     scheduledStart: (scheduledDate && scheduledStart) || null,
     scheduledEnd: (scheduledDate && scheduledStart && scheduledEnd) || null,
-    estimatedMinutes, recurrence, waitingOn, waitingFor: waitingFor.trim() || null,
+    estimatedMinutes, ...(estimateSource && { estimateSource }), recurrence, waitingOn, waitingFor: waitingFor.trim() || null,
     followUpDate: (waitingFor.trim() && followUpDate) || null, isFocus, subtasks,
   });
 
@@ -751,7 +753,7 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
                   <button
                     key={m}
                     type="button"
-                    onClick={() => setEstimatedMinutes(m)}
+                    onClick={() => { setEstimatedMinutes(m); setEstimateSource('manual'); }}
                     className="rounded-[var(--radius-sm)] px-2.5 py-1 font-medium transition-colors"
                     style={{
                       background: estimatedMinutes === m ? 'var(--accent-soft)' : 'var(--badge-bg)',
@@ -772,7 +774,7 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
                     onChange={(e) => {
                       const value = e.target.value.replace(/\D/g, '').slice(0, 3);
                       setEstimateDraft(value);
-                      if (value) setEstimatedMinutes(clampEstimate(Number(value)));
+                      if (value) { setEstimatedMinutes(clampEstimate(Number(value))); setEstimateSource('manual'); }
                     }}
                     onBlur={() => setEstimateDraft(null)}
                     inputMode="numeric"

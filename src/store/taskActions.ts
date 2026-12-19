@@ -1,3 +1,4 @@
+import { canPlan, planCalendar, planTaskIndex, sameSlot, type PlanSlot } from '../domain/timePlan';
 import { blockedWaitTargets, currentWaitFields, orphanWaiters, patchWaiters, releasedMessage } from '../domain/waiting';
 import { arrangeEndOfDay, deferCountAfter, rescheduleTaskList } from '../domain/reschedule';
 import { applyTaskPatch, buildTask, uid } from '../domain/taskPatch';
@@ -9,6 +10,14 @@ import type { TaskActions, GetStore, SetStore } from './types';
 import type { Persistence } from './persistence';
 
 export function createTaskActions(set: SetStore, get: GetStore, commitOp: Persistence['commitOp']): TaskActions {
+  function writePlan(slots: PlanSlot[]) {
+    const now = Date.now();
+    set(s => ({ tasks: s.tasks.map(t => {
+      const slot = slots.find(row => row.id === t.id && row.projectId === t.projectId);
+      return slot ? { ...t, ...slot, updatedAt: now } : t;
+    }) }));
+    void get().persist();
+  }
   function requireOpenProject(id: string) {
     const project = get().projects.find(p => p.id === id);
     if (!project) throw new Error('项目已删除，请重新选择');
@@ -152,6 +161,51 @@ export function createTaskActions(set: SetStore, get: GetStore, commitOp: Persis
       const target = get().tasks.find((t) => t.id === id);
       if (!target || target.boardStatus === boardStatus) return;
       await get().updateTask(id, { boardStatus });
+    },
+
+    schedulePlan: (items, date, start) => {
+      const { tasks, projects, showToast } = get();
+      const today = todayIso();
+      const now = new Date();
+      const before: PlanSlot[] = [];
+      if (date < today || !Number.isInteger(start) || start < 0 ||
+          (date === today && start < now.getHours() * 60 + now.getMinutes())) {
+        showToast('请选择尚未过去的时间');
+        return false;
+      }
+      const unique = planTaskIndex(tasks);
+      for (const item of items) {
+        const t = unique.get(item.task.id);
+        if (!t || !sameSlot(t, item.task) || t.updatedAt !== item.task.updatedAt ||
+            !canPlan(t, projects.find(p => p.id === t.projectId), today)) {
+          showToast('任务已变化，请重新查看安排');
+          return false;
+        }
+        const { id, projectId, scheduledDate, scheduledStart, scheduledEnd } = t;
+        before.push({ id, projectId, scheduledDate, scheduledStart, scheduledEnd });
+      }
+      const { slots, conflict } = planCalendar(tasks, projects, items, date, start);
+      if (conflict || !slots.length) {
+        showToast('时段不可用，请重新选择');
+        return false;
+      }
+      writePlan(slots);
+      showToast(`已排入 ${date === today ? '今天' : date} ${slots[0].scheduledStart}–${slots.at(-1)?.scheduledEnd}`, {
+        label: '撤销排期',
+        run: () => {
+          const current = planTaskIndex(get().tasks);
+          if (!slots.every(slot => {
+            const t = current.get(slot.id);
+            return t && !t.done && sameSlot(t, slot);
+          })) {
+            showToast('任务或排期已变化，未撤销');
+            return;
+          }
+          writePlan(before);
+          showToast('已撤销本次排期');
+        },
+      });
+      return true;
     },
 
     toggleTaskFocus: async (id) => {

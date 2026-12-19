@@ -8,6 +8,7 @@ import { timerDisplaySeconds, timerElapsedMs, timerElapsedSeconds, timerIsActive
  */
 export function useTimerClock() {
   const timer = useSandglassStore((s) => s.timer);
+  const defaultMinutes = useSandglassStore(s => s.settings.pomodoroMinutes);
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -26,14 +27,16 @@ export function useTimerClock() {
     return () => window.clearTimeout(id);
   }, [timer]);
 
+  const active = timerIsActive(timer, now);
   const elapsedSeconds = timerElapsedSeconds(timer, now);
   const targetSeconds = timer.mode === 'stopwatch' ? 3600 : Math.max(1, timer.targetSeconds);
   const progressAt = (time: number) => Math.min(1, timerElapsedMs(timer, time) / (targetSeconds * 1000));
   return {
     timer,
     elapsedSeconds,
-    displaySeconds: timerDisplaySeconds(timer, now),
-    active: timerIsActive(timer, now),
+    // 已结束的轮次仍要用原目标回顾，空闲的播放按钮则按设置开始下一轮。
+    displaySeconds: !active && timer.mode === 'pomodoro' ? defaultMinutes * 60 : timerDisplaySeconds(timer, now),
+    active,
     /** 0..1，倒计时为已用比例，正计时到 60 分钟时填满 */
     progress: progressAt(now),
     progressAt,

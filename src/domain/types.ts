@@ -153,6 +153,8 @@ export interface Task {
   scheduledStart: string | null; // HH:mm
   scheduledEnd: string | null; // HH:mm
   estimatedMinutes: number;
+  /** 旧任务未记录来源，不能把默认值当作用户估时。 */
+  estimateSource?: 'manual' | 'default';
   actualMinutes: number;
   deferCount: number;
   subtasks: Subtask[];

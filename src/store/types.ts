@@ -1,4 +1,5 @@
 import type { StoreApi } from 'zustand';
+import type { PlanItem } from '../domain/timePlan';
 import type { NewTaskInput } from '../domain/taskPatch';
 import type { NoteConversion } from '../domain/noteLinks';
 import type { DeliverableInput } from '../domain/deliverables';
@@ -235,6 +236,7 @@ export interface TaskActions {
   logQuickWin: (title: string, projectId?: string | null, minutes?: number | null) => Promise<void>;
   toggleTaskDone: (id: string) => Promise<void>;
   moveTaskBoardStatus: (id: string, boardStatus: TaskBoardStatus) => Promise<void>;
+  schedulePlan: (items: PlanItem[], date: string, start: number) => boolean;
   toggleTaskFocus: (id: string) => Promise<void>;
   deferTask: (id: string, days?: number) => Promise<void>;
   updateTask: (id: string, patch: Partial<Task>) => Promise<void>;
@@ -332,7 +334,7 @@ export interface ProjectActions {
 export interface FocusActions {
   initTimer: () => Promise<() => void>;
   /** 开始新一轮；若上一轮已开始，会先保存它（绝不静默丢弃） */
-  startFocus: (taskId: string | null, mode?: FocusMode, customMinutes?: number) => Promise<void>;
+  startFocus: (taskId: string | null, mode?: FocusMode, customMinutes?: number, idleRevision?: number) => Promise<void>;
   toggleFocusRunning: () => Promise<void>;
   setFocusRunning: (running: boolean) => Promise<void>;
   /** 仅在空闲时切换模式，不会自动开始计时 */

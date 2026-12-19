@@ -64,7 +64,7 @@ export function createFocusActions(set: SetStore, get: GetStore, recordFocus: Pe
       }
     },
 
-    startFocus: async (taskId, mode, customMinutes) => {
+    startFocus: async (taskId, mode, customMinutes, idleRevision) => {
       const { settings, timer, tasks, projects } = get();
       const task = tasks.find(t => t.id === taskId);
       if (taskId !== null && (!task || !canStartTaskFocus(task, projects.find(p => p.id === task.projectId)))) {
@@ -74,7 +74,7 @@ export function createFocusActions(set: SetStore, get: GetStore, recordFocus: Pe
       const taskAtStart = task && { projectId: task.projectId, title: task.title };
       const minutes = customMinutes ?? settings.pomodoroMinutes;
       // 上一轮先要记进待确认文件；记不进去时计时不变，提示后可以再试
-      const res = await timerService().start(taskId, mode ?? timer.mode, minutes * 60, taskAtStart).catch((err: unknown) => {
+      const res = await timerService().start(taskId, mode ?? timer.mode, minutes * 60, taskAtStart, idleRevision).catch((err: unknown) => {
         get().showToast(`开始专注失败：${err instanceof Error ? err.message : String(err)}`);
         return null;
       });

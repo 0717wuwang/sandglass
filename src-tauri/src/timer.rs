@@ -93,6 +93,10 @@ impl TimerSnapshot {
         self.running || self.started_at.is_some() || self.elapsed_ms(now) > 0
     }
 
+    fn idle_at_revision(&self, revision: u64, now: u64) -> bool {
+        self.revision == revision && !self.is_active(now)
+    }
+
     fn is_due(&self, now: u64) -> bool {
         self.running && self.mode == FocusMode::Pomodoro && self.elapsed_ms(now) >= self.target_seconds * 1000
     }
@@ -397,10 +401,15 @@ fn finish_round(
     app: &AppHandle,
     store: &TimerStore,
     auto: bool,
+    idle_revision: Option<u64>,
     start_next: impl FnOnce(&mut TimerSnapshot, u64),
 ) -> Result<StartResult, String> {
     let mut state = store.state.lock().unwrap_or_else(|p| p.into_inner());
     let now = now_ms();
+    // 首页建议只可启动用户确认时的空闲轮次。复核和切换共用锁，避免抢占其他窗口的操作。
+    if idle_revision.is_some_and(|rev| !state.idle_at_revision(rev, now)) {
+        return Err("计时器已变化，请检查当前专注".into());
+    }
     if auto && !state.is_due(now) {
         return Ok(StartResult { state: state.clone(), previous: None });
     }
@@ -431,8 +440,9 @@ pub fn timer_start(
     task_at_start: Option<FocusTaskAtStart>,
     mode: FocusMode,
     target_seconds: u64,
+    idle_revision: Option<u64>,
 ) -> Result<StartResult, String> {
-    finish_round(&app, &store, false, |s, now| begin_round(s, now, task_id, task_at_start, mode, target_seconds))
+    finish_round(&app, &store, false, idle_revision, |s, now| begin_round(s, now, task_id, task_at_start, mode, target_seconds))
 }
 
 #[tauri::command]
@@ -466,7 +476,7 @@ pub fn timer_configure(
 
 #[tauri::command]
 pub fn timer_finish(app: AppHandle, store: State<'_, TimerStore>) -> Result<Option<CompletedFocus>, String> {
-    Ok(finish_round(&app, &store, false, |_, _| {})?.previous)
+    Ok(finish_round(&app, &store, false, None, |_, _| {})?.previous)
 }
 
 #[tauri::command]
@@ -526,7 +536,7 @@ pub fn spawn_ticker(app: AppHandle) {
                             .show();
                     }
                 }
-                if let Ok(StartResult { previous: Some(completed), .. }) = finish_round(&app, &store, true, |_, _| {}) {
+                if let Ok(StartResult { previous: Some(completed), .. }) = finish_round(&app, &store, true, None, |_, _| {}) {
                     if let Ok(mut pending) = store.pending.lock() {
                         *pending = Some(completed.clone());
                     }
@@ -541,6 +551,19 @@ pub fn spawn_ticker(app: AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn plan_requires_the_same_idle_round_even_before_the_first_tick() {
+        let mut s = TimerSnapshot::default();
+        assert!(s.idle_at_revision(0, 1000));
+        s.revision += 1;
+        assert!(!s.idle_at_revision(0, 1000));
+        begin_round(&mut s, 1000, None, None, FocusMode::Pomodoro, 300);
+        assert!(!s.idle_at_revision(1, 1000));
+        s.running = false;
+        s.resumed_at = None;
+        assert!(!s.idle_at_revision(1, 1000));
+    }
 
     fn running_at(start: u64, target: u64) -> TimerSnapshot {
         let mut s = TimerSnapshot::default();

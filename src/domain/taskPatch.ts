@@ -25,6 +25,7 @@ export interface NewTaskInput {
   scheduledStart?: string | null;
   scheduledEnd?: string | null;
   estimatedMinutes?: number;
+  estimateSource?: Task['estimateSource'];
   priority?: Task['priority'];
   recurrence?: Task['recurrence'];
   subtasks?: Task['subtasks'];
@@ -55,6 +56,7 @@ export function buildTask(input: NewTaskInput, id: string, now: number): Task {
     scheduledStart: input.scheduledStart ?? null,
     scheduledEnd: input.scheduledEnd ?? null,
     estimatedMinutes: input.estimatedMinutes ?? 30,
+    estimateSource: input.estimateSource ?? (input.estimatedMinutes != null ? 'manual' : 'default'),
     actualMinutes: 0,
     deferCount: 0,
     subtasks: input.subtasks ?? [],

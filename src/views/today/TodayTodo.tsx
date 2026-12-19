@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
-import { CalendarCheck, Star } from 'lucide-react';
+import { PlanPanel } from './PlanPanel';
+import { CalendarCheck, ChevronDown, Clock3, Star } from 'lucide-react';
 import { useSandglassStore } from '../../store/useSandglassStore';
 import { ReleasedTasksButton } from '../../components/ReleasedTasks';
 import { WaitingChip } from '../../components/WaitingChip';
@@ -30,6 +31,7 @@ export function TodayTodo({ m, addedId }: { m: HomeModel; addedId?: string }) {
     const personal = personalTodos(tasks, today).pending.map((t) => ({ t, overdue: false, personal: true }));
     return [...rows, ...personal];
   }, [projects, tasks, today]);
+  const [planning, setPlanning] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const waiting = list.filter(({ t }) => t.waitingFor && !t.personalTodoLane);
   const regular = list.filter(({ t, personal }) => !t.waitingFor || personal);
@@ -106,8 +108,8 @@ export function TodayTodo({ m, addedId }: { m: HomeModel; addedId?: string }) {
   };
 
   return (
-    <div>
-      <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-2">
+    <div className="today-list">
+      <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1">
         <motion.h2 variants={tm.item} className="sg-section-title flex items-baseline gap-1.5">
           今天要做
           <span className="font-mono-num text-[14px]" style={{ color: 'var(--ink-muted)' }}>
@@ -115,7 +117,7 @@ export function TodayTodo({ m, addedId }: { m: HomeModel; addedId?: string }) {
           </span>
         </motion.h2>
         <ReleasedTasksButton/>
-        {overdueCount > 0 ? (
+        {overdueCount > 0 && (
           <motion.button
             variants={tm.item}
             type="button"
@@ -126,34 +128,37 @@ export function TodayTodo({ m, addedId }: { m: HomeModel; addedId?: string }) {
           >
             整理逾期 {overdueCount} →
           </motion.button>
-        ) : (
-          <motion.span variants={tm.item} className="text-[11px]" style={{ color: 'var(--ink-muted)' }}>
-            主推 · 逾期 · 今天截止 · 排在今天 · 临时待办
-          </motion.span>
         )}
+        <button type="button" className="plan-trigger ml-auto" aria-expanded={planning}
+          onClick={() => setPlanning(v => !v)}>
+          <Clock3 size={14}/>现在做什么<ChevronDown size={13} className={planning ? 'rotate-180' : ''}/>
+        </button>
       </div>
-      <motion.div variants={tm.item}>
-        {list.length === 0 ? (
-          <EmptyState icon={CalendarCheck}>
-            今天没有主推、到期或排期的任务。把任务标为今日主推，或给它设「截止」「排期」日期，它就会出现在这里；零碎的事在下面记一句就行。
-          </EmptyState>
-        ) : (
-          shown.map(renderRow)
-        )}
-        {(expanded ? regular.length > 5 : regular.length > shown.length) && (
-          <button type="button" onClick={() => setExpanded((v) => !v)} className="sg-link mt-1.5">
-            {expanded ? '收起' : `还有 ${regular.length - shown.length} 项 →`}
-          </button>
-        )}
-        {waiting.length > 0 && (
-          <details className="mt-2 border-t border-[var(--hairline)] pt-2">
-            <summary className="cursor-pointer text-xs text-[var(--ink-secondary)]">
-              <span>在等 {waiting.length}</span>{dueToFollow > 0 && <span className="ml-2 text-[var(--warning)]">待跟进 {dueToFollow}</span>}
-            </summary>
-            {waiting.map(renderRow)}
-          </details>
-        )}
-      </motion.div>
+      <div className={planning ? 'plan-layout' : undefined}>
+        {planning && <PlanPanel key={today} today={today} />}
+        <motion.div variants={tm.item} className="min-w-0">
+          {list.length === 0 ? (
+            <EmptyState icon={CalendarCheck}>
+              今天没有主推、到期或排期的任务。把任务标为今日主推，或给它设「截止」「排期」日期，它就会出现在这里；零碎的事在下面记一句就行。
+            </EmptyState>
+          ) : (
+            shown.map(renderRow)
+          )}
+          {(expanded ? regular.length > 5 : regular.length > shown.length) && (
+            <button type="button" onClick={() => setExpanded((v) => !v)} className="sg-link mt-1.5">
+              {expanded ? '收起' : `还有 ${regular.length - shown.length} 项 →`}
+            </button>
+          )}
+          {waiting.length > 0 && (
+            <details className="mt-2 border-t border-[var(--hairline)] pt-2">
+              <summary className="cursor-pointer text-xs text-[var(--ink-secondary)]">
+                <span>在等 {waiting.length}</span>{dueToFollow > 0 && <span className="ml-2 text-[var(--warning)]">待跟进 {dueToFollow}</span>}
+              </summary>
+              {waiting.map(renderRow)}
+            </details>
+          )}
+        </motion.div>
+      </div>
     </div>
   );
 }

@@ -94,6 +94,7 @@ function normalizeTask(t: Partial<Task>): Task {
     scheduledStart: t.scheduledStart ?? null,
     scheduledEnd: t.scheduledEnd ?? null,
     estimatedMinutes: t.estimatedMinutes ?? 30,
+    ...(t.estimateSource === 'manual' || t.estimateSource === 'default' ? { estimateSource: t.estimateSource } : {}),
     actualMinutes: t.actualMinutes ?? 0,
     deferCount: t.deferCount ?? 0,
     subtasks: Array.isArray(t.subtasks) ? t.subtasks : [],

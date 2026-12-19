@@ -111,7 +111,10 @@ export function parseUpdateTask(s: SandglassSnapshot, a: Args) {
     }
   }
   if (given(a, 'priority')) patch.priority = oneOf(a.priority, 'priority', ['low', 'medium', 'high'] as const);
-  if (given(a, 'estimated_minutes')) patch.estimatedMinutes = int(a.estimated_minutes, 'estimated_minutes', 0, 1440) ?? 0;
+  if (given(a, 'estimated_minutes')) {
+    patch.estimatedMinutes = int(a.estimated_minutes, 'estimated_minutes', 0, 1440) ?? 0;
+    patch.estimateSource = 'manual';
+  }
   if (given(a, 'board_status'))
     patch.boardStatus = oneOf<TaskBoardStatus>(a.board_status, 'board_status', ['todo', 'doing', 'review'] as const);
   if (given(a, 'phase_id')) {

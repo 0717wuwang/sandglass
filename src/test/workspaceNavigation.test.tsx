@@ -724,3 +724,17 @@ it.each(['today', 'tasks'] as const)('在 %s 查看解除等待，自己决定�
   act(() => useSandglassStore.setState({ tasks: [{ ...task, waitingFor: '需要补充说明' }] }));
   expect(screen.queryByText('现在可继续 1 项')).toBeNull();
 });
+
+it('左栏提醒在计时或暂停时保留项目入口，不允许直接抢占另一轮专注', async () => {
+  const old = +now - 6 * 86400000;
+  const task = { ...snapshot.tasks[0], projectId: normal.id, done: false, waitingFor: null, updatedAt: old };
+  useSandglassStore.setState({ projects: [{ ...normal, resumeTaskId: task.id, updatedAt: old }], tasks: [task], focusSessions: [] });
+  render(<App />);
+  expect(await screen.findByRole('button', { name: '接着做' })).toBeInTheDocument();
+  for (const running of [true, false]) {
+    act(() => useSandglassStore.setState(s => ({ timer: { ...s.timer, startedAt: +now, running } })));
+    expect(within(screen.getByRole('complementary')).getByText(running ? '专注中' : '已暂停')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '接着做' })).toBeNull();
+    expect(screen.getByRole('button', { name: '打开项目' })).toBeInTheDocument();
+  }
+});

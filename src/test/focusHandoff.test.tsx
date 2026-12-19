@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { sandglassRepository } from '../data/repository';
 import { createSeedSnapshot } from '../data/seed';
+import { getToday } from '../domain/agentApi';
 import { computeTodayStats } from '../domain/telemetry';
 import { computeWeeklyReport } from '../utils/weeklyReport';
 import { PopoverApp } from '../components/PopoverApp';
@@ -553,4 +554,19 @@ it('自由专注结束后可以预选进行中项目的任务，计时保持空�
   expect(picker.getByRole('option')).toHaveTextContent('选择');
   await act(async () => fireEvent.click(picker.getByRole('option')));
   expect(store.getState().timer).toMatchObject({ taskId: 'paper', running: false, targetSelected: true });
+});
+
+it('短专注结束后菜单栏显示下一轮默认时长，暂停时仍保留本轮时长', async () => {
+  const s = store.getState();
+  render(<PopoverApp />);
+  await act(async () => { await s.startFocus('paper', 'pomodoro', 5, s.timer.revision); });
+  await act(async () => { await s.setFocusRunning(false); });
+  expect(screen.getByText('05:00')).toBeInTheDocument();
+  const readTimer = () => getToday(store.getState(), new Date(), { timer: store.getState().timer }).timer;
+  expect(readTimer()).toMatchObject({ state: 'paused', targetMinutes: 5 });
+  await act(async () => { await s.finishFocusSession(); });
+  expect(screen.getByText('25:00')).toBeInTheDocument();
+  expect(readTimer()).toMatchObject({ state: 'idle', targetMinutes: 25 });
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: '开始专注' })));
+  expect(store.getState().timer.targetSeconds).toBe(1500);
 });

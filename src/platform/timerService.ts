@@ -60,7 +60,7 @@ export function finishedDisplaySeconds(round: CompletedFocus, timer: TimerSnapsh
 
 interface TimerBackend {
   get(): Promise<TimerSnapshot>;
-  start(taskId: string | null, mode: FocusMode, targetSeconds: number, taskAtStart?: FocusTaskAtStart): Promise<StartResult>;
+  start(taskId: string | null, mode: FocusMode, targetSeconds: number, taskAtStart?: FocusTaskAtStart, idleRevision?: number): Promise<StartResult>;
   toggle(): Promise<TimerSnapshot>;
   setRunning(running: boolean): Promise<TimerSnapshot>;
   /** undefined 只改模式与时长，传 ID 手选下轮目标，null 解除目标。 */
@@ -78,7 +78,7 @@ interface TimerBackend {
 
 const tauriBackend: TimerBackend = {
   get: () => invoke<TimerSnapshot>('timer_get'),
-  start: (taskId, mode, targetSeconds, taskAtStart) => invoke<StartResult>('timer_start', { taskId, mode, targetSeconds, taskAtStart }),
+  start: (taskId, mode, targetSeconds, taskAtStart, idleRevision) => invoke<StartResult>('timer_start', { taskId, mode, targetSeconds, taskAtStart, idleRevision }),
   toggle: () => invoke<TimerSnapshot>('timer_toggle'),
   setRunning: (running) => invoke<TimerSnapshot>('timer_toggle', { running }),
   configure: (taskId, mode, targetSeconds) =>
@@ -172,7 +172,10 @@ function createMemoryBackend(): TimerBackend {
 
   return {
     get: async () => state,
-    async start(taskId, mode, targetSeconds, taskAtStart) {
+    async start(taskId, mode, targetSeconds, taskAtStart, idleRevision) {
+      if (idleRevision !== undefined && (state.revision !== idleRevision || timerIsActive(state))) {
+        throw new Error('计时器已变化，请检查当前专注');
+      }
       const now = Date.now();
       const previous = closeRound(now, false);
       const next = commit({
