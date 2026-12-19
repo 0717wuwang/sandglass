@@ -185,7 +185,7 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
               background: settings.soundMode !== 'off' ? 'var(--accent-soft)' : 'var(--bg-surface)',
               color: settings.soundMode !== 'off' ? 'var(--accent-ink)' : 'var(--ink-secondary)',
             }}
-            aria-label="切换白噪音"
+            aria-label="切换专注音景"
           >
             {settings.soundMode === 'off' ? <VolumeX size={13} /> : <Volume2 size={13} />}
           </button>

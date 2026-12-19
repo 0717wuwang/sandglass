@@ -294,16 +294,75 @@ describe('首页与项目工作台导航', () => {
     expect(await screen.findByDisplayValue(note.title)).toBeInTheDocument();
   });
 
-  it('停滞项目明确标出将改为规划中，操作后从需要注意消失', async () => {
-    useSandglassStore.setState({ projects: [{ ...normal, updatedAt: +now - 6 * 86400000 }], focusSessions: [] });
+  it('首页暂缓不改变项目状态，折叠区可提前恢复', async () => {
+    useSandglassStore.setState({ projects: [{ ...normal, pinned: true, updatedAt: +now - 6 * 86400000 }], focusSessions: [] });
     render(<App />);
     expect(await screen.findByText('6 天没动')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '暂停' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: '改为规划中' }));
-    expect(useSandglassStore.getState().projects[0].status).toBe('planned');
-    expect(await screen.findByText(`「${normal.title}」已改为规划中`)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '暂缓' }));
+    const dialog = within(screen.getByRole('dialog', { name: '关注安排' }));
+    fireEvent.click(dialog.getByRole('button', { name: /三天后/ }));
+    fireEvent.change(dialog.getByRole('textbox'), { target: { value: ' 等反馈 ' } });
+    fireEvent.click(dialog.getByRole('button', { name: '保存安排' }));
+    expect(useSandglassStore.getState().projects[0]).toMatchObject({
+      pinned: true, status: 'active', deadline: normal.deadline, attentionPause: { reviewDate: '2026-12-01', reason: '等反馈' },
+    });
     expect(screen.queryByText('6 天没动')).not.toBeInTheDocument();
-    expect(screen.getByText(/还没有推进中的项目/)).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: /暂缓中 · 1 个项目/ }));
+    expect(screen.getByText('等反馈')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '恢复推进' }));
+    expect(await screen.findByText(`「${normal.title}」已恢复推进`)).toBeInTheDocument();
+    expect(useSandglassStore.getState().projects[0].attentionPause).toBeUndefined();
+  });
+
+  it('第六项回看可原地展开，再等一周只延后回看，阻塞跟进仍可见', async () => {
+    const projects = Array.from({ length: 6 }, (_, i) => ({ ...normal, id: String(i), title: '项目' + i, status: 'blocked' as const,
+      blockedReason: '等审批', attentionPause: i === 5 ? { reviewDate: '2026-11-27', reason: '等反馈' } : undefined }));
+    useSandglassStore.setState({ projects });
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: /查看全部 · 还有 1 个项目需要注意/ }));
+    expect(screen.getAllByText('项目5')).toHaveLength(1);
+    expect(screen.getByText('等反馈')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '再等一周' }));
+    expect(await screen.findByText('「项目5」将于 12/05 回看')).toBeInTheDocument();
+    expect(useSandglassStore.getState().projects[5]).toMatchObject({
+      status: 'blocked', blockedReason: '等审批', attentionPause: { reviewDate: '2026-12-05', reason: '等反馈' },
+    });
+    expect(screen.queryByText('再等一周')).toBeNull();
+    expect(screen.getAllByText('阻塞')).toHaveLength(6);
+  });
+
+  it('资料与设置里可主动暂缓，取消不写入，恢复不解除原有阻塞', async () => {
+    const blocked = { ...normal, status: 'blocked' as const, blockedReason: '等材料', blockedFollowUpDate: '2026-12-20' };
+    useSandglassStore.setState({ view: 'projects', projects: [blocked] });
+    render(<App />);
+    fireEvent.click(await screen.findByRole('tab', { name: /资料与设置/ }));
+    const open = () => {
+      fireEvent.click(screen.getByRole('button', { name: '调整安排' }));
+      return within(screen.getByRole('dialog', { name: '关注安排' }));
+    };
+    const store = useSandglassStore.getState;
+    for (const submit of ['取消', '保存安排']) {
+      const dialog = open();
+      expect(store().projects[0].attentionPause).toBeUndefined();
+      fireEvent.click(dialog.getByRole('button', { name: '暂缓' }));
+      fireEvent.click(dialog.getByRole('button', { name: '手动恢复' }));
+      fireEvent.click(dialog.getByRole('button', { name: submit }));
+    }
+    expect(store().projects[0].attentionPause).toEqual({ reviewDate: null, reason: '' });
+    const dialog = open();
+    fireEvent.click(dialog.getByRole('button', { name: '照常推进' }));
+    fireEvent.click(dialog.getByRole('button', { name: '恢复推进' }));
+    expect(store().projects[0]).toMatchObject({ status: 'blocked', blockedReason: '等材料', blockedFollowUpDate: '2026-12-20' });
+    expect(store().projects[0].attentionPause).toBeUndefined();
+  });
+
+  it('归档清掉暂缓，重新启用不会突然冒出旧的回看', async () => {
+    useSandglassStore.setState({ projects: [{ ...normal, attentionPause: { reviewDate: '2026-11-28', reason: '' } }], requestConfirm: async () => true });
+    const store = useSandglassStore.getState;
+    await store().setProjectStatus(normal.id, 'done');
+    expect(store().projects[0].attentionPause).toBeUndefined();
+    await store().setProjectStatus(normal.id, 'active');
+    expect(store().projects[0].attentionPause).toBeUndefined();
   });
 
   it('无提醒时保留重点项目入口，不推断进度', async () => {
@@ -401,13 +460,13 @@ describe('首页与项目工作台导航', () => {
     expect(screen.getByText('20%').parentElement).toBe(row);
   });
 
-  it.each([['甘特时间轴 →', '周'], ['还有 1 个项目需要注意', '月']])('记住周 / 月视图后，从首页「%s」仍打开甘特（停在%s）', async (entry, tab) => {
+  it.each(['周', '月'])('记住%s视图后，从首页「甘特时间轴」仍打开甘特', async (tab) => {
     const projects = Array.from({ length: 6 }, (_, i) => ({ ...normal, id: String(i), title: '项目' + i, status: 'blocked' as const }));
     useSandglassStore.setState({ view: 'calendar', projects });
     render(<App />);
     fireEvent.click(await screen.findByRole('button', { name: tab }));
     fireEvent.click(screen.getByRole('button', { name: /^首页/ }));
-    fireEvent.click(await screen.findByRole('button', { name: entry }));
+    fireEvent.click(await screen.findByRole('button', { name: '甘特时间轴 →' }));
     expect(await screen.findByTitle(/ → .+ · 6 个项目需要注意$/)).toHaveTextContent('6 个项目需要注意');
     expect(screen.getByText('项目5')).toBeInTheDocument();
   });

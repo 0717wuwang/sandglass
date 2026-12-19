@@ -28,7 +28,7 @@ export interface MotifCopy {
   expandLabel: string;
   /** 推进态 → 意境态按钮 */
   calmLabel: string;
-  /** 该主题推荐的白噪音 */
+  /** 该主题推荐的专注音景 */
   defaultSound: Exclude<SoundMode, 'off'>;
   /** 推荐外观：星轨深色优先 */
   preferredAppearance: 'light' | 'dark';
@@ -109,7 +109,7 @@ export const MOTIFS: Record<MotifKey, MotifCopy> = {
     completeToast: '已完成，记入今日手记',
     expandLabel: '推进视图',
     calmLabel: '意境',
-    defaultSound: 'rain',
+    defaultSound: 'forest',
     preferredAppearance: 'light',
     tray: {
       show: '打开松林工作台',

@@ -1,3 +1,6 @@
+import { pauseLabel } from '../../domain/attention';
+import { AttentionPlanButton } from '../../components/AttentionPlan';
+import { useToday } from '../../hooks/useToday';
 import { MarkdownField } from '../../components/MarkdownField';
 import { pathHint } from '../../platform/system';
 import { MaterialNameHint } from './MaterialNameHint';
@@ -18,6 +21,7 @@ import { externalUrl, LINK_HINT, materialName, projectMaterials } from '../../do
 
 /** 「资料与设置」：名称、颜色、分类、日期、服务对象、说明；本地路径与外部链接；删除项目 */
 export function ProjectSettingsPanel({ project, focusSource }: { project: Project; focusSource?: { sourceId?: string } | null }) {
+  const today = useToday();
   useLayoutEffect(() => {
     if (focusSource?.sourceId) document.getElementById('project-material-' + focusSource.sourceId)?.focus();
   }, [focusSource]);
@@ -127,6 +131,14 @@ export function ProjectSettingsPanel({ project, focusSource }: { project: Projec
               style={{ background: 'var(--badge-bg)', color: 'var(--ink-primary)' }}
             />
           </div>
+          {project.status !== 'done' && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[var(--radius-md)] bg-[var(--badge-bg)] px-3 py-2.5">
+              <span className="font-medium text-[var(--ink-muted)]">关注安排</span>
+              <span className="mr-auto font-medium">{project.attentionPause ? '暂缓中 · ' + pauseLabel(project.attentionPause, today) : '照常推进'}</span>
+              <AttentionPlanButton key={project.id} project={project} />
+              {project.attentionPause?.reason && <p className="w-full text-[var(--ink-secondary)] [overflow-wrap:anywhere]">{project.attentionPause.reason}</p>}
+            </div>
+          )}
           <div className="max-w-[440px]">
             <div className="mb-1 flex items-baseline justify-between gap-2">
               <span className="font-medium text-[var(--ink-muted)]">

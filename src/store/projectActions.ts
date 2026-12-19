@@ -352,6 +352,7 @@ export function createProjectActions(set: SetStore, get: GetStore, agent?: strin
                 blockedReason: status === 'blocked' ? reason!.trim() : '',
                 blockedFollowUpDate: status === 'blocked' ? (patch.blockedFollowUpDate === undefined ? p.blockedFollowUpDate : patch.blockedFollowUpDate) ?? null : null,
                 pinned: status === 'done' ? false : patch.pinned ?? p.pinned,
+                attentionPause: status === 'done' ? undefined : p.attentionPause,
                 completedAt: status === 'done' ? (p.status === 'done' ? p.completedAt : now) : null,
                 updatedAt: now,
               }

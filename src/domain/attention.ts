@@ -5,7 +5,7 @@ import { needsFollowUp, archivedProjectIds, inArchivedProject, onHomeTracks } fr
 import type { ProjectHealthItem } from './telemetry';
 import type { Deliverable, Project, Task } from './types';
 
-export type AttentionKind = 'rework' | 'phase_overdue' | 'deliverable_overdue' | 'blocked' | 'deliverable_due' | 'review' | 'stale';
+export type AttentionKind = 'rework' | 'phase_overdue' | 'deliverable_overdue' | 'blocked' | 'deliverable_due' | 'review' | 'revisit' | 'stale';
 export interface AttentionReason {
   kind: AttentionKind;
   tone: 'danger' | 'warning' | 'accent';
@@ -21,7 +21,7 @@ export interface AttentionItem {
 }
 
 const priority: Record<AttentionKind, number> = {
-  rework: 0, phase_overdue: 1, deliverable_overdue: 2, blocked: 3, deliverable_due: 4, review: 5, stale: 6,
+  rework: 0, phase_overdue: 1, deliverable_overdue: 2, blocked: 3, deliverable_due: 4, review: 5, revisit: 6, stale: 7,
 };
 
 function compareReasons(a: AttentionReason, b: AttentionReason) {
@@ -32,12 +32,34 @@ export function dueLabel(daysLeft: number): string {
   return ['今天到期', '明天到期', '后天到期'][daysLeft] ?? `${daysLeft} 天后到期`;
 }
 
+export function reviewDateLabel(date: string, today: string) {
+  return date.slice(0, 4) === today.slice(0, 4) ? date.slice(5).replace('-', '/') : date;
+}
+
+export function pauseLabel(pause: NonNullable<Project['attentionPause']>, today: string) {
+  if (!pause.reviewDate) return '手动恢复';
+  if (pause.reviewDate === today) return '今天回看';
+  return pause.reviewDate < today ? '待回看 · ' + reviewDateLabel(pause.reviewDate, today) : reviewDateLabel(pause.reviewDate, today) + ' 回看';
+}
+
 export function computeAttention(health: ProjectHealthItem[], tasks: Task[], today: string, lookaheadDays: number): AttentionItem[] {
   const items: AttentionItem[] = [];
   for (const item of health) {
     const { project } = item;
-    if (!onHomeTracks(project.status)) continue;
+    if (project.status === 'done') continue;
     const reasons: AttentionReason[] = [];
+    const pause = project.attentionPause;
+    if (pause?.reviewDate && pause.reviewDate <= today) {
+      reasons.push({
+        kind: 'revisit', tone: 'accent', urgency: daysFromToday(today, pause.reviewDate),
+        head: pauseLabel(pause, today),
+        tail: pause.reason ? ' · ' + pause.reason : '',
+      });
+    }
+    if (!onHomeTracks(project.status)) {
+      if (reasons.length) items.push({ health: item, reasons });
+      continue;
+    }
     const projectTasks = tasks.filter((t) => t.projectId === project.id);
     project.milestones.forEach((ms, index) => {
       const days = phaseOverdueDays(ms, today);

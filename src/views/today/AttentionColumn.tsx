@@ -1,13 +1,14 @@
-import { Fragment, useMemo } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { motion, type Variants } from 'framer-motion';
-import { ArrowRight, CircleCheck, FolderKanban } from 'lucide-react';
+import { ArrowRight, CalendarClock, ChevronDown, ChevronRight, CircleCheck, CirclePause, FolderKanban } from 'lucide-react';
 import { replaceSessionState } from '../../hooks/useSessionState';
+import { AttentionPlanButton, PauseActions } from '../../components/AttentionPlan';
 import { EmptyState } from '../../components/EmptyState';
-import { computeAttention, type AttentionItem } from '../../domain/attention';
+import { computeAttention, pauseLabel, type AttentionItem } from '../../domain/attention';
 import { onHomeTracks } from '../../domain/projectStatus';
 import { resumeTaskOf } from '../../domain/resume';
 import type { ProjectHealthItem, TodayStats } from '../../domain/telemetry';
-import type { DueItem, Task } from '../../domain/types';
+import type { DueItem, Project, Task } from '../../domain/types';
 import { useSandglassStore } from '../../store/useSandglassStore';
 import { GradeButton } from '../../components/Grade';
 import { dueDaysLeft, dueRelative, formatMoney, inRemindWindow, priceLabel } from '../../domain/dueItems';
@@ -17,15 +18,39 @@ import { DueIcon, SettleButton } from '../due/dueUi';
 const borderTop = '1px solid var(--hairline)';
 const actionClass = 'px-btn flex h-7 items-center rounded-[var(--radius-btn)] px-2.5 text-xs font-medium';
 
-function AttentionRow({ item, tasks, first }: { item: AttentionItem; tasks: Task[]; first: boolean }) {
+function PauseDetail({ project, today, withTitle }: { project: Project; today: string; withTitle?: boolean }) {
+  const openProject = useSandglassStore(s => s.openProject);
+  const pause = project.attentionPause;
+  if (!pause) return null;
+  const due = pause.reviewDate && pause.reviewDate <= today;
+  return (
+    <div className={withTitle ? 'flex items-start gap-3.5 px-4 py-3' : 'mt-2 pl-[22px]'}>
+      {withTitle && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-[var(--radius-dot)]" style={{ background: project.color }} />}
+      <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div className="min-w-0 flex-1 basis-[150px]">
+          {withTitle && <button type="button" onClick={() => openProject(project.id)} className="block max-w-full truncate text-left text-[13px] font-semibold hover:text-[var(--accent-ink)]">{project.title}</button>}
+          <div className="flex flex-wrap items-center gap-x-1.5 text-xs leading-relaxed text-[var(--ink-secondary)]">
+            <span className="inline-flex items-center gap-1 font-medium" style={{ color: due ? 'var(--accent-ink)' : 'var(--ink-muted)' }}>
+              {due ? <CalendarClock size={13} /> : !withTitle && '暂缓中 · '}{pauseLabel(pause, today)}
+            </span>
+            {pause.reason && <span className="break-words [overflow-wrap:anywhere]">{pause.reason}</span>}
+          </div>
+        </div>
+        <PauseActions project={project} today={today} />
+      </div>
+    </div>
+  );
+}
+
+function AttentionRow({ item, tasks, first, today }: { item: AttentionItem; tasks: Task[]; first: boolean; today: string }) {
   const { project } = item.health;
-  const [reason, ...others] = item.reasons;
+  const [reason, ...others] = item.reasons.filter(r => r.kind !== 'revisit');
   const openProject = useSandglassStore((s) => s.openProject);
   const openPhaseSlip = useSandglassStore((s) => s.openPhaseSlip);
   const openDeliverable = useSandglassStore((s) => s.openDeliverable);
   const startFocus = useSandglassStore((s) => s.startFocus);
-  const setProjectStatus = useSandglassStore((s) => s.setProjectStatus);
-  const showToast = useSandglassStore((s) => s.showToast);
+  const style = { borderTop: first ? undefined : borderTop };
+  if (!reason) return <div style={style}><PauseDetail project={project} today={today} withTitle /></div>;
   const resumeTask = reason.kind === 'stale' ? resumeTaskOf(project, tasks) : null;
   let label = '打开项目';
   let onClick = () => openProject(project.id);
@@ -47,36 +72,31 @@ function AttentionRow({ item, tasks, first }: { item: AttentionItem; tasks: Task
   }
 
   return (
-    <div className="flex items-center gap-3.5 px-4 py-3" style={{ borderTop: first ? undefined : borderTop }}>
-      <span className="h-2 w-2 shrink-0 rounded-[var(--radius-dot)]" style={{ background: project.color }} />
-      <div className="min-w-0 flex-1">
-        <button type="button" onClick={() => openProject(project.id)} className="block max-w-full truncate text-left text-[13px] font-semibold hover:text-[var(--accent-ink)]">
-          {project.title}
-        </button>
-        <div className="mt-0.5 flex min-w-0 items-baseline gap-1.5 text-[12.5px]" style={{ color: 'var(--ink-secondary)' }}>
-          <span className="min-w-0 truncate" title={reason.head + reason.tail}>
-            <span className="font-semibold" style={{ color: reason.tone === 'accent' ? 'var(--accent-ink)' : `var(--${reason.tone})` }}>{reason.head}</span>{reason.tail}
-          </span>
-          {others.length > 0 && (
-            <span className="shrink-0 text-[11.5px]" style={{ color: 'var(--ink-muted)' }} title={others.map((r) => r.head).join('\n')}>另有 {others.length} 处</span>
-          )}
+    <div className="px-4 py-3" style={style}>
+      <div className="flex items-center gap-3.5">
+        <span className="h-2 w-2 shrink-0 rounded-[var(--radius-dot)]" style={{ background: project.color }} />
+        <div className="min-w-0 flex-1">
+          <button type="button" onClick={() => openProject(project.id)} className="block max-w-full truncate text-left text-[13px] font-semibold hover:text-[var(--accent-ink)]">
+            {project.title}
+          </button>
+          <div className="mt-0.5 flex min-w-0 items-baseline gap-1.5 text-[12.5px]" style={{ color: 'var(--ink-secondary)' }}>
+            <span className="min-w-0 truncate" title={reason.head + reason.tail}>
+              <span className="font-semibold" style={{ color: reason.tone === 'accent' ? 'var(--accent-ink)' : `var(--${reason.tone})` }}>{reason.head}</span>{reason.tail}
+            </span>
+            {others.length > 0 && (
+              <span className="shrink-0 text-[11.5px]" style={{ color: 'var(--ink-muted)' }} title={others.map((r) => r.head).join('\n')}>另有 {others.length} 处</span>
+            )}
+          </div>
+        </div>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <button type="button" className={actionClass} onClick={onClick} title={resumeTask ? `接着做：${resumeTask.title}` : undefined}
+            style={{ background: 'var(--bg-surface)', borderColor: 'var(--accent)', color: 'var(--accent-ink)' }}>
+            {label}
+          </button>
+          {reason.kind === 'stale' && <AttentionPlanButton project={project} pause />}
         </div>
       </div>
-      <div className="flex shrink-0 items-center gap-1.5">
-        <button type="button" className={actionClass} onClick={onClick} title={resumeTask ? `接着做：${resumeTask.title}` : undefined}
-          style={{ background: 'var(--bg-surface)', borderColor: 'var(--accent)', color: 'var(--accent-ink)' }}>
-          {label}
-        </button>
-        {reason.kind === 'stale' && (
-          <button type="button" className={actionClass} title="改为规划中：不上首页、不判停滞，在项目页可以改回"
-            style={{ background: 'var(--bg-surface)', color: 'var(--ink-secondary)' }}
-            onClick={async () => {
-              if (await setProjectStatus(project.id, 'planned')) showToast(`「${project.title}」已改为规划中`);
-            }}>
-            改为规划中
-          </button>
-        )}
-      </div>
+      {project.attentionPause && <PauseDetail project={project} today={today} />}
     </div>
   );
 }
@@ -145,15 +165,33 @@ export function AttentionColumn({ health, tasks, todayStats, lookaheadDays, vari
     jumpTo('calendar');
   };
   const active = health.filter((h) => onHomeTracks(h.project.status));
-  const normalCount = active.length - items.length;
+  const [expanded, setExpanded] = useState(false);
+  const [showAll, setShowAll] = useState(false);
+  const listed = new Set(items.map(item => item.health.project.id));
+  const paused = health.filter(({ project: p }) => p.status !== 'done' && p.attentionPause && !listed.has(p.id))
+    .sort((a, b) => (a.project.attentionPause?.reviewDate ?? 'z').localeCompare(b.project.attentionPause?.reviewDate ?? 'z'));
+  const normalCount = active.filter(({ project: p }) => !p.attentionPause && !listed.has(p.id)).length;
+  const pauseList = paused.length > 0 && (
+    <div style={{ borderTop }}>
+      <button type="button" className="flex w-full items-center gap-1.5 px-4 py-2.5 text-xs text-[var(--ink-secondary)] hover:bg-[var(--bg-hover)]"
+        aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+        <CirclePause size={14} />暂缓中 · {paused.length} 个项目
+        {expanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+      </button>
+      {expanded && paused.map(({ project }) => <div key={project.id} style={{ borderTop }}>
+        <PauseDetail project={project} today={todayStats.todayDate} withTitle />
+      </div>)}
+    </div>
+  );
   const pinned = active.filter((h) => h.project.pinned);
   const pinnedLinks = pinned.length > 0 && (
-    <span className="inline-flex min-w-0 items-center gap-1">
+    <span className="inline-flex min-w-0 flex-wrap items-center gap-1">
       <span className="shrink-0">重点项目</span>
       {pinned.map(({ project }, index) => (
         <Fragment key={project.id}>
           {index > 0 && ' · '}
           <button type="button" className="sg-link max-w-[10rem] truncate" title={project.title} onClick={() => openProject(project.id)}>{project.title}</button>
+          {project.attentionPause && <CirclePause size={12} aria-label="暂缓中" />}
         </Fragment>
       ))}
     </span>
@@ -169,12 +207,13 @@ export function AttentionColumn({ health, tasks, todayStats, lookaheadDays, vari
         <button type="button" className="sg-link" onClick={openGantt}>甘特时间轴 →</button>
       </motion.div>
       <motion.div variants={variants}>
-        {items.length + due.length > 0 ? (
+        {items.length + due.length > 0 || pauseList ? (
           <div className="overflow-hidden rounded-[var(--radius-lg)]" style={{ background: 'var(--bg-surface)', border: borderTop }}>
-            {items.slice(0, 5).map((item, i) => <AttentionRow key={item.health.project.id} item={item} tasks={tasks} first={i === 0} />)}
+            {!items.length && !due.length && <p className="px-4 py-3 text-[12.5px] text-[var(--ink-secondary)]">暂无需要处理的提醒</p>}
+            {(showAll ? items : items.slice(0, 5)).map((item, i) => <AttentionRow today={todayStats.todayDate} key={item.health.project.id} item={item} tasks={tasks} first={i === 0} />)}
             {items.length > 5 && (
-              <button type="button" className="flex w-full items-center gap-1.5 px-4 py-2.5 text-[12.5px]" style={{ borderTop, color: 'var(--accent-ink)' }} onClick={openGantt}>
-                还有 {items.length - 5} 个项目需要注意 <ArrowRight size={12} />
+              <button type="button" className="flex w-full items-center gap-1.5 px-4 py-2.5 text-[12.5px]" style={{ borderTop, color: 'var(--accent-ink)' }} aria-expanded={showAll} onClick={() => setShowAll(!showAll)}>
+                {showAll ? '收起项目提醒' : `查看全部 · 还有 ${items.length - 5} 个项目需要注意`} <ChevronDown size={12} className={showAll ? 'rotate-180' : ''} />
               </button>
             )}
             {due.slice(0, DUE_LIMIT).map((item, i) => <DueAttentionRow key={item.id} item={item} today={todayStats.todayDate} first={items.length === 0 && i === 0} />)}
@@ -183,14 +222,15 @@ export function AttentionColumn({ health, tasks, todayStats, lookaheadDays, vari
                 还有 {due.length - DUE_LIMIT} 项快到期 <ArrowRight size={12} />
               </button>
             )}
-            <div className="flex items-center gap-2 px-4 py-2.5 text-[12.5px]" style={{ borderTop, background: 'var(--bg-elevated)', color: 'var(--ink-muted)' }}>
+            {pauseList}
+            <div className="flex flex-wrap items-center gap-2 px-4 py-2.5 text-[12.5px]" style={{ borderTop, background: 'var(--bg-elevated)', color: 'var(--ink-muted)' }}>
               {normalCount > 0 && <><CircleCheck size={13} style={{ color: 'var(--success)' }} />{items.length > 0 ? '其余 ' : ''}{normalCount} 个项目暂无提醒</>}
               {pinnedLinks}
               <button type="button" className="sg-link ml-auto shrink-0" onClick={() => jumpTo('projects')}>项目工作台 →</button>
             </div>
           </div>
         ) : active.length > 0 ? (
-          <div className="flex items-center gap-2.5 rounded-[var(--radius-lg)] px-4 py-3 text-[12.5px]" style={{ border: '1px dashed var(--hairline-strong)', color: 'var(--ink-muted)' }}>
+          <div className="flex flex-wrap items-center gap-2.5 rounded-[var(--radius-lg)] px-4 py-3 text-[12.5px]" style={{ border: '1px dashed var(--hairline-strong)', color: 'var(--ink-muted)' }}>
             <CircleCheck size={14} style={{ color: 'var(--success)' }} />
             <span className="font-semibold" style={{ color: 'var(--ink-primary)' }}>暂无需要处理的提醒</span>
             {pinnedLinks}

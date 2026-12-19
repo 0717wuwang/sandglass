@@ -6,6 +6,8 @@ import { computeTodayStats } from '../domain/telemetry';
 import { computeWeeklyReport } from '../utils/weeklyReport';
 import { PopoverApp } from '../components/PopoverApp';
 import { HyperfocusOverlay } from '../components/HyperfocusOverlay';
+import { SoundscapePicker } from '../components/Soundscapes';
+import { soundEngine } from '../utils/soundEngine';
 import { CommandPalette } from '../components/CommandPalette';
 import { timerService } from '../platform/timerService';
 import { useSandglassStore } from '../store/useSandglassStore';
@@ -53,6 +55,43 @@ function review(done: number, minutes: number, rounds: number) {
   expect(s.focusSessions).toHaveLength(rounds);
   expect(s.focusSessions.every(r => r.taskId === 'paper' && r.projectId === s.projects[0].id)).toBe(true);
 }
+
+it('从设置进入全屏时结束试听，即使设置页仍挂在全屏下方', () => {
+  const end = vi.spyOn(soundEngine, 'endPreview');
+  try {
+    render(<><SoundscapePicker /><HyperfocusOverlay /></>);
+    end.mockClear();
+    act(() => store.getState().setHyperfocusOpen(true));
+    expect(end).toHaveBeenCalledOnce();
+  } finally {
+    end.mockRestore();
+  }
+});
+
+it('上滑到意境态可先选音景，推进态和全屏接着切换，不打断同一轮专注', async () => {
+  render(<main><TodayView /><HyperfocusOverlay /></main>);
+  fireEvent.keyDown(window, { key: 'ArrowUp' });
+  expect(store.getState().settings.homeMode).toBe('calm');
+  const menu = () => within(screen.getByRole('dialog', { name: '专注音景' }));
+  fireEvent.click(screen.getByRole('button', { name: '专注音景 · 静音' }));
+  fireEvent.keyDown(window, { key: 'ArrowDown' });
+  expect(store.getState().settings.homeMode).toBe('calm');
+  await act(async () => fireEvent.click(menu().getByRole('button', { name: '轻钢琴' })));
+  expect(store.getState().timer.running).toBe(false);
+  fireEvent.keyDown(window, { key: 'ArrowDown' });
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: '开始专注' })));
+  const timer = store.getState().timer;
+  expect(timer.running).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: '专注音景 · 轻钢琴' }));
+  await act(async () => fireEvent.click(menu().getByRole('button', { name: '壁炉' })));
+  fireEvent.click(screen.getByRole('button', { name: '全屏专注' }));
+  const full = within(screen.getByRole('dialog', { name: '全屏专注' }));
+  fireEvent.click(full.getByRole('button', { name: '专注音景 · 壁炉' }));
+  fireEvent.change(menu().getByRole('slider'), { target: { value: '25' } });
+  await act(async () => fireEvent.click(menu().getByRole('button', { name: '静音' })));
+  expect(store.getState().settings).toMatchObject({ soundMode: 'off', preferredSound: 'fire', soundVolume: 0.25 });
+  expect(store.getState().timer).toEqual(timer);
+});
 
 it.each(['全屏结束反馈', '任务列表'])('写论文两次自然到点后，由%s勾选只增加完成数', async (source) => {
   store.setState({ hyperfocusOpen: true });

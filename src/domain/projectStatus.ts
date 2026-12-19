@@ -81,16 +81,19 @@ export const MAX_PINNED = 3;
 
 /**
  * 首页和计时共用目标。正在计时或本轮手选的任务可以是在等；上轮遗留的等待任务跳过。
- * 自动推荐跳过阻塞和归档项目，保留手动指定的目标。
+ * 自动推荐跳过阻塞、暂缓和归档项目，暂缓仍保留今日主推。
  */
 export function pickFocusTask(tasks: Task[], projects: Project[], timerTaskId: string | null = null, honorWaitingTarget = false): Task | null {
   if (timerTaskId) {
     const t = tasks.find((x) => x.id === timerTaskId);
     if (t && !t.personalTodoLane && (honorWaitingTarget || !t.waitingFor)) return t;
   }
-  const status = new Map(projects.map((p) => [p.id, p.status]));
-  const live = tasks.filter((t) => !t.personalTodoLane && !t.done && !t.waitingFor &&
-    status.get(t.projectId ?? '') !== 'done' && status.get(t.projectId ?? '') !== 'blocked');
+  const byId = new Map(projects.map((p) => [p.id, p]));
+  const live = tasks.filter((t) => {
+    const project = byId.get(t.projectId ?? '');
+    return !t.personalTodoLane && !t.done && !t.waitingFor && project?.status !== 'done' &&
+      project?.status !== 'blocked' && (!project?.attentionPause || t.isFocus);
+  });
   const today = todayIso();
   let next: Task | undefined;
   for (const task of live) {
@@ -98,7 +101,7 @@ export function pickFocusTask(tasks: Task[], projects: Project[], timerTaskId: s
   }
   return (
     next ??
-    live.find((t) => !t.projectId || status.get(t.projectId) === 'active') ??
+    live.find((t) => !t.projectId || byId.get(t.projectId)?.status === 'active') ??
     live[0] ??
     null
   );

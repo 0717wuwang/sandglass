@@ -205,7 +205,7 @@ export interface SandglassStore extends TaskActions, ProjectActions, FocusAction
   configureAgentAccess: (enabled: boolean, restore?: boolean) => Promise<void>;
   updateStatusBar: (patch: Partial<StatusBarConfig>) => Promise<void>;
   setSoundMode: (mode: SoundMode) => Promise<void>;
-  /** 白噪音开关：打开时恢复用户上次选的音色 */
+  /** 专注音景开关：打开时恢复用户上次选的音色 */
   toggleSound: () => Promise<void>;
   syncTrayAndBadge: () => void;
 }

@@ -13,6 +13,7 @@ import { useSandglassStore } from '../../store/useSandglassStore';
 import { formatHoursShort, shiftIso, weekdayShort } from '../../utils/date';
 import { computeWeeklyReport, weeklyReportMarkdown } from '../../utils/weeklyReport';
 import { RangeLayerCard, StrataBar } from './RangeLayerCard';
+import { WeekAttention } from './WeekAttention';
 import { ReviewExportMenu } from './ReviewExportMenu';
 
 /** 复盘 · 周：一天一格（点一格进「日」），下面是排好版的周报，右边本周沙层 */
@@ -75,7 +76,7 @@ export function ReviewWeek({ start, today }: { start: string; today: string }) {
                   <button key={d.date} type="button" disabled={d.date > today} onClick={() => openReview('day', d.date)}
                     className="grid min-w-0 content-start gap-1.5 rounded-[var(--radius-md)] bg-[var(--bg-elevated)] px-2 py-2 text-left transition-[background-color,transform] duration-150 hover:bg-[var(--bg-hover)] active:scale-[0.98] disabled:opacity-45 disabled:hover:bg-[var(--bg-elevated)] disabled:active:scale-100"
                     style={d.date === today ? { boxShadow: 'inset 0 0 0 1px var(--accent)' } : undefined}>
-                    <span className="truncate text-[11px] text-[var(--ink-muted)]">{weekdayShort(d.date)} <span className="num">{Number(d.date.slice(5, 7))}/{Number(d.date.slice(8))}</span></span>
+                    <span className="flex flex-wrap gap-x-1 text-[11px] text-[var(--ink-muted)]"><span>{weekdayShort(d.date)}</span><span className="num">{Number(d.date.slice(5, 7))}/{Number(d.date.slice(8))}</span></span>
                     <span className="font-mono-num text-[17px] font-semibold leading-tight text-[var(--ink-primary)]">{d.minutes ? formatHoursShort(d.minutes) : '—'}</span>
                     <StrataBar strata={d.strata} scale={Math.max(goal, d.minutes)} className="h-1 rounded-[var(--radius-bar)]" track="var(--badge-bg)" />
                     <span className="flex min-h-[20px] flex-wrap items-center gap-1">
@@ -85,15 +86,7 @@ export function ReviewWeek({ start, today }: { start: string; today: string }) {
                   </button>
                 ))}
               </div>
-              {range.projects.length > 0 && (
-                <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-[var(--ink-muted)]">
-                  {range.projects.map((s) => (
-                    <span key={s.projectId ?? 'general'} className="inline-flex items-center gap-1">
-                      <i className="h-[7px] w-[7px] shrink-0 rounded-[var(--radius-dot)]" style={{ background: s.color }} />{s.label}
-                    </span>
-                  ))}
-                </div>
-              )}
+              <WeekAttention key={start} projects={projects} tasks={tasks} days={range.days} today={today} />
             </section>
             <section className="sg-l1 min-w-0 p-5" aria-label="周报">
               <div className="mb-2 flex flex-wrap items-center gap-x-2.5 gap-y-2">

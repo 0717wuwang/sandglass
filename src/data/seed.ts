@@ -20,6 +20,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   motion: 'system',
   soundMode: 'off',
   preferredSound: 'sand',
+  soundFollowsTheme: true,
   soundVolume: 0.6,
   dailyGoalHours: 5,
   homeMode: 'calm',

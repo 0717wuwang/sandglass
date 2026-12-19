@@ -1,13 +1,14 @@
 import { fileManager, isWindows, keys, trayName } from '../platform/system';
 import { CopyBackupRow } from '../components/CopyBackupRow';
 import { FontSettings } from '../components/FontSettings';
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { motion } from 'framer-motion';
 import { Bell, Check, Download, FolderOpen, RotateCcw, Trash2, Upload } from 'lucide-react';
 import { MOTIF_LIST, type MotifCopy } from '../domain/motifs';
 import { buildElasticStatusBarText } from '../domain/telemetry';
 import { useTodayStats } from '../hooks/useTodayStats';
-import { isDeliverableLookaheadDays, MAX_DELIVERABLE_LOOKAHEAD_DAYS, SOUND_LABEL, SOUND_OPTIONS, type AppSettings, type MotionMode, type SoundMode, type ThemeMode } from '../domain/types';
+import { isDeliverableLookaheadDays, MAX_DELIVERABLE_LOOKAHEAD_DAYS, type AppSettings, type MotionMode, type ThemeMode } from '../domain/types';
+import { SoundscapePicker } from '../components/Soundscapes';
 import { soundEngine } from '../utils/soundEngine';
 import { desktopBridge } from '../platform/desktop';
 import { buildReminderPlan } from '../domain/reminders';
@@ -84,61 +85,6 @@ function Row({ label, hint, children }: { label: string; hint?: string; children
         )}
       </div>
       <div className="shrink-0">{children}</div>
-    </div>
-  );
-}
-
-/** 音量滑块 + 试听：试听不依赖计时，8 秒后自动停 */
-function SoundVolume() {
-  const volume = useSandglassStore((s) => s.settings.soundVolume);
-  const mode = useSandglassStore((s) => s.settings.soundMode);
-  const preferred = useSandglassStore((s) => s.settings.preferredSound);
-  const updateSettings = useSandglassStore((s) => s.updateSettings);
-  const previewing = useSyncExternalStore(
-    (fn) => soundEngine.subscribe(fn),
-    () => soundEngine.previewing,
-  );
-  const target = mode === 'off' ? preferred : mode;
-  useEffect(() => () => soundEngine.endPreview(), []);
-  // 试听时切换音色：直接换成新的继续听
-  useEffect(() => {
-    if (soundEngine.previewing) soundEngine.preview(target);
-  }, [target]);
-  return (
-    <div className="flex items-center gap-2.5">
-      <input
-        type="range"
-        min={0}
-        max={100}
-        step={5}
-        value={Math.round(volume * 100)}
-        onChange={(e) => {
-          const v = Number(e.target.value) / 100;
-          soundEngine.setVolume(v);
-          void updateSettings({ soundVolume: v });
-        }}
-        aria-label="白噪音音量"
-        className="w-32 accent-[var(--accent)]"
-      />
-      <span className="font-mono-num w-9 text-right text-xs" style={{ color: 'var(--ink-muted)' }}>
-        {Math.round(volume * 100)}%
-      </span>
-      <button
-        type="button"
-        onClick={() => {
-          soundEngine.unlock();
-          if (previewing) soundEngine.endPreview();
-          else soundEngine.preview(target);
-        }}
-        aria-pressed={!!previewing}
-        className="rounded-[var(--radius-sm)] px-2.5 py-1 text-xs font-medium"
-        style={{
-          background: previewing ? 'var(--accent-soft)' : 'var(--badge-bg)',
-          color: previewing ? 'var(--accent-ink)' : 'var(--ink-secondary)',
-        }}
-      >
-        {previewing ? `停止试听` : `试听${SOUND_LABEL[target]}`}
-      </button>
     </div>
   );
 }
@@ -431,12 +377,13 @@ export function SettingsView() {
             options={[{ key: 'auto', label: '自动' }, { key: 'minutes', label: '分钟' }, { key: 'hours', label: '小时' }]}
           />
         </Row>
-        <Row label="白噪音" hint="真实录音，只在计时进行中播放；点「试听」可以先听 8 秒">
-          <Segmented<SoundMode> value={settings.soundMode} onChange={(v) => void setSoundMode(v)} options={SOUND_OPTIONS} />
+        <Row label="专注音景" hint="选好音景后随计时播放。点播放图标试听 8 秒，保留原选择。">
+          <Toggle label="随专注播放音景" checked={settings.soundMode !== 'off'} onChange={on => {
+            soundEngine.endPreview();
+            void setSoundMode(on ? settings.preferredSound : 'off');
+          }} />
         </Row>
-        <Row label="音量" hint="溪流、雨声、海浪的录音已调到同样响度">
-          <SoundVolume />
-        </Row>
+        <SoundscapePicker />
       </Section>
 
       {/* ==================== 侧栏 ==================== */}

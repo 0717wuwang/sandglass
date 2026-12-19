@@ -16,7 +16,7 @@ import { MOTIFS } from './domain/motifs';
 import { THEME_MOTION } from './theme/motion';
 import { computeWeeklyTelemetry } from './domain/telemetry';
 import { useTodayStats } from './hooks/useTodayStats';
-import type { NavView } from './domain/types';
+import { SOUND_LABEL, type NavView } from './domain/types';
 import { currentWindowLabel, desktopBridge } from './platform/desktop';
 import { onWindowSync, useSandglassStore } from './store/useSandglassStore';
 import { soundEngine } from './utils/soundEngine';
@@ -237,7 +237,7 @@ export default function App() {
     };
   }, [flushPersist]);
 
-  // 白噪音只由主窗口播放：计时进行中且未静音时响起，其余情况停止
+  // 专注音景只由主窗口播放：计时进行中且未静音时响起，其余情况停止
   useEffect(() => {
     if (isPopoverWindow) return;
     if (timer.running && settings.soundMode !== 'off') soundEngine.setMode(settings.soundMode);
@@ -250,10 +250,16 @@ export default function App() {
 
   useEffect(() => {
     if (isPopoverWindow) return;
+    soundEngine.onError = mode => useSandglassStore.getState().showToast('「' + SOUND_LABEL[mode] + '」播放失败，请重新试听');
+    return () => { soundEngine.onError = undefined; };
+  }, [isPopoverWindow]);
+
+  useEffect(() => {
+    if (isPopoverWindow || settings.soundMode === 'off') return;
     const unlock = () => soundEngine.unlock();
     window.addEventListener('pointerdown', unlock, { once: true });
     return () => window.removeEventListener('pointerdown', unlock);
-  }, [isPopoverWindow]);
+  }, [isPopoverWindow, settings.soundMode]);
 
   // 主窗口就绪并开始监听后，再恢复本机的 Agent 授权。
   useEffect(() => {

@@ -1,4 +1,5 @@
 import { ResumePromptBand } from '../../components/ResumePromptBand';
+import { FocusSoundMenu } from '../../components/Soundscapes';
 import { motion } from 'framer-motion';
 import { AlertCircle, ArrowUp, Maximize2, Volume2, VolumeX, Star } from 'lucide-react';
 import type { FocusMode } from '../../domain/types';
@@ -116,16 +117,19 @@ export function FocusBand({ m }: { m: HomeModel }) {
             <PrimaryButton m={m} />
             <motion.div variants={tm.item} className="flex items-center gap-1">
               <FocusSecondaryButton m={m} />
-              <button
-                type="button"
-                onClick={() => void toggleSound()}
-                className={iconBtn}
-                style={{ color: settings.soundMode !== 'off' ? 'var(--accent-ink)' : 'var(--ink-muted)' }}
-                title={settings.soundMode === 'off' ? '打开白噪音' : '关闭白噪音'}
-                aria-label="白噪音"
-              >
-                {settings.soundMode === 'off' ? <VolumeX size={14} /> : <Volume2 size={14} />}
-              </button>
+              <div className="flex items-center">
+                <button
+                  type="button"
+                  onClick={() => void toggleSound()}
+                  className={iconBtn}
+                  style={{ color: settings.soundMode !== 'off' ? 'var(--accent-ink)' : 'var(--ink-muted)' }}
+                  title={settings.soundMode === 'off' ? '打开专注音景' : '关闭专注音景'}
+                  aria-label={settings.soundMode === 'off' ? '打开专注音景' : '关闭专注音景'}
+                >
+                  {settings.soundMode === 'off' ? <VolumeX size={14} /> : <Volume2 size={14} />}
+                </button>
+                <FocusSoundMenu surface="detail" />
+              </div>
               <button
                 type="button"
                 onClick={() => void logDistraction('临时消息打断')}

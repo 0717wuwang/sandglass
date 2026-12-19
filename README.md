@@ -46,8 +46,8 @@
 
 <img src="./site/img/shots/today-sandglass.webp" width="100%" alt="首页推进视图中的专注计时、需要注意和今天要做">
 
-- **两种形态**：安静的「意境态」只留主视觉和一个计时，点「开始专注」直接进入全屏专注；往下滚切到「推进态」，查看需要注意的项目、今天要做的任务和临近交付。
-- **专注计时**：番茄钟或正计时，计时由系统层负责，窗口收起、合盖再打开都不会丢；可选溪流、雨声、海浪三段真实录音做白噪音，音量可调；「全屏专注」只留计时和一个按钮。
+- **两种形态**：「意境态」显示今天的累计投入和当前任务，点「开始专注」直接进入全屏专注。往下滚切到「推进态」，查看需要注意的项目、今天要做的任务和临近交付。
+- **专注计时**：番茄钟或正计时，计时由系统层负责，窗口收起、合盖再打开都不会丢。八种离线音景可试听，跟随专注计时播放。在首页和全屏专注均可切换声音、调音量。
 - 切回项目时，从**上次停在**查看关联交付的返工和助手改过的日期。等待解除后，点**现在可继续**，自己决定哪件事排到今天。
 - **临时待办**：想起的零碎事先记一句，出现在「今天要做」里，空了再一键归入项目和阶段。
 - **计划外产出**：临时做完的事随手补记，同样算进当天的投入。
@@ -166,7 +166,9 @@ macOS 产物位于 `src-tauri/target/release/bundle/`，Windows 产物位于 `sr
 
 流沙由 [Layman-art/Research-Workbench](https://github.com/Layman-art/Research-Workbench)（科研工作台，Windows / Electron）发展而来，在其基础上重写为 macOS 与 Windows 共用的 Tauri 应用。感谢原作者的开源工作。
 
-白噪音录音来自 [BigSoundBank](https://bigsoundbank.com/)（Joseph Sardin，CC0）：Small Stream、Rain on plastic tarpaulin、Sea Waves。
+环境声来自 [BigSoundBank](https://bigsoundbank.com/) 的 Joseph Sardin（CC0）。溪流、雨声、海浪分别使用 Small Stream、Rain on plastic tarpaulin、Sea Waves。松林混合了 [Wind in the Trees](https://bigsoundbank.com/forest-wind-in-the-trees-s0904.html) 和 [Forest #4](https://bigsoundbank.com/forest-4-s2749.html)。壁炉使用 [Fireplace #3](https://bigsoundbank.com/fireplace-3-s2855.html) 和 [Fireplace #5](https://bigsoundbank.com/fireplace-5-s2857.html)。雨夜取自 [Rain and Thunder #2](https://bigsoundbank.com/rain-and-storm-2-s0740.html)。
+
+轻钢琴《微光》使用 Alexander Holm 的 [Salamander Grand Piano v3](https://github.com/sfzinstruments/SalamanderGrandPiano)（[CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)）。采样经过剪辑、变调、编曲、混响和混音。该采样保留原许可。空灵氛围《远星》使用原创合成音色。
 
 ## License
 

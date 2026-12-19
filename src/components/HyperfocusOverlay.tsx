@@ -1,9 +1,10 @@
 import { useEffect } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { AlertCircle, Check, Pause, Play, Square, Volume2, VolumeX, X } from 'lucide-react';
+import { AlertCircle, Check, Pause, Play, Square, X } from 'lucide-react';
 import { focusFeedbackContext } from '../domain/focusRound';
 import { MOTIFS } from '../domain/motifs';
-import { SOUND_OPTIONS } from '../domain/types';
+import { FocusSoundMenu } from './Soundscapes';
+import { useDialogEscape } from '../hooks/useDialogKeyboard';
 import { focusTarget } from '../store/focusActions';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { formatTimerMMSS } from '../utils/date';
@@ -18,7 +19,7 @@ const DISTRACTION_PRESETS = ['回消息', '查资料走神', '环境问题', '�
 
 /**
  * 全屏专注：主题暗室 + 主视觉 + 计时 + 一个主操作。
- * 次要操作（结束保存、白噪音、记分心）收在底部，悬停或键盘聚焦时才完全显现。
+ * 次要操作（结束保存、专注音景、记分心）收在底部，悬停或键盘聚焦时才完全显现。
  */
 export function HyperfocusOverlay() {
   const hyperfocusOpen = useSandglassStore((s) => s.hyperfocusOpen);
@@ -30,7 +31,6 @@ export function HyperfocusOverlay() {
   const toggleFocusRunning = useSandglassStore((s) => s.toggleFocusRunning);
   const finishFocusSession = useSandglassStore((s) => s.finishFocusSession);
   const logDistraction = useSandglassStore((s) => s.logDistraction);
-  const setSoundMode = useSandglassStore((s) => s.setSoundMode);
   const openTaskSwitch = useSandglassStore((s) => s.openTaskSwitch);
 
   const { timer, displaySeconds, active, progress, progressAt } = useTimerClock();
@@ -52,23 +52,21 @@ export function HyperfocusOverlay() {
   const projectId = (timer.taskAtStart ?? focusTask)?.projectId;
   const focusProject = projects.find(p => p.id === projectId) ?? null;
 
-  // Esc 退出，Space 开始 / 暂停（输入框内不拦截）
+  // 先关闭正在操作的音景浮层，再退出全屏。
+  useDialogEscape(hyperfocusOpen, () => setHyperfocusOpen(false));
   useEffect(() => {
     if (!hyperfocusOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        setHyperfocusOpen(false);
-      } else if ((e.key === ' ' || e.code === 'Space') && el?.tagName !== 'BUTTON') {
+      if ((e.key === ' ' || e.code === 'Space') && el?.tagName !== 'BUTTON') {
         e.preventDefault();
         void toggleFocusRunning();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [hyperfocusOpen, setHyperfocusOpen, toggleFocusRunning]);
+  }, [hyperfocusOpen, toggleFocusRunning]);
 
   const quietBtn =
     'rounded-[var(--radius-sm)] px-2.5 py-1 text-xs transition-colors hover:bg-white/10 focus-visible:bg-white/10';
@@ -186,20 +184,7 @@ export function HyperfocusOverlay() {
             className="absolute inset-x-0 bottom-0 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 px-6 pb-7 pt-10 opacity-35 transition-opacity duration-300 hover:opacity-100 focus-within:opacity-100"
             style={{ color: 'var(--ink-on-dark-muted)' }}
           >
-            <div className="flex items-center gap-0.5">
-              {settings.soundMode === 'off' ? <VolumeX size={13} className="mr-1" /> : <Volume2 size={13} className="mr-1" />}
-              {SOUND_OPTIONS.map((opt) => (
-                <button
-                  key={opt.key}
-                  onClick={() => void setSoundMode(opt.key)}
-                  className={quietBtn}
-                  style={settings.soundMode === opt.key ? { color: 'var(--ink-on-dark)', background: 'rgba(255,255,255,0.1)' } : undefined}
-                  aria-pressed={settings.soundMode === opt.key}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
+            <FocusSoundMenu surface="fullscreen" />
 
             <div className="flex items-center gap-0.5">
               <span className="font-mono-num mr-1 flex items-center gap-1 text-xs">

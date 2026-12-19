@@ -7,6 +7,7 @@
  * 记目标状态而不是「切换」，新建的东西带固定 id、已存在就跳过。
  */
 import type { AppSettings, CompletedFocus, FocusSession, Project, SoundMode, Task } from './types';
+import { isSoundTrack } from './types';
 import { currentWaitFields } from './waiting';
 import { applyTaskPatch, buildTask } from './taskPatch';
 
@@ -99,10 +100,10 @@ export function applyWindowOp(data: WindowOpData, op: WindowOp): Changed {
       return { ...same, tasks: [task, ...tasks], focusSessions: [session, ...focusSessions] };
     }
     case 'sound': {
-      if (settings.soundMode === op.mode) return same;
+      if (settings.soundMode === op.mode || (op.mode !== 'off' && !isSoundTrack(op.mode))) return same;
       return {
         ...same,
-        settings: { ...settings, soundMode: op.mode, preferredSound: op.mode === 'off' ? settings.preferredSound : op.mode },
+        settings: { ...settings, soundMode: op.mode, soundFollowsTheme: false, preferredSound: op.mode === 'off' ? settings.preferredSound : op.mode },
       };
     }
     case 'focus.record': {

@@ -1,3 +1,4 @@
+import { MOTIFS } from '../domain/motifs';
 import { create } from 'zustand';
 import { DEFAULT_SETTINGS } from '../data/seed';
 import { buildStatusBarContext, computeTodayStats } from '../domain/telemetry';
@@ -325,6 +326,9 @@ export const useSandglassStore = create<SandglassStore>((set, get) => {
     },
 
     updateSettings: async (patch) => {
+      if (patch.motif && get().settings.soundFollowsTheme && !patch.preferredSound) {
+        patch = { ...patch, preferredSound: MOTIFS[patch.motif].defaultSound };
+      }
       set((s) => ({ settings: { ...s.settings, ...patch } }));
       await get().persist();
     },

@@ -260,7 +260,7 @@ syncDownloads();
     notes: '笔记 · 分屏 Markdown 与关联',
     tasks: '任务 · 跨项目筛选与排序',
     cmdk: '效率 · ⌘K 全局命令面板',
-    settings: '设置 · 主题、白噪音与模板',
+    settings: '设置 · 主题、专注音景与模板',
   };
 
   function mountSpotlight(root) {

@@ -1,23 +1,22 @@
-import type { SoundMode } from '../domain/types';
+import type { SoundMode, SoundTrack } from '../domain/types';
 
-/**
- * 白噪音：三段真实录音（BigSoundBank，Joseph Sardin，CC0），各剪成 60–75 秒的无缝循环，打包在 public/sounds。
- * 用 Web Audio 解码后循环播放；切换音色时交叉淡入淡出，音量可调。
- */
-const SOURCES: Record<Exclude<SoundMode, 'off'>, string> = {
-  sand: 'sounds/stream.m4a',
-  rain: 'sounds/rain.m4a',
-  deep: 'sounds/waves.m4a',
+// 每首曲子等分成 12 段，相邻两段预混了互补的 100 ms 淡入淡出，末段也与首段衔接。
+// 步长用原始采样点计算，不能用包含 AAC 编码器填充的文件时长。
+const MUSIC_STRIDE = { piano: 504450 / 44100, ambient: 558600 / 44100 };
+type Music = keyof typeof MUSIC_STRIDE;
+
+const SOURCES: Record<Exclude<SoundTrack, Music>, string> = {
+  sand: 'stream', rain: 'rain', deep: 'waves', forest: 'forest',
+  fire: 'fire', night: 'night',
 };
 const FADE_IN = 1.2;
 const FADE_OUT = 0.6;
-/** 录音已统一到约 -30 dBFS；音量滑块 0–1 映射到这个最大增益 */
 const MAX_GAIN = 1.6;
 
 interface Voice {
-  mode: Exclude<SoundMode, 'off'>;
-  source: AudioBufferSourceNode;
+  mode: SoundTrack;
   gain: GainNode;
+  dispose: () => void;
 }
 
 /** AAC 解码后首尾可能带编码器补的静音，循环区间要跳过它们，否则每圈会有一下空隙 */
@@ -29,49 +28,112 @@ export function audibleRange(data: Float32Array, threshold = 1e-4): [number, num
   return [start, end + 1];
 }
 
-class AmbientSoundEngine {
+async function loadBuffer(decoder: BaseAudioContext, file: string, signal: AbortSignal) {
+  const response = await fetch(new URL('sounds/' + file + '.m4a', document.baseURI), { signal });
+  if (!response.ok) throw new Error(String(response.status));
+  const bytes = await response.arrayBuffer();
+  if (signal.aborted) return;
+  return decoder.decodeAudioData(bytes);
+}
+
+/** 只排当前和下一段，按音频时钟衔接。用上一段的结束事件补位，窗口退到后台也不依赖定时器。 */
+function playMusic(mode: Music, gain: GainNode, first: AudioBuffer, onError: () => void) {
+  const ctx = gain.context;
+  const queued = new Set<AudioBufferSourceNode>();
+  const controller = new AbortController();
+  const { signal } = controller;
+  let nextTime = ctx.currentTime + 0.03;
+  let index = 1;
+  let loading = false;
+
+  function schedule(buffer: AudioBuffer) {
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.connect(gain);
+    source.onended = () => {
+      source.disconnect();
+      queued.delete(source);
+      void refill();
+    };
+    queued.add(source);
+    const start = Math.max(ctx.currentTime, nextTime);
+    source.start(start);
+    nextTime = start + MUSIC_STRIDE[mode];
+  }
+
+  async function refill() {
+    if (loading || signal.aborted) return;
+    loading = true;
+    try {
+      while (queued.size < 2) {
+        const buffer = await loadBuffer(ctx, mode + '/' + index, signal);
+        if (signal.aborted || !buffer) return;
+        schedule(buffer);
+        index = (index + 1) % 12;
+      }
+    } catch {
+      if (!signal.aborted) onError();
+    } finally {
+      loading = false;
+    }
+  }
+
+  schedule(first);
+  void refill();
+  return () => {
+    controller.abort();
+    for (const source of queued) {
+      source.onended = null;
+      source.stop();
+      source.disconnect();
+    }
+    queued.clear();
+  };
+}
+
+function playLoop(gain: GainNode, buffer: AudioBuffer) {
+  const ctx = gain.context;
+  const source = ctx.createBufferSource();
+  source.buffer = buffer;
+  source.loop = true;
+  const [a, b] = audibleRange(buffer.getChannelData(0));
+  source.loopStart = a / buffer.sampleRate;
+  source.loopEnd = b / buffer.sampleRate;
+  source.connect(gain);
+  source.start(0, source.loopStart + Math.random() * (source.loopEnd - source.loopStart));
+  return () => {
+    source.stop();
+    source.disconnect();
+  };
+}
+
+export class AmbientSoundEngine {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private voice: Voice | null = null;
+  private fading?: Promise<void>;
+  private decoder?: OfflineAudioContext;
+  private pending: AbortController | null = null;
   private wanted: SoundMode = 'off';
   private volume = 0.6;
-  private buffers = new Map<string, Promise<AudioBuffer | null>>();
+  private desired: SoundMode = 'off';
+  private previewMode: SoundTrack | null = null;
+  private previewTimer: ReturnType<typeof setTimeout> | null = null;
+  private listeners = new Set<() => void>();
+  onError?: (mode: SoundTrack) => void;
 
-  private context(): AudioContext | null {
-    if (typeof window === 'undefined') return null;
+  /** WebKit 需要在用户手势里解锁。 */
+  unlock(): void {
+    if (typeof window === 'undefined') return;
     const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtx) return null;
+    if (!AudioCtx) return;
     if (!this.ctx) {
-      this.ctx = new AudioCtx();
+      this.ctx = new AudioCtx({ sampleRate: 44100 });
       this.master = this.ctx.createGain();
       this.master.gain.value = this.volume * MAX_GAIN;
       this.master.connect(this.ctx.destination);
     }
     if (this.ctx.state === 'suspended') void this.ctx.resume();
-    return this.ctx;
-  }
-
-  /** WebKit 需要在一次用户手势里先解锁 AudioContext，之后由计时事件驱动播放才不会被静音 */
-  unlock(): void {
-    this.context();
-  }
-
-  private load(mode: Exclude<SoundMode, 'off'>): Promise<AudioBuffer | null> {
-    const url = SOURCES[mode];
-    let p = this.buffers.get(url);
-    if (!p) {
-      const ctx = this.context();
-      if (!ctx) return Promise.resolve(null);
-      p = fetch(new URL(url, document.baseURI))
-        .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
-        .then((b) => ctx.decodeAudioData(b))
-        .catch(() => {
-          this.buffers.delete(url);
-          return null;
-        });
-      this.buffers.set(url, p);
-    }
-    return p;
   }
 
   setVolume(v: number): void {
@@ -79,21 +141,13 @@ class AmbientSoundEngine {
     if (this.master && this.ctx) this.master.gain.setTargetAtTime(this.volume * MAX_GAIN, this.ctx.currentTime, 0.08);
   }
 
-  /** 计时驱动的音色（App 根据「计时中 + 设置」决定） */
-  private desired: SoundMode = 'off';
-  private previewMode: SoundMode | null = null;
-  private previewTimer: ReturnType<typeof setTimeout> | null = null;
-  private listeners = new Set<() => void>();
-
-  /** 试听期间设置页用它刷新按钮状态 */
-  subscribe(fn: () => void): () => void {
+  subscribe = (fn: () => void) => {
     this.listeners.add(fn);
-    return () => this.listeners.delete(fn);
-  }
+    return () => { this.listeners.delete(fn); };
+  };
 
-  get previewing(): SoundMode | null {
-    return this.previewMode;
-  }
+  get previewing() { return this.previewMode; }
+  get playing() { return this.voice?.mode ?? null; }
 
   setMode(mode: SoundMode): void {
     this.desired = mode;
@@ -104,52 +158,86 @@ class AmbientSoundEngine {
     this.setMode('off');
   }
 
-  /** 设置页试听：不管计时在不在走，先响几秒，结束后回到计时决定的状态 */
-  preview(mode: Exclude<SoundMode, 'off'>, ms = 8000): void {
+  preview(mode: SoundTrack, ms = 8000): void {
     if (this.previewTimer) clearTimeout(this.previewTimer);
     this.previewMode = mode;
     this.previewTimer = setTimeout(() => this.endPreview(), ms);
     this.apply();
   }
 
-  endPreview(): void {
+  private clearPreview(): void {
     if (this.previewTimer) clearTimeout(this.previewTimer);
     this.previewTimer = null;
-    if (this.previewMode === null) return;
     this.previewMode = null;
+  }
+
+  endPreview(): void {
+    if (this.previewMode === null) return;
+    this.clearPreview();
     this.apply();
   }
 
   private apply(): void {
     const mode = this.previewMode ?? this.desired;
-    this.listeners.forEach((fn) => fn());
-    if (mode === this.wanted) return;
-    this.wanted = mode;
-    if (mode === 'off') {
-      this.fadeOut();
-      return;
+    if (mode !== this.wanted) {
+      this.wanted = mode;
+      this.pending?.abort();
+      if (mode === 'off') this.fadeOut();
+      else if (!this.pending) void this.loadLatest();
     }
-    void this.load(mode).then((buffer) => {
-      // 加载期间又换了音色或停了：以最新的为准
-      if (!buffer || this.wanted !== mode || this.voice?.mode === mode) return;
-      const ctx = this.context();
-      if (!ctx || !this.master) return;
-      this.fadeOut();
-      const source = ctx.createBufferSource();
-      source.buffer = buffer;
-      source.loop = true;
-      const [a, b] = audibleRange(buffer.getChannelData(0));
-      source.loopStart = a / buffer.sampleRate;
-      source.loopEnd = b / buffer.sampleRate;
-      const gain = ctx.createGain();
-      gain.gain.setValueAtTime(0, ctx.currentTime);
-      gain.gain.linearRampToValueAtTime(1, ctx.currentTime + FADE_IN);
-      source.connect(gain);
-      gain.connect(this.master);
-      // 从随机位置开始，每次听到的开头不一样
-      source.start(0, source.loopStart + Math.random() * (source.loopEnd - source.loopStart));
-      this.voice = { mode, source, gain };
-    });
+    this.listeners.forEach(fn => fn());
+  }
+
+  /** fetch 可中止，decodeAudioData 不可中止。一次只解码一段，快速连点时直接跳到最后一项。 */
+  private async loadLatest(): Promise<void> {
+    while (this.wanted !== 'off' && this.wanted !== this.playing) {
+      const mode: SoundTrack = this.wanted;
+      const controller = new AbortController();
+      this.pending = controller;
+      const { signal } = controller;
+      let gain: GainNode | undefined;
+      try {
+        // 连点时先等上一段淡出，避免第三段解码缓存与前两段重叠。
+        if (this.fading) await this.fading;
+        if (signal.aborted) continue;
+        this.unlock();
+        if (!this.ctx || !this.master) throw new Error('Web Audio unavailable');
+        const music = mode === 'piano' || mode === 'ambient';
+        // 环境音 24 kHz 双声道，两段最长录音交叠时仍低于 26 MiB。音乐保持 44.1 kHz。
+        const buffer = music
+          ? await loadBuffer(this.ctx, mode + '/0', signal)
+          : await loadBuffer(this.decoder ??= new OfflineAudioContext(2, 1, 24000), SOURCES[mode], signal);
+        if (!buffer || signal.aborted) continue;
+        gain = this.ctx.createGain();
+        gain.gain.value = 0;
+        gain.connect(this.master);
+        const dispose = music ? playMusic(mode, gain, buffer, () => {
+          if (this.voice?.gain !== gain || this.wanted !== mode) return;
+          this.onError?.(mode);
+          this.fadeOut();
+          this.wanted = 'off';
+          if (this.previewMode && this.desired !== mode) this.endPreview();
+          else {
+            this.clearPreview();
+            this.listeners.forEach(fn => fn());
+          }
+        }) : playLoop(gain, buffer);
+        this.fadeOut();
+        gain.gain.setValueAtTime(0, this.ctx.currentTime);
+        gain.gain.linearRampToValueAtTime(1, this.ctx.currentTime + FADE_IN);
+        this.voice = { mode, gain, dispose };
+      } catch {
+        if (signal.aborted) continue;
+        this.onError?.(mode);
+        this.clearPreview();
+        this.wanted = this.desired === mode ? 'off' : this.desired;
+        if (this.wanted === 'off') this.fadeOut();
+      } finally {
+        if (gain && this.voice?.gain !== gain) gain.disconnect();
+        this.pending = null;
+        this.listeners.forEach(fn => fn());
+      }
+    }
   }
 
   private fadeOut(): void {
@@ -157,20 +245,18 @@ class AmbientSoundEngine {
     if (!v || !this.ctx) return;
     this.voice = null;
     const t = this.ctx.currentTime;
+    const current = v.gain.gain.value;
     v.gain.gain.cancelScheduledValues(t);
-    v.gain.gain.setValueAtTime(v.gain.gain.value, t);
+    v.gain.gain.setValueAtTime(current, t);
     v.gain.gain.linearRampToValueAtTime(0, t + FADE_OUT);
-    try {
-      v.source.stop(t + FADE_OUT + 0.05);
-    } catch {
-      // 已停止
-    }
-    v.source.onended = () => {
-      v.source.disconnect();
-      v.gain.disconnect();
-    };
+    this.fading = new Promise<void>(resolve => {
+      setTimeout(() => {
+        v.dispose();
+        v.gain.disconnect();
+        resolve();
+      }, FADE_OUT * 1000 + 50);
+    });
   }
-
 }
 
 export const soundEngine = new AmbientSoundEngine();

@@ -3,7 +3,8 @@ import type { NavPrefs } from './nav';
 export type ThemeMode = 'system' | 'light' | 'dark';
 export type MotifKey = 'sandglass' | 'tide' | 'meridian' | 'forest';
 export type MotionMode = 'system' | 'full' | 'reduce';
-export type SoundMode = 'off' | 'sand' | 'rain' | 'deep';
+export type SoundMode = keyof typeof SOUND_LABEL;
+export type SoundTrack = Exclude<SoundMode, 'off'>;
 export type NavView = 'today' | 'projects' | 'tasks' | 'calendar' | 'telemetry' | 'notes' | 'files' | 'due' | 'settings';
 
 export type ProjectStatus = 'planned' | 'active' | 'blocked' | 'done';
@@ -108,6 +109,8 @@ export interface Project {
   completedAt: number | null;
   /** 重点项目：首页「需要注意」末尾列出推进中或阻塞的重点项目；最多 3 个，归档时自动取消 */
   pinned: boolean;
+  /** 未设置时照常推进。回看日只提醒，不自动恢复；null 表示手动恢复。 */
+  attentionPause?: { reviewDate: string | null; reason: string };
   links: ProjectLink[];
   localPaths: LocalResource[];
   deliverables: Deliverable[];
@@ -234,9 +237,11 @@ export interface AppSettings {
   motif: MotifKey;
   motion: MotionMode;
   soundMode: SoundMode;
-  /** 白噪音开关打开时恢复的音色（不随静音丢失） */
-  preferredSound: Exclude<SoundMode, 'off'>;
-  /** 白噪音音量 0–1 */
+  /** 专注音景开关打开时恢复的音色（不随静音丢失） */
+  preferredSound: SoundTrack;
+  /** 新用户首次开启前使用主题推荐，旧版和手选偏好不被主题切换覆盖。 */
+  soundFollowsTheme?: boolean;
+  /** 专注音景音量 0–1 */
   soundVolume: number;
   dailyGoalHours: number;
   /** 首页形态：意境态 / 推进态（记住上次） */
@@ -382,16 +387,20 @@ export interface CompletedFocus {
   auto: boolean;
 }
 
-/** 白噪音的名字：都是真实录音（BigSoundBank，CC0），键名沿用旧版以兼容已有设置 */
-export const SOUND_LABEL: Record<SoundMode, string> = {
+// 保留原有三种音景的键名，兼容旧设置和菜单栏操作。
+export const SOUND_LABEL = {
   off: '静音',
   sand: '溪流',
   rain: '雨声',
   deep: '海浪',
-};
-export const SOUND_OPTIONS: Array<{ key: SoundMode; label: string }> = (['off', 'sand', 'rain', 'deep'] as const).map(
-  (key) => ({ key, label: SOUND_LABEL[key] }),
-);
+  forest: '松林',
+  fire: '壁炉',
+  night: '雨夜',
+  piano: '轻钢琴',
+  ambient: '空灵氛围',
+} as const;
+export const SOUND_TRACKS = (Object.keys(SOUND_LABEL) as SoundMode[]).filter(key => key !== 'off');
+export const isSoundTrack = (mode: unknown): mode is SoundTrack => SOUND_TRACKS.some(key => key === mode);
 
 export const PROJECT_STATUS_LABEL: Record<ProjectStatus, string> = {
   planned: '规划中',

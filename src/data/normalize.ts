@@ -1,10 +1,10 @@
 // 快照的纯函数规范化：应用加载数据和 MCP 桥（Node，读数据库）共用，不依赖 Tauri
 import { normalizeActivity } from '../domain/activity';
 import type { AppSettings, FocusSession, Milestone, NoteItem, NoteRef, Project, SandglassSnapshot, Task } from '../domain/types';
-import { isDeliverableLookaheadDays } from '../domain/types';
+import { isDeliverableLookaheadDays, isSoundTrack } from '../domain/types';
 import { formatIsoDate, parseIsoDate, shiftIso, todayIso } from '../utils/date';
 import { DEFAULT_SETTINGS } from './seed';
-import { MOTIF_LIST } from '../domain/motifs';
+import { MOTIFS, MOTIF_LIST } from '../domain/motifs';
 import { normalizeProjectColor } from '../domain/projectColors';
 import { DEFAULT_PROJECT_TAGS, PROJECT_CATALOG_VERSION, normalizeTags, normalizeTemplates } from '../domain/projectTemplates';
 import { sortPhases } from '../domain/phase';
@@ -34,6 +34,8 @@ type RawProject = Partial<Omit<Project, 'deliverables'>> & { deliverables?: Stor
 function normalizeProject(p: RawProject): Project {
   const milestones = Array.isArray(p.milestones) ? sortPhases(p.milestones.map(normalizeMilestone)) : [];
   const earliestStart = milestones[0]?.startDate ?? shiftIso(todayIso(), -7);
+  const pause = p.status !== 'done' ? p.attentionPause : undefined;
+  const reviewDate = followUpDate(pause?.reviewDate);
   return {
     id: p.id || `proj-${Math.random().toString(36).slice(2, 8)}`,
     title: p.title || '未命名项目',
@@ -52,6 +54,9 @@ function normalizeProject(p: RawProject): Project {
     blockedFollowUpDate: p.status === 'blocked' ? followUpDate(p.blockedFollowUpDate) : null,
     completedAt: p.completedAt ?? (p.status === 'done' ? (p.updatedAt ?? null) : null),
     pinned: p.status === 'done' ? false : Boolean(p.pinned),
+    ...(pause && (pause.reviewDate === null || reviewDate) ? {
+      attentionPause: { reviewDate, reason: typeof pause.reason === 'string' ? pause.reason.trim().slice(0, 64) : '' },
+    } : {}),
     ...migrateDeliverables({
       links: Array.isArray(p.links) ? p.links : [],
       localPaths: Array.isArray(p.localPaths) ? p.localPaths : [],
@@ -142,9 +147,10 @@ export function normalizeSnapshot(snapshot: RawSnapshot): SandglassSnapshot {
   const rawSettings: Partial<AppSettings> = snapshot.settings ?? {};
   const motif: string | undefined = rawSettings.motif;
   const migrateCatalog = (rawSettings.projectCatalogVersion ?? 0) < PROJECT_CATALOG_VERSION;
-  const preferredSound =
-    rawSettings.preferredSound ??
-    (rawSettings.soundMode && rawSettings.soundMode !== 'off' ? rawSettings.soundMode : DEFAULT_SETTINGS.preferredSound);
+  const theme = motif === 'ink' ? 'forest' : MOTIF_LIST.find(m => m.key === motif)?.key ?? DEFAULT_SETTINGS.motif;
+  const soundMode = isSoundTrack(rawSettings.soundMode) ? rawSettings.soundMode : 'off';
+  const preferredSound = soundMode !== 'off' ? soundMode :
+    isSoundTrack(rawSettings.preferredSound) ? rawSettings.preferredSound : MOTIFS[theme].defaultSound;
   // 显式列出字段：旧版本遗留的 habits 等字段不会被继续带进快照
   const projects = Array.isArray(snapshot.projects) ? snapshot.projects.map(normalizeProject) : [];
   const tasks = Array.isArray(snapshot.tasks) ? snapshot.tasks.map(normalizeTask) : [];
@@ -184,8 +190,9 @@ export function normalizeSnapshot(snapshot: RawSnapshot): SandglassSnapshot {
       ...DEFAULT_SETTINGS,
       ...rawSettings,
       // 3.0 试用版的墨稿由松林替代。未知主题回到默认，避免旧快照导致启动失败。
-      motif: motif === 'ink' ? 'forest' :
-        MOTIF_LIST.find(m => m.key === motif)?.key ?? DEFAULT_SETTINGS.motif,
+      motif: theme,
+      soundMode,
+      soundFollowsTheme: soundMode === 'off' && (rawSettings.soundFollowsTheme ?? !isSoundTrack(rawSettings.preferredSound)),
       deliverableLookaheadDays: isDeliverableLookaheadDays(rawSettings.deliverableLookaheadDays)
         ? rawSettings.deliverableLookaheadDays
         : DEFAULT_SETTINGS.deliverableLookaheadDays,

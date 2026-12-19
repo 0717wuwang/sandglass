@@ -93,3 +93,46 @@ export function reviewRange(s: Input, start: string, end: string, prev: { start:
 }
 
 export type ReviewRange = ReturnType<typeof reviewRange>;
+
+/** 只用所选周内已经过去的日期。日常推进计入展示，不作为其他项目挤占投入的依据。 */
+export function weeklyAttention({ projects, tasks }: Pick<Input, 'projects' | 'tasks'>, days: RangeDay[], today: string, focusingId: string | null) {
+  const start = days[0].date;
+  const end = days[days.length - 1].date;
+  const until = today < end ? today : end;
+  const byId = new Map(projects.map(p => [p.id, p]));
+  const rows = new Map<string | null, RangeStratum & { completed: number }>();
+  const dates = new Set<string>();
+  const ready = new Set<string>();
+  function row(id: string | null, date: string) {
+    const p = id ? byId.get(id) : undefined;
+    if (p) dates.add(date);
+    const key = p?.id ?? null;
+    let entry = rows.get(key);
+    if (!entry) {
+      entry = { projectId: key, label: p?.title ?? '日常推进', color: p?.color ?? 'var(--ink-muted)', minutes: 0, completed: 0 };
+      rows.set(key, entry);
+    }
+    return entry;
+  }
+  for (const day of days) {
+    if (day.date > until) break;
+    for (const part of day.strata) if (part.minutes > 0) row(part.projectId, day.date).minutes += part.minutes;
+  }
+  for (const task of tasks) {
+    if (task.personalTodoLane) continue;
+    if (task.done && task.completedAt !== null) {
+      const date = isoDateOfTs(task.completedAt);
+      if (inRange(date, start, until)) row(task.projectId, date).completed++;
+    } else if (!task.done && task.projectId && !task.waitingFor && (!task.scheduledDate || task.scheduledDate <= today || task.isFocus)) {
+      ready.add(task.projectId);
+    }
+  }
+  // 至少到周三，且其他项目有两天记录。只询问本周开始前就已存在、仍有事可做的重点。
+  const enough = today <= end && today >= shiftIso(start, 2) && dates.size >= 2;
+  const prompts = enough ? projects.filter(p =>
+    p.pinned && p.status === 'active' && !p.attentionPause && p.id !== focusingId && !rows.has(p.id) && ready.has(p.id) &&
+    p.startDate <= start && isoDateOfTs(p.createdAt) < start && isoDateOfTs(p.updatedAt) < today &&
+    !p.deliverables.some(d => deliverableTouched(d, start, today)),
+  ) : [];
+  return { rows: [...rows.values()].sort((a, b) => b.minutes - a.minutes || b.completed - a.completed), prompts, until };
+}

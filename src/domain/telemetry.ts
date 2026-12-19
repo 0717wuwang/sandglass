@@ -528,7 +528,7 @@ export function computeProjectHealth(
     );
     const daysSinceActivity = Math.max(0, Math.floor((nowTs - lastActivityTs) / 86_400_000));
     const daysLeft = project.deadline ? daysFromToday(project.deadline, today) : null;
-    const stagnant = project.status === 'active' && daysSinceActivity >= 5;
+    const stagnant = project.status === 'active' && !project.attentionPause && daysSinceActivity >= 5;
     const atRisk =
       onHomeTracks(project.status) &&
       daysLeft !== null &&
