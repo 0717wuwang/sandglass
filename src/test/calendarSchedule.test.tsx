@@ -176,6 +176,32 @@ describe('日历 · 连续改期', () => {
 });
 
 describe('日历 · 月', () => {
+  it('月分布计入截止日，不重复统计另有排期的任务，方向键逐日查看并打开面板', () => {
+    useSandglassStore.setState({ projects: [{ ...project, deadline: '2026-12-10', milestones: [], deliverables: [] }] });
+    renderCalendar();
+    fireEvent.click(screen.getByRole('button', { name: '月' }));
+    const chart = within(screen.getByRole('group', { name: '本月日程分布' }));
+    const bars = chart.getAllByRole('button');
+    expect(bars).toHaveLength(31);
+    expect(bars.filter((b) => b.tabIndex === 0)).toHaveLength(1);
+    expect(bars[8]).toHaveAccessibleName('12-09 周三，1 项任务，0 个节点');
+    expect(bars[9]).toHaveAccessibleName('12-10 周四，0 项任务，1 个节点');
+    expect(bars[10]).toHaveAccessibleName('12-11 周五，1 项任务，0 个节点');
+    fireEvent.pointerEnter(bars[8]);
+    expect(chart.getByText('9 日 · 1 项')).toBeVisible();
+    fireEvent.keyDown(bars[8], { key: 'ArrowRight' });
+    expect(bars[9]).toHaveFocus();
+    expect(chart.getByText('10 日 · 1 项')).toBeVisible();
+    fireEvent.click(bars[9]);
+    expect(screen.getByRole('complementary', { name: '12 月 10 日 周四的安排' })).toBeVisible();
+    expect(bars[9]).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByLabelText('关闭这天的安排'));
+    fireEvent.click(screen.getByLabelText('下个月'));
+    expect(screen.queryByText('10 日 · 1 项')).toBeNull();
+    expect(screen.getByText('本月暂无安排')).toBeVisible();
+  });
+
+
   it.each([
     { immediate: false, id: 1, cancel: '' },
     { immediate: true, id: 1, cancel: '' },

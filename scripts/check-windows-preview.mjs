@@ -175,6 +175,24 @@ const writing = await interaction(`
 if (writing !== 'ok') throw Error('Installed notes check failed at ' + writing);
 console.log('Installed notes: live Markdown, source, split, reading and Ctrl+Z / Ctrl+Y passed');
 
+const months = await interaction(`
+    const buttons = label => [...document.querySelectorAll('[role="group"][aria-label="' + label + '"] button')];
+    const month = async label => (await until(() => buttons(label).find(b => b.textContent === '月'), label)).click();
+    await click('复盘');
+    await until(() => buttons('心情').length === 5 && buttons('情绪').length === 8, 'review controls');
+    if (!buttons('心情').every(b => b.querySelector('svg')?.clientWidth === 24 && b.clientHeight >= 44)) throw 'mood size';
+    await month('复盘范围');
+    (await until(() => document.querySelector('[aria-label="这个月"] button[aria-current="date"]'), 'review today')).click();
+    await until(() => buttons('心情').length === 5, 'return to daily review');
+    await click('甘特时间轴');
+    await month('时间轴视图');
+    (await until(() => buttons('本月日程分布').find(b => b.tabIndex === 0), 'month distribution')).click();
+    await click('关闭这天的安排');
+    await until(() => document.activeElement?.id.startsWith('calendar-date-'), 'calendar focus');
+`);
+if (months !== 'ok') throw Error('Installed monthly views failed at ' + months);
+console.log('Installed daily mood sizing, review calendar, monthly schedule and day panel passed');
+
 // Bind a local folder containing a repeated Word header and a sectioned PowerPoint deck.
 writeFileSync(resolve('scripts/fixtures/Office 样例/说明.md'), '# 地图验收\n\n' + 'A'.repeat(33000));
 const office = await interaction(`

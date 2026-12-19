@@ -1,0 +1,61 @@
+.sg-review-month { container-type: inline-size; }
+.sg-month-sky {
+  position: relative;
+  overflow: hidden;
+  padding: 18px 20px;
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  background: linear-gradient(115deg, var(--bg-elevated), color-mix(in srgb, var(--heat-2) 24%, var(--bg-surface)));
+  border-bottom: 1px solid var(--hairline);
+}
+.sg-month-scene {
+  position: absolute;
+  inset: auto 0 0 auto;
+  height: 100%;
+  width: min(81%, 490px);
+  mask-image: linear-gradient(to right, transparent, black 35%);
+  color: var(--accent);
+}
+.sg-review-cell {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 6px;
+  gap: 6px;
+  min-height: 82px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--hairline);
+  text-align: left;
+}
+.sg-review-cell[data-in-month] {
+  background: var(--bg-elevated);
+  border-color: transparent;
+  color: var(--ink-muted);
+  align-items: flex-start;
+}
+.sg-review-cell[data-in-month='false'] { background: transparent; }
+.sg-review-cell[data-in-month='false'] .sg-month-date { font-weight: 400; }
+.sg-review-cell .sg-grade[data-grade='rest'] { padding-inline: 4px; color: var(--ink-secondary); }
+button.sg-review-cell:is([aria-current], :hover, :focus-visible) {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.sg-month-meter {
+  display: block;
+  height: 5px;
+  background: var(--badge-bg);
+  mask-image: repeating-linear-gradient(to right, black 0 calc(12.5% - 2px), transparent calc(12.5% - 2px) 12.5%);
+}
+.sg-month-meter > :first-child { display: block; height: 100%; min-width: 2px; background: var(--accent); }
+@container (width < 610px) {
+  .sg-review-cell { padding: 4px; gap: 4px; }
+  .sg-review-cell .sg-grade[data-grade='rest'] { padding-inline: 3px; }
+  .sg-review-cell .font-mono-num.text-sm { font-size: 12px; }
+  .sg-month-scene { width: 68%; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sg-review-month:not([data-motion='reduce']) button {
+    transition: transform var(--dur-base) var(--ease-spring), border-color var(--dur-fast);
+  }
+  .sg-review-month:not([data-motion='reduce']) button:hover { transform: translateY(-2px); }
+  .sg-review-month:not([data-motion='reduce']) button:active { transform: scale(.97); }
+}

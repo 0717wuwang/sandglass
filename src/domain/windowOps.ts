@@ -11,7 +11,8 @@ import { currentWaitFields } from './waiting';
 import { applyTaskPatch, buildTask } from './taskPatch';
 
 export type WindowOpBody =
-  | { kind: 'task.done'; taskId: string; done: boolean; nextTaskId?: string }
+  | { kind: 'task.done'; taskId: string; done: boolean; nextTaskId?: string;
+      reopen?: { completedAt: number; status: Exclude<Task['boardStatus'], 'done'> } }
   | { kind: 'todo.add'; taskId: string; title: string; waitingOn?: Task['waitingOn']; waitingFor?: string | null }
   | { kind: 'todo.assign'; taskId: string; projectId: string; milestoneId: string | null; today: string }
   | { kind: 'win.log'; taskId: string; sessionId: string; title: string; projectId: string | null; minutes: number | null; today: string }
@@ -37,7 +38,10 @@ export function applyWindowOp(data: WindowOpData, op: WindowOp): Changed {
     case 'task.done': {
       const task = tasks.find((t) => t.id === op.taskId);
       if (!task || task.done === op.done) return same;
-      const r = applyTaskPatch(tasks, op.taskId, { done: op.done }, op.at, op.nextTaskId ?? `task-${op.id}`);
+      // 迟到的撤销不能重开用户随后完成的另一轮。
+      if (op.reopen && task.completedAt !== op.reopen.completedAt) return same;
+      const patch = !op.done && op.reopen ? { boardStatus: op.reopen.status } : { done: op.done };
+      const r = applyTaskPatch(tasks, op.taskId, patch, op.at, op.nextTaskId ?? `task-${op.id}`);
       return { ...same, ...r };
     }
     case 'todo.add': {

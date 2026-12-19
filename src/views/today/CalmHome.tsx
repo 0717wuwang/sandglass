@@ -77,12 +77,12 @@ export function CalmHome({ m, onExpand }: { m: HomeModel; onExpand: () => void }
           layoutId="home-title"
           transition={tm.layout}
           type="button"
-          title={focusTask ? undefined : '新建任务'}
+          title={focusTask ? m.focusTitle : '新建任务'}
           onClick={() => (focusTask ? openTaskDialog({ taskId: focusTask.id }) : openTaskDialog())}
-          className="sg-display mt-3 max-w-[620px] text-[22px] leading-snug tracking-[-0.01em] hover:text-[var(--accent-ink)]"
+          className="sg-display mt-3 max-w-[620px] shrink-0 text-[22px] leading-snug tracking-[-0.01em] hover:text-[var(--accent-ink)]"
           style={{ color: 'var(--ink-primary)' }}
         >
-          {m.focusTitle}
+          <span className="line-clamp-2 max-h-[2.75em] break-all">{m.focusTitle}</span>
         </motion.button>
 
         <motion.div
@@ -91,10 +91,10 @@ export function CalmHome({ m, onExpand }: { m: HomeModel; onExpand: () => void }
           style={{ color: 'var(--ink-muted)' }}
         >
           {focusProject ? (
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-[var(--radius-dot)]" style={{ background: focusProject.color }} />
-              {focusProject.title}
-              {focusMilestone ? ` · ${phaseName(focusMilestone.title)}` : ''}
+            <span className="inline-flex min-w-0 items-center gap-1.5">
+              <span className="h-2 w-2 shrink-0 rounded-[var(--radius-dot)]" style={{ background: focusProject.color }} />
+              <span className="truncate" title={focusProject.title}>{focusProject.title}
+                {focusMilestone ? ` · ${phaseName(focusMilestone.title)}` : ''}</span>
             </span>
           ) : (
             <span>{focusTask ? '未归属项目的任务' : '新建一个任务，或直接开始一轮自由专注'}</span>
@@ -103,17 +103,17 @@ export function CalmHome({ m, onExpand }: { m: HomeModel; onExpand: () => void }
 
         <FocusContext m={m} calm />
         <ResumePromptBand />
-        <div className="mt-5">
+        <div className="mt-5 shrink-0 [@media(max-height:760px)]:mt-3">
           <HomeTimer m={m} dotSize={7.2} />
         </div>
 
-        <div className="mt-6 flex items-center gap-1.5">
+        <div className="mt-6 flex shrink-0 items-center [@media(max-height:760px)]:mt-3 gap-1.5">
           <PrimaryButton m={m} large />
           <FocusSecondaryButton m={m} large />
         </div>
       </div>
 
-      <div className="relative flex shrink-0 justify-center gap-12 pb-7 pt-4">
+      <div className="relative flex shrink-0 justify-center gap-12 pb-7 pt-4 [@media(max-height:760px)]:pb-3 [@media(max-height:760px)]:pt-3">
         <CalmStat m={m} id="hours" value={formatHoursShort(m.todayStats.focusMinutes)} label={copy.statHours} />
         <CalmStat m={m} id="pick" value={m.pick.total ? `${m.pick.done}/${m.pick.total}` : '未设'} label="今日主推" />
         <CalmStat m={m} id="streak" value={`${m.weekly.streakDays} 天`} label={copy.statStreak} />

@@ -116,6 +116,7 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
     [spanDays, windowStart],
   );
 
+  const range = dateRangeLabel(ganttDates[0], ganttDates[ganttDates.length - 1]);
   const todayOffset = daysFromToday(today, windowStart);
   const todayPercent = ((todayOffset + 0.5) / spanDays) * 100;
 
@@ -196,7 +197,9 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
     <motion.div
       className="flex flex-col gap-4"
     >
-      <PageStatus>{`${dateRangeLabel(ganttDates[0], ganttDates[ganttDates.length - 1])} · ${ganttProjectStatus}`}</PageStatus>
+      <PageStatus><span className="truncate" title={range + ' · ' + ganttProjectStatus}>
+        <span className="hidden xl:inline">{range} · </span>{ganttProjectStatus}
+      </span></PageStatus>
       <PageAction>
         <PageActionButton icon={Plus} label="新建任务" onClick={() => openTaskDialog()} />
       </PageAction>
@@ -358,6 +361,7 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
                             <button
                               type="button"
                               onClick={() => openProject(p.id)}
+                              title={p.title}
                               className="truncate text-left text-[13px] font-semibold hover:text-[var(--accent-ink)]"
                             >
                               {p.title}
@@ -415,7 +419,7 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
                               >
                                 <CircleAlert size={11} className="shrink-0" />
                                 {/* 放不下时截交付名，「3 天后到期」这类结论留着 */}
-                                <span className="flex min-w-0">
+                                <span className="flex min-w-0 max-xl:max-w-40 max-xl:flex-row-reverse max-xl:gap-1">
                                   <span className="min-w-0 truncate">{reason.head.slice(0, reason.head.lastIndexOf('」') + 1)}</span>
                                   <span className="shrink-0">{reason.head.slice(reason.head.lastIndexOf('」') + 1)}</span>
                                 </span>

@@ -149,6 +149,7 @@ export interface SandglassStore extends TaskActions, ProjectActions, FocusAction
     defaultScheduledDate: string | null;
   };
   toast: string | null;
+  toastAction?: { label: string; run: () => void };
   sandBurstTick: number;
   /** 只在「点击完成一件事」时 +1：驱动完成彩带（专注到点自动结束不算） */
   celebrateTick: number;
@@ -189,7 +190,7 @@ export interface SandglassStore extends TaskActions, ProjectActions, FocusAction
     defaultScheduledDate?: string | null;
   }) => void;
   closeTaskDialog: (mode?: 'forward') => void;
-  showToast: (msg: string) => void;
+  showToast: (msg: string, action?: SandglassStore['toastAction']) => void;
 
   // Daily Review
   upsertDailyReview: (date: string, patch: Partial<Omit<DailyReview, 'date' | 'updatedAt'>>, agent?: string) => Promise<void>;
@@ -229,7 +230,7 @@ export interface TaskActions {
   convertNoteTodo: (note: NoteItem, offset: number) => NoteConversion | null;
   undoNoteConversion: (conversion: NoteConversion) => boolean;
   addTask: (input: NewTaskInput) => Promise<Task>;
-  applyPersonalTodoAction: (action: PersonalTodoAction) => Promise<void>;
+  applyPersonalTodoAction: (action: PersonalTodoAction) => Promise<string>;
   /** 补记计划外产出：时长可以不填，不填只记成果，不记专注（R4） */
   logQuickWin: (title: string, projectId?: string | null, minutes?: number | null) => Promise<void>;
   toggleTaskDone: (id: string) => Promise<void>;

@@ -12,7 +12,7 @@ export function ScheduleToolbar({ unit, label, flipDir, onFlip, onToday, tabs }:
   onToday: () => void;
   tabs: ReactNode;
 }) {
-  const hint = unit === 'week' ? '拖动任务调整日期和时段，拖动下边缘改变时长' : '拖动任务改期，保留原时段';
+  const hint = unit === 'week' ? '拖动任务调整日期和时段，拖动下边缘改变时长' : '实色柱是任务，斜纹柱是项目、阶段和交付节点。点柱子看当天的安排，左右键切换日期。拖动任务改期，保留原时段';
   const name = (dir: -1 | 1) => `${dir < 0 ? '上' : '下'}${unit === 'week' ? '一周' : '个月'}`;
   const button = (dir: -1 | 1) => {
     const hot = flipDir === dir;

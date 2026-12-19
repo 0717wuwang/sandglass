@@ -225,10 +225,10 @@ export const useSandglassStore = create<SandglassStore>((set, get) => {
       if (fromCard && mode !== 'forward') get().goBack();
     },
 
-    showToast: (msg) => {
+    showToast: (msg, action) => {
       if (toastTimer) window.clearTimeout(toastTimer);
-      set({ toast: msg });
-      toastTimer = window.setTimeout(() => set({ toast: null }), 2600);
+      set({ toast: msg, toastAction: action });
+      toastTimer = window.setTimeout(() => set({ toast: null, toastAction: undefined }), action ? 6500 : 2600);
     },
 
     upsertDailyReview: async (date, patch, agent) => {

@@ -66,7 +66,7 @@ export function DayPanel({ date, expanded, setExpanded, onClose, phaseSelection 
         <div className="min-w-0 flex-1">
           <div className="sg-display text-[15px] font-semibold">{formatFriendlyDate(date)}</div>
           <div className="mt-0.5 text-xs" style={{ color: 'var(--ink-muted)' }}>
-            {date === today ? '今天 · ' : ''}排了 {list.length} 项 · 完成 {done}
+            {date === today ? '今天 · ' : ''}排了 {list.length} 项 · 完成 {done}{marks.length > 0 && ` · 节点 ${marks.length}`}
           </div>
         </div>
         <button

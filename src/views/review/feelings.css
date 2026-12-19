@@ -1,0 +1,22 @@
+.sg-feeling { --low-tone: var(--proj-3); }
+[data-motif='tide'] .sg-feeling { --low-tone: var(--proj-5); }
+[data-motif='meridian'] .sg-feeling { --low-tone: var(--proj-4); }
+.sg-feeling {
+  position: relative;
+  border: 1px solid color-mix(in srgb, var(--tone) 18%, transparent);
+  background: color-mix(in srgb, var(--tone) 6%, var(--bg-surface));
+  color: color-mix(in srgb, var(--tone) 44%, var(--ink-primary));
+}
+.sg-feeling .lucide { color: var(--tone); }
+.sg-feeling:hover { border-color: var(--tone); }
+.sg-feeling[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--tone) 17%, var(--bg-surface));
+  border-color: var(--tone);
+  font-weight: 600;
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-motion]:not([data-motion="reduce"]) .sg-feeling { transition: background-color var(--dur-fast), border-color var(--dur-fast), transform var(--dur-fast); }
+  [data-motion]:not([data-motion="reduce"]) .sg-feeling:active { transform: scale(.96); }
+  [data-motion]:not([data-motion="reduce"]) .sg-feeling .sg-mood { transition: transform var(--dur-base) var(--ease-spring); }
+  [data-motion]:not([data-motion="reduce"]) .sg-feeling:hover .sg-mood { transform: translateY(-2px) rotate(-6deg); }
+}

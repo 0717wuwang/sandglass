@@ -1,11 +1,11 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useSessionScroll, useSessionState } from '../../hooks/useSessionState';
-import { Check, ChevronDown, ChevronRight, CircleAlert } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, CircleAlert, Plus } from 'lucide-react';
 import { ReleasedTasksButton } from '../../components/ReleasedTasks';
 import { WaitingChip } from '../../components/WaitingChip';
 import { StatusMark } from '../../components/StatusMark';
 import { TASK_TONE } from '../../components/statusOptions';
-import { PageStatus } from '../../components/PageHeaderSlots';
+import { PageAction, PageActionButton, PageStatus } from '../../components/PageHeaderSlots';
 import { Segmented } from '../../components/Segmented';
 import { Select } from '../../components/Select';
 import { isOverdue, liveTasks } from '../../domain/projectStatus';
@@ -69,6 +69,7 @@ function TaskRow({ task, project, today, layout, sort }: { sort: TaskOrder; task
 
 export function AllTasksView() {
   const projects = useSandglassStore((s) => s.projects);
+  const openTaskDialog = useSandglassStore(s => s.openTaskDialog);
   const tasks = useSandglassStore((s) => s.tasks);
   const today = useToday();
   const viewport = useSessionScroll('tasks.scroll');
@@ -81,6 +82,14 @@ export function AllTasksView() {
   const [status, setStatus] = useSessionState<typeof states[number]>('tasks.status', 'active');
   const [personalOpen, setPersonalOpen] = useSessionState('tasks.personal', false);
   const [risk, setRisk] = useSessionState('tasks.risk', { high: false, overdue: false, deferred: false });
+  const filtered = status !== 'active' || projectId !== 'all' || phase !== 'all' || Object.values(risk).some(Boolean);
+  function clearFilters() {
+    setProject('all');
+    setPhase('all');
+    setStatus('active');
+    setRisk({ high: false, overdue: false, deferred: false });
+    goToPage(1);
+  }
   const active = projects.filter(p => p.status !== 'done');
   const byId = new Map(active.map(p => [p.id, p]));
   const project = byId.get(projectId);
@@ -140,6 +149,7 @@ export function AllTasksView() {
   const renderRow = (t: Task) => <TaskRow key={t.id} sort={sort} task={t} project={byId.get(t.projectId ?? '')} layout={layout} today={today} />;
 
   return <div className="flex h-full min-w-0 flex-col gap-3">
+    <PageAction><PageActionButton icon={Plus} label="新建任务" onClick={() => openTaskDialog()} /></PageAction>
     <PageStatus>{rows.length + personal.length} 项</PageStatus>
     <div className="flex shrink-0 flex-wrap items-center gap-2">
       <Select ariaLabel="筛选项目" value={projectId} onChange={(id) => { setProject(id); setPhase('all'); goToPage(1); }} className="max-w-[200px]"
@@ -170,7 +180,9 @@ export function AllTasksView() {
       <div ref={table} className="isolate w-max min-w-full">
         <TaskTableHeader layout={layout} table={table} order={sort} changeOrder={changeSort} />
         {projectPage.map(renderRow)}
-        {!rows.length && <p className="p-4 text-xs text-[var(--ink-muted)]">{personal.length ? '没有符合条件的项目任务' : '没有符合条件的任务'}</p>}
+        {!rows.length && <p className="p-4 text-xs text-[var(--ink-muted)]">{personal.length ? '没有符合条件的项目任务' : '没有符合条件的任务'}
+          {filtered && <button type="button" className="sg-link ml-3" onClick={clearFilters}>清空筛选</button>}
+        </p>}
         {!!personal.length && <button type="button" aria-expanded={!!personalPage.length} onClick={(event) => {
           if (personalPage.length) setPersonalOpen(false);
           else {

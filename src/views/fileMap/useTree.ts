@@ -26,15 +26,20 @@ export function useTree(root: Root, locate: string | undefined, usage: Map<strin
     try { localStorage.setItem(prefKey(path), JSON.stringify(latest.current)); } catch { /* 仅本机偏好 */ }
   }, [path]);
 
-  const read = useCallback(async (relative: string, previous?: Branch) => {
+  const read = useCallback(async (relative: string, previous?: Branch, signal?: AbortSignal) => {
     const requests = pending.current;
-    if (requests.has(relative)) return;
+    if (signal?.aborted || requests.has(relative)) return;
     requests.add(relative);
+    // 原生读取可能稍后才返回。取消时立即让出目录，旧请求结束时不能清掉新请求。
+    const release = () => requests.delete(relative);
+    signal?.addEventListener('abort', release, { once: true });
     const offset = previous?.offset ?? 0;
     const target = { projectId, id, root: path, mapRoot, relative };
     try {
       if (!mapRoot && !offset && !relative) await useSandglassStore.getState().flushPersist(true).catch(() => { throw 'save'; });
+      if (signal?.aborted) return;
       const page = await inspectMaterial(target, 'list', offset);
+      if (signal?.aborted) return;
       if (page.kind !== 'directory' || (page.more && !page.entries.length)) throw 'changed';
       const entries = new Map<string, DirectoryEntry>();
       for (const child of page.entries) {
@@ -43,7 +48,7 @@ export function useTree(root: Root, locate: string | undefined, usage: Map<strin
       }
       // 定位到第 200 项以后的原件时，单独核验下一段路径，无需遍历中间各页。
       const next = reveal[reveal.indexOf(relative) + 1];
-      if (!offset && next && !entries.has(next) && (page.more || page.partial)) {
+      if (!signal && !offset && next && !entries.has(next) && (page.more || page.partial)) {
         try {
           const stamp = await fileStamp({ ...target, relative: next });
           entries.set(next, { relative: next, name: next.split('/').at(-1)!, folder: stamp === null, modified: stamp?.modified ?? 0 });
@@ -53,12 +58,15 @@ export function useTree(root: Root, locate: string | undefined, usage: Map<strin
       for (const [key, entry] of entries) combined.set(key, entry);
       const items = [...combined.values()];
       if (requests !== pending.current) return;
-      setBranches(old => new Map(old).set(relative, { ...page, entries: items, offset: offset + page.entries.length }));
+      const branch = { ...page, entries: items, offset: offset + page.entries.length };
+      if (!signal) setBranches(old => new Map(old).set(relative, branch));
+      return branch;
     } catch (error) {
-      if (requests !== pending.current) return;
+      if (requests !== pending.current || signal?.aborted) return;
       setBranches(old => new Map(old).set(relative, { entries: [], more: false, partial: false, offset, ...previous, error: materialMessage(error) }));
     } finally {
-      requests.delete(relative);
+      signal?.removeEventListener('abort', release);
+      if (!signal?.aborted) release();
     }
   }, [projectId, id, path, mapRoot, reveal]);
 
@@ -97,9 +105,82 @@ export function useTree(root: Root, locate: string | undefined, usage: Map<strin
   const focus = useCallback((relative: string) => {
     setState(s => ({ ...s, focus: relative, selected: null, camera: undefined, expanded: [...new Set([...s.expanded, ...ancestors(relative)])] }));
   }, []);
+  // 用户主动查找时，仍逐页走原有授权目录接口。切换范围或取消后丢弃运行中的那一页。
+  const scan = useRef<AbortController | null>(null);
+  const [progress, setProgress] = useState<{ phase: 'running' | 'paused' | 'finished'; label: string }>();
+  useEffect(() => {
+    setProgress(undefined);
+    return () => { scan.current?.abort(); scan.current = null; };
+  }, [focused, filter]);
+
+  function stop() {
+    scan.current?.abort();
+    scan.current = null;
+    setProgress({ phase: 'paused', label: '已停止 · 仅已加载范围' });
+  }
+  async function searchFolders() {
+    if (scan.current || root.kind === 'file' || !filter.query.trim()) return;
+    const controller = new AbortController();
+    scan.current = controller;
+    const { signal } = controller;
+    const queue = [focused];
+    let pages = 0, added = 0, missed = 0;
+    setProgress({ phase: 'running', label: '正在查找子目录…' });
+    // 先合并一批结果，避免每个子目录都触发整张地图布局。
+    const batch = new Map<string, Branch>();
+    let lastPaint = performance.now();
+    function publish() {
+      if (!batch.size) return;
+      const ready = [...batch];
+      batch.clear();
+      setBranches(old => {
+        const updated = new Map(old);
+        for (const [key, page] of ready) {
+          if ((old.get(key)?.offset ?? 0) <= page.offset) updated.set(key, page);
+        }
+        return updated;
+      });
+      lastPaint = performance.now();
+    }
+    // 每次有界读取。下一次跳过已读的页，不把查找过程记成手动展开。
+    for (let i = 0; i < queue.length; i++) {
+      const key = queue[i];
+      let branch = branches.get(key);
+      while (!branch || (branch.more && !branch.error)) {
+        if (pages >= 120 || added >= 4000) {
+          publish();
+          scan.current = null;
+          setProgress({ phase: 'paused', label: '还有未查目录或分页' });
+          return;
+        }
+        const offset = branch?.offset ?? 0;
+        const next = await read(key, branch, signal);
+        if (signal.aborted) return;
+        pages++;
+        if (!next) break;
+        added += next.offset - offset;
+        branch = next;
+        batch.set(key, next);
+        if (performance.now() - lastPaint >= 100) {
+          publish();
+          setProgress({ phase: 'running', label: `查找中 · 新读 ${added} 项` });
+        }
+      }
+      if (!branch || branch.partial || branch.more || branch.error) missed++;
+      for (const child of branch?.entries ?? []) {
+        if (child.folder) queue.push(child.relative);
+      }
+    }
+    publish();
+    scan.current = null;
+    setProgress({ phase: 'finished', label: missed ? `${missed} 个目录未查全，请刷新后重试` : '已查当前目录及子目录' });
+  }
   function reload() {
+    stop();
+    setProgress(undefined);
     pending.current = new Set();
     setBranches(new Map());
   }
-  return { state, setState, model, reload, more, toggle, focus, select, branches };
+  return { state, setState, model, reload, more, toggle, focus, select, branches,
+    searchFolders, progress, stop };
 }

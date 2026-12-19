@@ -142,6 +142,7 @@ export default function App() {
     view,
     timer,
     toast,
+    toastAction,
     celebrateTick,
     hydrate,
     initTimer,
@@ -436,7 +437,10 @@ export default function App() {
               {saveError ? <div role="alert" className="flex items-center gap-3">
                 <span title={saveError}>修改尚未保存到本机，请暂时不要退出</span>
                 <button type="button" className="shrink-0 underline" onClick={() => void flushPersist()}>重试保存</button>
-              </div> : toast}
+              </div> : <div role="status" className="flex items-center gap-3">
+                <span className="break-all">{toast}</span>
+                {toastAction && <button type="button" className="shrink-0 underline" onClick={toastAction.run}>{toastAction.label}</button>}
+              </div>}
             </motion.div>
           )}
         </AnimatePresence>

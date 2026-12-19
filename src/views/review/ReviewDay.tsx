@@ -1,6 +1,6 @@
+import { useMemo, type CSSProperties } from 'react';
+import { Activity, ArrowRight, BatteryLow, Check, Clock, CloudRain, Copy, Download, Focus, Heart, Sparkles, Waves, Zap } from 'lucide-react';
 import { MarkdownField } from '../../components/MarkdownField';
-import { useMemo } from 'react';
-import { ArrowRight, Clock, Copy, Download } from 'lucide-react';
 import { PageAction } from '../../components/PageHeaderSlots';
 import { setSessionState } from '../../hooks/useSessionState';
 import { dailyLayer } from '../../domain/dailyLayer';
@@ -15,6 +15,18 @@ import { parseIsoDate } from '../../utils/date';
 import { ReviewExportMenu } from './ReviewExportMenu';
 import { GradeBadge, GradeTerms, REST_NOTE } from '../../components/Grade';
 import { MoodIcon } from '../../components/Mood';
+import './feelings.css';
+
+const feelings = {
+  平静: [Waves, '--progress'],
+  专注: [Focus, '--mood-5'],
+  满足: [Heart, '--proj-6'],
+  兴奋: [Sparkles, '--mood-3'],
+  焦虑: [Activity, '--mood-2'],
+  疲惫: [BatteryLow, '--ink-muted'],
+  烦躁: [Zap, '--mood-1'],
+  低落: [CloudRain, '--low-tone'],
+} as const;
 
 const fields = [
   { key: 'winNote', label: '收获', placeholder: '今天推进了什么？' },
@@ -74,40 +86,44 @@ export function ReviewDay({ date, isToday }: { date: string; isToday: boolean })
       ]} /></PageAction>
       <div className="@container">
         <div className="grid items-start gap-4 @min-[640px]:grid-cols-[minmax(0,1fr)_minmax(270px,32%)]">
-          <section className="sg-l1 min-w-0 p-5" aria-label="当天的复盘">
+          <section className="sg-l1 min-w-0 p-5" aria-label="当天的复盘" data-motion={settings.motion}>
             <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
               <h2 className="sg-section-title">当天的复盘</h2>
               <span className="flex items-center gap-1 text-xs text-[var(--ink-muted)]"><Clock size={12} aria-hidden="true" />自动保存</span>
             </div>
-            <div className="mb-4 flex flex-wrap items-start gap-x-7 gap-y-4 border-b border-dashed border-[var(--hairline-strong)] pb-4">
-              <div>
-                <div className="sg-label mb-1.5">心情</div>
-                <div role="group" aria-label="心情" className="flex gap-1.5">
+            <div className="mb-4 flex flex-wrap gap-x-6 gap-y-4 border-b border-dashed border-[var(--hairline-strong)] pb-4">
+              <div className="min-w-0 flex-[1_1_272px]">
+                <div className="sg-label mb-2">心情</div>
+                <div role="group" aria-label="心情" className="grid grid-cols-5 gap-1.5">
                   {MOOD_LABELS.map((label, i) => {
                     const n = i + 1;
                     const on = mood === n;
                     return (
                       <button key={label} type="button" aria-pressed={on} onClick={() => void upsert(date, { mood: on ? null : n })}
-                        className={`grid w-[50px] justify-items-center gap-1 rounded-[var(--radius-md)] border px-1 pb-1.5 pt-2 text-[11px] transition-[background-color,border-color,transform] duration-150 active:scale-[0.96] ${on ? 'font-semibold' : 'border-[var(--hairline-strong)] bg-[var(--bg-surface)] text-[var(--ink-muted)] hover:bg-[var(--bg-hover)]'}`}
-                        style={on ? { borderColor: moodColor(n), color: moodColor(n), background: `color-mix(in srgb, ${moodColor(n)} 12%, var(--bg-surface))` } : undefined}>
-                        <MoodIcon mood={n} size={18} named={false} />
+                        className="sg-feeling grid justify-items-center gap-1 rounded-[var(--radius-md)] py-3 text-[11px]"
+                        style={{ '--tone': moodColor(n) } as CSSProperties}>
+                        <MoodIcon mood={n} size={24} named={false} />
                         {label}
+                        {on && <Check aria-hidden size={11} strokeWidth={3} className="absolute right-0.5 top-0.5" />}
                       </button>
                     );
                   })}
                 </div>
               </div>
-              <div className="min-w-0 flex-1">
-                <div className="sg-label mb-1.5">情绪（可多选）</div>
-                <div role="group" aria-label="情绪" className="flex flex-wrap gap-1.5">
+              <div className="min-w-0 flex-[1_1_320px]">
+                <div className="sg-label mb-2">情绪（可多选）</div>
+                <div role="group" aria-label="情绪" className="grid grid-cols-4 gap-1.5">
                   {EMOTIONS.map((e) => {
                     const on = emotions.includes(e);
+                    const [Icon, tone] = feelings[e];
                     return (
                       <button key={e} type="button" aria-pressed={on}
                         onClick={() => void upsert(date, { emotions: on ? emotions.filter((x) => x !== e) : EMOTIONS.filter((x) => x === e || emotions.includes(x)) })}
-                        className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs transition-[background-color,transform] duration-150 active:scale-[0.96] ${on ? 'border-[color-mix(in_srgb,var(--accent)_40%,transparent)] bg-[var(--accent-soft)] font-semibold text-[var(--accent-ink)]' : 'border-transparent bg-[var(--badge-bg)] text-[var(--ink-muted)] hover:bg-[var(--bg-hover)]'}`}>
-                        {on && <i aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" />}
+                        className="sg-feeling inline-flex h-8 items-center justify-center gap-1 rounded-full text-xs"
+                        style={{ '--tone': `var(${tone})` } as CSSProperties}>
+                        <Icon aria-hidden size={15} strokeWidth={2.2} />
                         {e}
+                        {on && <Check aria-hidden size={11} strokeWidth={3} />}
                       </button>
                     );
                   })}

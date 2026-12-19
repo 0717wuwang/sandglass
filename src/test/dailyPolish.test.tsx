@@ -314,3 +314,55 @@ it('用任务卡的移至菜单换列时沿用完成规则，归档项目没有�
   board.rerender(<TaskBoard project={{ ...project, status: 'done' }} projectTasks={st().tasks} milestoneFilter="all" />);
   expect(screen.queryByRole('combobox', { name: '移动任务：提交终稿' })).toBeNull();
 });
+
+it('首页保留刚加的第六条，剩余步骤可见，完成后撤销回原来的待验收列', async () => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+  vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} });
+  useSandglassStore.setState({ settings: { ...seed.settings, homeMode: 'detail' } });
+  const review = await st().addTask({ title: '核对样张', projectId: project.id, boardStatus: 'review', isFocus: true,
+    dueDate: '2026-12-06', subtasks: [{ id: 's1', title: '标题', done: true }, { id: 's2', title: '摘要', done: false }] });
+  for (let n = 1; n <= 4; n++) await st().addTask({ title: '记录' + n, projectId: project.id, isFocus: true });
+  useSandglassStore.setState({ timer: { ...st().timer, taskId: review.id, targetSelected: true } });
+  render(<TodayView />);
+  const input = screen.getByLabelText('记一条临时待办');
+  fireEvent.change(input, { target: { value: '寄出校样' } });
+  await act(async () => fireEvent.submit(input));
+  expect(screen.getByText('寄出校样')).toBeVisible();
+  expect(screen.getByText('子步骤 1/2')).toBeVisible();
+  expect(screen.getByText('任务逾期 1 天')).toBeVisible();
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: '完成任务：核对样张' })));
+  expect(st().toast).toContain('还有 1 个子步骤未完成');
+  expect(st().toastAction?.label).toBe('撤销完成');
+  await act(async () => st().toastAction!.run());
+  expect(st().tasks.find(t => t.id === review.id)).toMatchObject({ done: false, boardStatus: 'review', subtasks: review.subtasks });
+});
+
+it('撤销只重开原来那次完成，不重复创建下一期，也不会撤销随后再次完成的任务', async () => {
+  const t = await st().addTask({ title: '每周整理', recurrence: 'weekly', dueDate: '2026-12-07', projectId: project.id });
+  await st().toggleTaskDone(t.id);
+  const action = st().toastAction!;
+  expect(action.label).toBe('重开本项');
+  await action.run();
+  expect(st().tasks.find(x => x.id === t.id)?.boardStatus).toBe('todo');
+  vi.setSystemTime(new Date(2026, 11, 7, 10, 1));
+  await st().toggleTaskDone(t.id);
+  await action.run();
+  expect(st().tasks).toHaveLength(2);
+  expect(st().tasks.find(x => x.id === t.id)?.done).toBe(true);
+});
+
+it('首页最近完成放在前面，原地查看全部并打开详情', async () => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+  vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} });
+  const tasks = Array.from({ length: 14 }, (_, i) => ({ ...seed.tasks[0], id: 'done-' + i, title: '已核对第 ' + i + ' 份',
+    done: true, projectId: project.id, completedAt: Date.now() - 10000 + i }));
+  useSandglassStore.setState({ tasks, settings: { ...seed.settings, homeMode: 'detail' } });
+  render(<TodayView />);
+  fireEvent.click(screen.getByRole('button', { name: '今日已完成 14' }));
+  expect(screen.getAllByText(/^已核对第/)).toHaveLength(8);
+  expect(screen.getAllByText(/^已核对第/)[0]).toHaveTextContent('已核对第 13 份');
+  fireEvent.click(screen.getByRole('button', { name: '查看全部 14 项' }));
+  expect(screen.getAllByText(/^已核对第/)).toHaveLength(14);
+  fireEvent.click(screen.getByText('已核对第 0 份'));
+  expect(st().taskDialog.taskId).toBe('done-0');
+});

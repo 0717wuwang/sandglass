@@ -406,3 +406,76 @@ it('只看项目相关时仅保留匹配路径与祖先，已加载百余条不�
   expect(model.rows.map(r => r.key)).toEqual(['', '结果', '结果/数据.md']);
   expect(model.load).toEqual([]);
 });
+
+it('输入不触发扩展扫描，主动查找未展开的子目录并保留选中路径', async () => {
+  show();
+  await screen.findByText('旧稿');
+  fireEvent.change(screen.getByLabelText('搜索已加载文件'), { target: { value: '数据.md' } });
+  expect(invoke.mock.calls.filter(([name]) => name === 'inspect_material')).toHaveLength(1);
+  await click('在子目录中查找');
+  expect(await screen.findByText('匹配 2 项 · 已查当前目录及子目录')).toBeVisible();
+  expect(invoke.mock.calls.slice(-2).map(([, opts]) => opts.target.relative)).toEqual(['结果', '旧稿']);
+  fireEvent.click(screen.getByTitle('/实验/旧稿/数据.md'));
+  await click('清空搜索');
+  expect(screen.getByRole('button', { name: '数据.md' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByRole('button', { name: '展开结果' })).toBeVisible();
+});
+
+it.each(['继续查找', '展开结果'])('扫描尚未返回时取消，能立即%s，旧请求不会覆盖新结果', async action => {
+  show();
+  await screen.findByText('旧稿');
+  let release!: () => void;
+  invoke.mockImplementationOnce(() => new Promise(resolve => { release = () => resolve(listing(row('过期数据.md'))); }));
+  fireEvent.change(screen.getByLabelText('搜索已加载文件'), { target: { value: '数据' } });
+  await click('在子目录中查找');
+  await click(action === '继续查找' ? '停止查找' : '清空搜索');
+  await click(action);
+  await act(async () => release());
+  expect(screen.queryByText('过期数据.md')).toBeNull();
+  expect(screen.getAllByText('数据.md')).toHaveLength(action === '继续查找' ? 2 : 1);
+});
+
+it.each(['停止查找', '清空搜索'])('%s 后丢弃子目录延迟响应，不再扫描下一项', async action => {
+  show();
+  await screen.findByText('旧稿');
+  let release!: () => void;
+  invoke.mockImplementationOnce(() => new Promise(resolve => { release = () => resolve(listing(row('延迟返回.md'))); }));
+  const search = screen.getByLabelText('搜索已加载文件');
+  fireEvent.change(search, { target: { value: '延迟返回' } });
+  await click('在子目录中查找');
+  await click(action);
+  await act(async () => release());
+  fireEvent.change(search, { target: { value: '延迟' } });
+  expect(screen.queryByText('延迟返回.md')).toBeNull();
+  expect(invoke.mock.calls.filter(([name]) => name === 'inspect_material')).toHaveLength(2);
+});
+
+it('子目录查找沿用分页，遇到无权限目录明确提示未查全', async () => {
+  invoke.mockResolvedValueOnce(['/实验'])
+    .mockResolvedValueOnce({ ...listing(row('未授权', true)), more: true })
+    .mockResolvedValueOnce(listing(row('第二页.pdf')))
+    .mockRejectedValueOnce('denied');
+  show();
+  await screen.findByText('未授权');
+  fireEvent.change(screen.getByLabelText('搜索已加载文件'), { target: { value: '第二页' } });
+  await click('在子目录中查找');
+  expect(invoke.mock.calls[2][1]).toMatchObject({ action: 'list', offset: 1, target: { root: '/实验', relative: '' } });
+  expect(screen.getByText('第二页.pdf')).toBeVisible();
+  expect(screen.getByText(/1 个目录未查全/)).toBeVisible();
+});
+
+it('大量目录分批停止，再次查找只读余下的目录', async () => {
+  const folders = Array.from({ length: 121 }, (_, i) => row('分组' + i, true));
+  invoke.mockResolvedValueOnce(['/实验']).mockResolvedValueOnce(listing(...folders))
+    .mockImplementation(async (_, { target: t }) => t.relative === '分组120' ? listing(row('最后一份.pdf')) : listing());
+  show();
+  await screen.findByText('分组0');
+  fireEvent.change(screen.getByLabelText('搜索已加载文件'), { target: { value: '最后一份' } });
+  await click('在子目录中查找');
+  expect(screen.getByText(/还有未查目录或分页/)).toBeVisible();
+  expect(screen.queryByText('最后一份.pdf')).toBeNull();
+  const count = invoke.mock.calls.length;
+  await click('继续查找');
+  expect(screen.getByText('最后一份.pdf')).toBeVisible();
+  expect(invoke.mock.calls).toHaveLength(count + 1);
+});

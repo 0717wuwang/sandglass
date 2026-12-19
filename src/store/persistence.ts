@@ -74,7 +74,7 @@ export function createPersistence(set: SetStore, get: GetStore) {
    * 菜单栏也会调用的写操作走这里（F9）：主窗口直接套用，照常防抖保存；
    * 菜单栏先把操作追加进队列，再在本地套用，然后通知主窗口补写。追加失败时提示，界面不变，返回 null。
    */
-  async function commitOp(body: WindowOpBody, write = activitySetter(set)): Promise<Pick<ReturnType<typeof applyWindowOp>, 'newlyDone' | 'released'> | null> {
+  async function commitOp(body: WindowOpBody, write = activitySetter(set)): Promise<(Pick<ReturnType<typeof applyWindowOp>, 'newlyDone' | 'released'> & { at: number }) | null> {
     const op: WindowOp = { ...body, id: uid('op'), at: Date.now() };
     const popover = isPopoverWriter();
     if (popover) {
@@ -92,7 +92,7 @@ export function createPersistence(set: SetStore, get: GetStore) {
     (popover ? set : write)({ tasks, focusSessions, settings });
     if (popover) void desktopBridge.emitStateSync('popover');
     else await get().persist();
-    return { newlyDone, released };
+    return { newlyDone, released, at: op.at };
   }
 
   async function drainPendingOps(): Promise<void> {

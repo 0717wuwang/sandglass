@@ -78,8 +78,8 @@ export function RangeLayerCard({ title, code, range, unit, spend }: {
       <Row label="心情">
         <div className="mt-2 flex flex-wrap gap-3">
           {range.moodDays.map((days, i) => (
-            <span key={i} className="font-mono-num inline-flex items-center gap-1 text-[11.5px]" style={{ opacity: days ? 1 : 0.35 }}>
-              <MoodIcon mood={i + 1} size={15} onDark />{days}
+            <span key={i} className="font-mono-num inline-flex items-center gap-1 text-[11.5px]" style={{ color: days ? undefined : 'var(--ink-on-dark-muted)' }}>
+              <span style={{ opacity: days ? 1 : 0.5 }}><MoodIcon mood={i + 1} size={16} onDark /></span>{days}
             </span>
           ))}
         </div>

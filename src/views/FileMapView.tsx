@@ -142,7 +142,7 @@ function Workspace({ root, ...props }: Props) {
 
 function MapBody({ root, roots, usage, context, locate, choose, change, edit }: Props) {
   const [filter, setFilter] = useState(clear);
-  const { state, setState, model, focus, select, reload, more, toggle, branches } = useTree(root, locate, usage, filter);
+  const { state, setState, model, focus, select, reload, more, toggle, branches, searchFolders, progress, stop } = useTree(root, locate, usage, filter);
   const [menu, setMenu] = useState<'roots' | 'actions'>();
   const picker = useRef<HTMLButtonElement>(null), actions = useRef<HTMLButtonElement>(null);
   const preview = useRef<HTMLButtonElement>(null);
@@ -221,7 +221,12 @@ function MapBody({ root, roots, usage, context, locate, choose, change, edit }: 
       {selected && !failure && <Details key={selected.key} row={selected} {...{ root, context, add, close }} previewRef={preview} focus={() => focusOn(selected.relative)}/>}
     </div>
     <footer className="fm-foot"><HardDrive size={13}/>
-      <span role="status">{empty ? '已加载范围内没有匹配项' : missing ? '未找到原节点，请刷新目录或检查原件位置' : model.searching ? '匹配 ' + model.hits + ' 项 · 仅已加载范围' : '已展开 ' + model.rows.filter(r => !r.action).length + ' 项'}</span>
+      <span role="status">{progress ? `匹配 ${model.hits} 项 · ${progress.label}` : empty ? '已加载范围内没有匹配项' : missing ? '未找到原节点，请刷新目录或检查原件位置' : model.searching ? '匹配 ' + model.hits + ' 项 · 仅已加载范围' : '已展开 ' + model.rows.filter(r => !r.action).length + ' 项'}</span>
+      {filter.query.trim() && root.kind !== 'file' && !failure && progress?.phase !== 'finished' && (
+        progress?.phase === 'running' ? <button type="button" className="sg-link shrink-0" onClick={stop}>停止查找</button>
+          : <button type="button" className="sg-link shrink-0" onClick={() => void searchFolders()}
+              title="仅查当前目录及其子目录，分批读取名称，不读取文档正文">{progress ? '继续查找' : '在子目录中查找'}</button>
+      )}
       {(model.searching || filter.kind !== 'all') && <button type="button" className="sg-link" onClick={() => resetFilter(clear)}>清除筛选</button>}
       {missing && <button type="button" className="sg-link" onClick={close}>关闭</button>}
       <span className="ml-auto truncate">{state.mode === 'list' ? '双击目录聚焦 · 双击文件预览' : '拖动节点调整位置 · 拖空白处平移'}</span>

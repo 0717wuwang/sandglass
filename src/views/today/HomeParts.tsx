@@ -2,7 +2,8 @@ import { motion } from 'framer-motion';
 import { Check, Flag, RotateCcw, Pause, Play, Package, Square } from 'lucide-react';
 import { ResourceMenu } from '../projects/ProjectHeader';
 import { useSandglassStore } from '../../store/useSandglassStore';
-import { formatTimerMMSS } from '../../utils/date';
+import { isOverdue } from '../../domain/projectStatus';
+import { daysFromToday, formatTimerMMSS } from '../../utils/date';
 import { HeroScene } from '../../components/hero/HeroScene';
 import { finishedDisplaySeconds } from '../../platform/timerService';
 import { PixelClock } from '../../components/PixelClock';
@@ -15,7 +16,7 @@ import { type HomeModel, usePrimaryActions } from './useHomeModel';
 export function HomeHero({ m, size }: { m: HomeModel; size: number | string }) {
   const { settings, appearance, hero, clock, sandBurstTick, motion: tm, copy } = m;
   return (
-    <motion.div layoutId="home-hero" transition={tm.layout} className="shrink-0" style={{ width: size, height: size }}>
+    <motion.div layoutId="home-hero" transition={tm.layout} className="min-h-0" style={{ width: size, height: size }}>
       <HeroScene
         motif={settings.motif}
         appearance={appearance}
@@ -86,11 +87,14 @@ export function FocusSecondaryButton({ m, large = false }: { m: HomeModel; large
 }
 
 export function FocusContext({ m, calm = false }: { m: HomeModel; calm?: boolean }) {
-  const { focusProject: project, deliveryLine: line } = m;
+  const { focusProject: project, deliveryLine: line, focusTask: task, todayStats: { todayDate } } = m;
+  const due = task && isOverdue(task, todayDate) ? `任务逾期 ${-daysFromToday(task.dueDate!, todayDate)} 天`
+    : task && !task.done && !task.waitingFor && task.dueDate === todayDate ? '任务今天截止' : null;
+  const left = task && !task.done ? task.subtasks.filter(s => !s.done).length : 0;
   const openProject = useSandglassStore((s) => s.openProject);
   const openProjectContext = useSandglassStore((s) => s.openProjectContext);
   const openDeliverable = useSandglassStore((s) => s.openDeliverable);
-  if (!project || (!line && !project.resumeNote)) return null;
+  if (!due && !left && !line && !project?.resumeNote) return null;
 
   const row = calm ? 'flex min-w-0 max-w-full items-center justify-center gap-1.5' : 'flex min-w-0 items-center gap-1.5';
   return (
@@ -99,7 +103,13 @@ export function FocusContext({ m, calm = false }: { m: HomeModel; calm?: boolean
       className={calm ? 'mt-2 flex max-w-[620px] flex-col items-center gap-1 text-[12px]' : 'mt-3 flex flex-col gap-1.5 text-[12.5px]'}
       style={{ color: calm ? 'var(--ink-muted)' : 'var(--ink-secondary)' }}
     >
-      {line?.kind === 'deliverable' && (
+      {(due || left > 0) && (
+        <div className={row}>
+          {due && <span className="font-semibold text-[var(--danger)]">{due}</span>}
+          {left > 0 && <span>还剩 {left} 步</span>}
+        </div>
+      )}
+      {project && line?.kind === 'deliverable' && (
         <button type="button" className={row} onClick={() => openDeliverable(project.id, line.deliverable.id)}>
           <Package size={13} className="shrink-0" style={{ color: 'var(--accent)' }} />
           <span className="min-w-0 truncate">交付「{line.deliverable.title}」</span>
@@ -115,7 +125,7 @@ export function FocusContext({ m, calm = false }: { m: HomeModel; calm?: boolean
       {line?.kind === 'phase' && (
         <div className={row}><Flag size={13} className="shrink-0" style={{ color: 'var(--ink-muted)' }} /><span className="truncate">{line.text}</span></div>
       )}
-      {project.resumeNote && (
+      {project?.resumeNote && (
         <div className={row}>
           <RotateCcw size={13} className="shrink-0" style={{ color: 'var(--ink-muted)' }} />
           <span className="shrink-0" style={{ color: 'var(--ink-muted)' }}>上次停在：</span>

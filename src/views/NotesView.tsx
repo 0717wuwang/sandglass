@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { NotePreview } from '../components/NotePreview';
 import { Segmented } from '../components/Segmented';
 import { NoteEditor } from '../components/NoteEditor';
-import { Plus, Trash2, ExternalLink, BookOpen, FlaskConical, FileText, Users, ChevronDown, NotebookPen, SearchX } from 'lucide-react';
+import { Plus, Trash2, ExternalLink, BookOpen, FlaskConical, FileText, Users, ChevronDown, NotebookPen, SearchX, PanelLeftOpen, PanelLeftClose } from 'lucide-react';
 import {
   NOTE_TEMPLATE_LABEL,
   READING_STATUS_LABEL,
@@ -47,7 +47,7 @@ const NOTE_SORT_LABEL: Record<NoteSort, string> = {
 };
 const NOTE_SORT_KEY = 'sandglass.notes.sort';
 
-/** 左侧笔记列表可拖宽（220–420px），双击复原；不收起，rail 只是类型要求 */
+/** 左侧笔记列表可拖宽（220–420px），双击复原，窄窗分屏时临时收起 */
 const NOTE_LIST: SidebarSize = { rail: 220, min: 220, max: 420 };
 const NOTE_LIST_DEFAULT = 276;
 const isNoteListWidth = isWidthIn(NOTE_LIST);
@@ -102,6 +102,7 @@ export function NotesView() {
   // 选中的笔记、筛选、搜索词、编辑模式换页再回来还在（S3）
   const [filter, setFilter] = useSessionState<'all' | NoteTemplate>('notes.filter', 'all');
   const [selectedId, setSelectedId] = useSessionState<string | null>('notes.selected', () => pendingNoteReturn?.noteId ?? pendingNoteId ?? notes[0]?.id ?? null);
+  const [showSplitList, setShowSplitList] = useState(false);
   const [editorMode, setEditorMode] = useSessionState<typeof modes[number]['key']>('notes.editorMode', 'edit');
   const [createMenuOpen, setCreateMenuOpen] = useState(false);
   const [query, setQuery] = useSessionState('notes.query', '');
@@ -156,6 +157,7 @@ export function NotesView() {
 
   // 正在编辑的笔记只认用户选中的那篇，不随搜索和筛选变化；没有选中时才取结果第一篇
   const activeNote = notes.find((n) => n.id === selectedId) ?? filtered[0] ?? null;
+  const compactSplit = editorMode === 'split' && activeNote && !showSplitList;
   const origin = { label: activeNote?.title || '笔记', noteReturn: { noteId: activeNote?.id ?? '', filter, query } };
   const activeOutside = !!activeNote && !filtered.some((n) => n.id === activeNote.id);
   /** 开始编辑就选中这篇：回退显示的第一篇改着改着不再匹配搜索，也不会换成别的 */
@@ -174,11 +176,13 @@ export function NotesView() {
 
   return (
     <motion.div
-      className="grid h-[calc(100vh-88px)] min-h-[560px] grid-cols-1 gap-4 md:grid-cols-[min(var(--note-list-w),37%)_minmax(0,1fr)]"
+      className={`grid h-[calc(100vh-88px)] min-h-[480px] grid-cols-1 gap-4 ${compactSplit
+        ? 'xl:grid-cols-[min(var(--note-list-w),37%)_minmax(0,1fr)]'
+        : 'md:grid-cols-[min(var(--note-list-w),37%)_minmax(0,1fr)]'}`}
       style={{ '--note-list-w': `${listW}px` } as React.CSSProperties}
     >
       {/* Left Note Index */}
-      <aside className="relative flex min-h-0 flex-col pt-1">
+      <aside className={`relative min-h-0 flex-col pt-1 ${compactSplit ? 'hidden xl:flex' : 'flex'}`}>
         <ResizeHandle
           label="调整笔记列表宽度"
           value={listW}
@@ -361,7 +365,15 @@ export function NotesView() {
               />
 
               <div className="flex shrink-0 items-center gap-2">
-                <Segmented label="笔记模式" options={modes} value={editorMode} onChange={setEditorMode} />
+                {editorMode === 'split' && <button type="button" className="px-btn grid h-7 w-7 place-items-center rounded-[var(--radius-btn)] xl:hidden"
+                  aria-expanded={showSplitList} title={showSplitList ? '收起笔记列表' : '展开笔记列表'}
+                  aria-label={showSplitList ? '收起笔记列表' : '展开笔记列表'} onClick={() => setShowSplitList(v => !v)}>
+                  {showSplitList ? <PanelLeftClose size={14} /> : <PanelLeftOpen size={14} />}
+                </button>}
+                <Segmented label="笔记模式" options={modes} value={editorMode} onChange={mode => {
+                  setEditorMode(mode);
+                  setShowSplitList(false);
+                }} />
 
                 <button
                   onClick={() => void deleteNote(activeNote.id)}

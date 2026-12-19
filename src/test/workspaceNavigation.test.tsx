@@ -294,11 +294,12 @@ describe('首页与项目工作台导航', () => {
     expect(await screen.findByDisplayValue(note.title)).toBeInTheDocument();
   });
 
-  it('暂停停滞项目后改为规划中，从需要注意消失', async () => {
+  it('停滞项目明确标出将改为规划中，操作后从需要注意消失', async () => {
     useSandglassStore.setState({ projects: [{ ...normal, updatedAt: +now - 6 * 86400000 }], focusSessions: [] });
     render(<App />);
     expect(await screen.findByText('6 天没动')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '暂停' }));
+    expect(screen.queryByRole('button', { name: '暂停' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '改为规划中' }));
     expect(useSandglassStore.getState().projects[0].status).toBe('planned');
     expect(await screen.findByText(`「${normal.title}」已改为规划中`)).toBeInTheDocument();
     expect(screen.queryByText('6 天没动')).not.toBeInTheDocument();
@@ -320,7 +321,9 @@ describe('首页与项目工作台导航', () => {
   it.each([true, false])('甘特页头和项目标签反映有无提醒（需要注意=%s）', async (hasAttention) => {
     useSandglassStore.setState({ view: 'calendar', projects: [normal, hasAttention ? second : { ...second, deliverables: [] }] });
     render(<App />);
-    expect(await screen.findByText(hasAttention ? / · 1 个项目需要注意$/ : / · 2 个项目$/)).toBeInTheDocument();
+    const status = hasAttention ? '1 个项目需要注意' : '2 个项目';
+    const header = await screen.findByTitle(new RegExp(' → .+ · ' + status + '$'));
+    expect(header).toHaveTextContent(status);
     // 标签里交付名和「已过 2 天」分两段（放不下时只截交付名），按整段文字找；带 pointer-events-none 才不挡拖动
     const reason = [...document.querySelectorAll('span.pointer-events-none')].find((el) => el.textContent === '交付「待核对的终稿」已过 2 天');
     if (hasAttention) expect(reason).toBeDefined();
@@ -405,7 +408,7 @@ describe('首页与项目工作台导航', () => {
     fireEvent.click(await screen.findByRole('button', { name: tab }));
     fireEvent.click(screen.getByRole('button', { name: /^首页/ }));
     fireEvent.click(await screen.findByRole('button', { name: entry }));
-    expect(await screen.findByText(/ · 6 个项目需要注意$/)).toBeInTheDocument();
+    expect(await screen.findByTitle(/ → .+ · 6 个项目需要注意$/)).toHaveTextContent('6 个项目需要注意');
     expect(screen.getByText('项目5')).toBeInTheDocument();
   });
 

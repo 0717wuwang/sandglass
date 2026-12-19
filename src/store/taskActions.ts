@@ -78,8 +78,9 @@ export function createTaskActions(set: SetStore, get: GetStore, commitOp: Persis
       if (action.kind === 'add') {
         const title = action.title.trim();
         if (!title) throw new Error('请填写待办标题');
-        if (!(await commitOp({ kind: 'todo.add', taskId: uid('task'), title }))) throw new Error('没记上，请重试');
-        return;
+        const taskId = uid('task');
+        if (!(await commitOp({ kind: 'todo.add', taskId, title }))) throw new Error('没记上，请重试');
+        return taskId;
       }
 
       const { tasks, projects } = get();
@@ -98,6 +99,7 @@ export function createTaskActions(set: SetStore, get: GetStore, commitOp: Persis
         body = { kind: 'task.done', taskId: task.id, done: true, nextTaskId: uid('task') };
       }
       if (!(await commitOp(body))) throw new Error('没记上，请重试');
+      return task.id;
     },
 
     logQuickWin: async (title, projectId = null, minutes = null) => {
@@ -126,7 +128,24 @@ export function createTaskActions(set: SetStore, get: GetStore, commitOp: Persis
       set((s) => ({ sandBurstTick: s.sandBurstTick + 1, celebrateTick: s.celebrateTick + 1,
         lastRelease: committed.released.length && target.projectId
           ? { projectId: target.projectId, ids: committed.released.map(t => t.id) } : s.lastRelease }));
-      get().showToast(releasedMessage(target.title, '已完成', committed.released) ?? (target.personalTodoLane ? '临时待办已完成' : '已完成，已记录到项目与今日统计'));
+      const left = target.subtasks.filter(s => !s.done).length;
+      const message = releasedMessage(target.title, '已完成', committed.released)
+        ?? (target.personalTodoLane ? '临时待办已完成' : '已完成，已记录到项目与今日统计');
+      const status = target.boardStatus === 'done' ? 'doing' : target.boardStatus;
+      const completedAt = committed.at;
+      const spawned = target.recurrence !== 'none' && !target.spawnedNext;
+      get().showToast(message + (left ? ` · 还有 ${left} 个子步骤未完成` : '') + (spawned ? ' · 已生成下一期' : ''), {
+        label: spawned || committed.released.length ? '重开本项' : '撤销完成',
+        run: async () => {
+          const current = get().tasks.find(t => t.id === id);
+          if (!current?.done || current.completedAt !== completedAt) {
+            get().showToast('任务状态已变化，未重复操作');
+            return;
+          }
+          const reopened = await commitOp({ kind: 'task.done', taskId: id, done: false, reopen: { status, completedAt } });
+          if (reopened && get().tasks.some(t => t.id === id && !t.done)) get().showToast('已恢复为未完成');
+        },
+      });
     },
 
     moveTaskBoardStatus: async (id, boardStatus) => {

@@ -41,6 +41,9 @@ it('无截止日默认收录，已完成可选，归档始终排除；状态和�
   fireEvent.click(screen.getByRole('button', { name: '待验收' }));
   expect(screen.queryByText('紧急进行中')).toBeNull();
   expect(screen.getByRole('button', { name: '进行中' })).toHaveAttribute('aria-pressed', 'false');
+  fireEvent.click(screen.getByRole('button', { name: '清空筛选' }));
+  expect(screen.getByText('紧急进行中')).toBeVisible();
+  expect(screen.getByText('没有截止')).toBeVisible();
 });
 
 it('列宽拖动预览，放下才保存；重开沿用列序，损坏偏好恢复默认', () => {

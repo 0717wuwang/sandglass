@@ -30,12 +30,15 @@ export function SideColumn({ m }: { m: HomeModel }) {
   const [text, setText] = useState('');
   const [minutes, setMinutes] = useState('');
   const [showDone, setShowDone] = useState(false);
+  const [allDone, setAllDone] = useState(false);
+  const [addedId, setAddedId] = useState<string>();
+  const openTaskDialog = useSandglassStore(s => s.openTaskDialog);
   const input = useRef<HTMLInputElement>(null);
   const mode = CAPTURE.find((c) => c.kind === kind)!;
 
   return (
     <section className="min-w-0 xl:order-2">
-      <TodayTodo m={m} />
+      <TodayTodo m={m} addedId={addedId} />
       <motion.form
         data-unsaved={!!(text.trim() || (kind === 'win' && minutes.trim())) || undefined}
         variants={tm.item}
@@ -44,7 +47,10 @@ export function SideColumn({ m }: { m: HomeModel }) {
           const title = text.trim();
           if (!title) return;
           if (kind === 'win') void logQuickWin(title, focusProject?.id ?? null, Number(minutes) || null);
-          else void applyPersonalTodoAction({ kind: 'add', title });
+          else void applyPersonalTodoAction({ kind: 'add', title }).then(setAddedId).catch(() => {
+            setText(current => current || title);
+            useSandglassStore.getState().showToast('临时待办保存失败，请重试');
+          });
           setText('');
           setMinutes('');
           // 补记完回到最常用的「记待办」
@@ -91,7 +97,7 @@ export function SideColumn({ m }: { m: HomeModel }) {
       <motion.div variants={tm.item} className="mt-2.5">
         <button
           type="button"
-          onClick={() => setShowDone((v) => !v)}
+          onClick={() => { setShowDone(v => !v); setAllDone(false); }}
           className="flex items-center gap-1 text-[11.5px]"
           style={{ color: 'var(--ink-muted)' }}
           aria-expanded={showDone}
@@ -113,16 +119,20 @@ export function SideColumn({ m }: { m: HomeModel }) {
                   完成的任务会汇总在这里
                 </p>
               ) : (
-                todayStats.completedToday.slice(0, 8).map((t) => (
+                todayStats.completedToday.slice(allDone ? 0 : -8).reverse().map((t) => (
                   <div key={t.id} className="flex items-baseline gap-2 py-1 pl-4 text-[11.5px]">
                     <span className="font-mono-num shrink-0" style={{ color: 'var(--ink-muted)' }}>
                       {t.completedAt ? formatTimeHHMM(t.completedAt) : '--:--'}
                     </span>
-                    <span className="truncate" style={{ color: 'var(--ink-secondary)' }}>
-                      {t.title}
-                    </span>
+                    <button type="button" className="truncate text-left text-[var(--ink-secondary)] hover:text-[var(--accent-ink)]"
+                      title={t.title} onClick={() => openTaskDialog({ taskId: t.id })}>{t.title}</button>
                   </div>
                 ))
+              )}
+              {todayStats.completedToday.length > 8 && (
+                <button type="button" className="sg-link ml-4 text-xs" aria-expanded={allDone} onClick={() => setAllDone(v => !v)}>
+                  {allDone ? '只看最近 8 项' : `查看全部 ${todayStats.completedToday.length} 项`}
+                </button>
               )}
             </motion.div>
           )}

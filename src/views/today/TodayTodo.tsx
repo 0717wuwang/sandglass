@@ -12,7 +12,7 @@ import { EmptyState } from '../../components/EmptyState';
 import type { HomeModel } from './useHomeModel';
 
 /* ---------------- 今天要做：今日主推 + 逾期 + 今天截止 + 排在今天的任务（「每日待办」就是这张表，不是另一种东西） ---------------- */
-export function TodayTodo({ m }: { m: HomeModel }) {
+export function TodayTodo({ m, addedId }: { m: HomeModel; addedId?: string }) {
   const tasks = useSandglassStore((s) => s.tasks);
   const projects = useSandglassStore((s) => s.projects);
   const toggleTaskDone = useSandglassStore((s) => s.toggleTaskDone);
@@ -35,11 +35,15 @@ export function TodayTodo({ m }: { m: HomeModel }) {
   const regular = list.filter(({ t, personal }) => !t.waitingFor || personal);
   const dueToFollow = waiting.filter(({ t }) => needsFollowUp(t.followUpDate, today)).length;
   const shown = expanded ? regular : regular.slice(0, 5);
+  // 折叠时只补上刚记的那一行，避免把几十项待办全展开。
+  const added = !expanded && addedId && regular.find((r, i) => i >= 5 && r.personal && r.t.id === addedId);
+  if (added) shown.push(added);
   const overdueCount = regular.filter((r) => r.overdue).length;
   const setTriageOpen = useSandglassStore((s) => s.setTriageOpen);
 
   const renderRow = ({ t, overdue, personal }: (typeof list)[number]) => {
     const proj = t.projectId ? projectById.get(t.projectId) : undefined;
+    const completedSteps = t.subtasks.filter(s => s.done).length;
     const meta = t.waitingFor ? (t.dueDate ? `截止 ${t.dueDate.slice(5)}` : null) : personal
       ? null
       : overdue
@@ -73,6 +77,9 @@ export function TodayTodo({ m }: { m: HomeModel }) {
             <span className="flex min-w-0 items-center gap-1 text-[12.5px] hover:text-[var(--accent-ink)]">
               {t.isFocus && <Star size={11} fill="currentColor" className="shrink-0 text-[var(--accent)]" role="img" aria-label="今日主推" />}
               <span className="truncate">{t.title}</span>
+              {completedSteps < t.subtasks.length && <span className="shrink-0 text-[11px] text-[var(--ink-secondary)]">
+                子步骤 {completedSteps}/{t.subtasks.length}
+              </span>}
             </span>
             <WaitingChip task={t} today={today} currentProjectId={t.projectId} projects={projects} />
             {proj && (
@@ -132,9 +139,9 @@ export function TodayTodo({ m }: { m: HomeModel }) {
         ) : (
           shown.map(renderRow)
         )}
-        {regular.length > 5 && (
+        {(expanded ? regular.length > 5 : regular.length > shown.length) && (
           <button type="button" onClick={() => setExpanded((v) => !v)} className="sg-link mt-1.5">
-            {expanded ? '收起' : `还有 ${regular.length - 5} 项 →`}
+            {expanded ? '收起' : `还有 ${regular.length - shown.length} 项 →`}
           </button>
         )}
         {waiting.length > 0 && (

@@ -154,6 +154,22 @@ describe('复盘页的日 / 周 / 月', () => {
     expect(screen.getByRole('complementary', { name: '当日沙层' })).toHaveTextContent('这天没有评级记录');
   });
 
+  it('月复盘按专注天数和每日目标汇总，补写心情不会增加专注天数', () => {
+    useSandglassStore.setState({
+      settings: { ...seed.settings, dailyGoalHours: 1 },
+      dailyReviews: [...data.dailyReviews, review('2026-12-05', { mood: 5 })],
+    });
+    render(<TelemetryView />);
+    fireEvent.click(screen.getByRole('button', { name: '月' }));
+    const month = within(screen.getByRole('region', { name: '这个月' }));
+    expect(month.getByRole('heading')).toHaveTextContent('专注 3 天');
+    expect(month.getByText('达标 1 天 · 每日目标 1h')).toBeVisible();
+    expect(month.getByRole('button', { name: /12 月 5 日.*心情很好/ })).toBeVisible();
+    expect(month.getByRole('button', { name: /12 月 7 日.*心情较差/ })).toHaveTextContent('已达标');
+    expect(month.getByRole('button', { name: /12 月 8 日/ })).toHaveAttribute('aria-current', 'date');
+    expect(month.queryByRole('button', { name: /12 月 9 日/ })).toBeNull();
+  });
+
   it('周：周报带心情的开关记住；点一天进「日」。月：点一格进那天', () => {
     render(<TelemetryView />);
     fireEvent.click(screen.getByRole('button', { name: '周' }));

@@ -73,7 +73,7 @@ function AttentionRow({ item, tasks, first }: { item: AttentionItem; tasks: Task
             onClick={async () => {
               if (await setProjectStatus(project.id, 'planned')) showToast(`「${project.title}」已改为规划中`);
             }}>
-            暂停
+            改为规划中
           </button>
         )}
       </div>

@@ -70,7 +70,7 @@ export function SwitcherRow({
           />
         )}
         <span className="h-2 w-2 shrink-0 rounded-[var(--radius-dot)]" style={{ background: h.project.color }} />
-        <span className={`min-w-0 flex-1 truncate ${selected ? 'font-semibold' : ''}`} title={h.project.title}>
+        <span className={`min-w-0 flex-1 ${selected ? 'line-clamp-2 whitespace-normal break-all font-semibold' : 'truncate'}`} title={h.project.title}>
           {h.project.title}
         </span>
         <span className="font-mono-num shrink-0 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
