@@ -3,6 +3,8 @@ import { memo, useLayoutEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, FolderTree, Ellipsis, ExternalLink, FileText, Folder, FolderOpen, RefreshCw } from 'lucide-react';
 import { AnchoredPopover } from '../../components/AnchoredPopover';
 import { Segmented } from '../../components/Segmented';
+import { materialPeek } from '../../components/materialPeekTrigger';
+import type { MaterialTarget } from '../../platform/materials';
 import type { useMaterialBrowser } from './useMaterialBrowser';
 
 type Browser = ReturnType<typeof useMaterialBrowser>;
@@ -27,7 +29,7 @@ export function MaterialActions({ name, relative, read, onLocate }: { onLocate?:
   </>;
 }
 
-export const MaterialFolder = memo(function MaterialFolder({ folder, read }: { folder: NonNullable<Browser['folder']>; read: Browser['read'] }) {
+export const MaterialFolder = memo(function MaterialFolder({ folder, read, target }: { folder: NonNullable<Browser['folder']>; read: Browser['read']; target: MaterialTarget }) {
   const { relative, offset, entries, recent, more, partial } = folder;
   const list = useRef<HTMLDivElement>(null);
   const scroll = useRef(0);
@@ -55,6 +57,7 @@ export const MaterialFolder = memo(function MaterialFolder({ folder, read }: { f
         const where = recent && entry.relative !== entry.name && entry.relative.slice(0, -entry.name.length);
         return <div key={entry.relative} className="flex items-center rounded-[var(--radius-sm)] hover:bg-[var(--bg-hover)]">
           <button type="button" title={path} className="flex min-h-8 min-w-0 flex-1 items-center gap-1.5 px-1 py-1 text-left"
+            onPointerEnter={materialPeek({ ...target, relative: path }, entry.folder)}
             onClick={e => void read(e.currentTarget, path)}>
             {entry.folder ? <Folder size={13} className="shrink-0 text-[var(--accent)]"/> : <FileText size={13} className="shrink-0 text-[var(--ink-muted)]"/>}
             <span className="min-w-0 flex-1"><span className="block truncate">{entry.name}</span>

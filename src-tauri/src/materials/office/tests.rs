@@ -19,6 +19,51 @@ fn write_package(path: &Path, parts: &[(&str, &str)]) {
 }
 
 #[test]
+fn hover_reads_only_the_cover_or_first_slide_and_never_external_content() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("预览 副本");
+    write_package(
+        &path,
+        &[
+            (
+                "ppt/presentation.xml",
+                r#"<presentation xmlns:r="r"><sldIdLst><sldId r:id="B"/><sldId r:id="A"/></sldIdLst></presentation>"#,
+            ),
+            (
+                "ppt/_rels/presentation.xml.rels",
+                r#"<Relationships><Relationship Id="B" Target="slides/slide2.xml"/><Relationship Id="A" Target="slides/slide1.xml"/></Relationships>"#,
+            ),
+            (
+                "ppt/slides/slide2.xml",
+                "<slide><p><t>方案</t><t> B</t></p></slide>",
+            ),
+            ("ppt/slides/slide1.xml", "invalid"),
+        ],
+    );
+    assert_eq!(peek(&path, "pptx").unwrap(), "方案 B".as_bytes());
+    write_package(
+        &path,
+        &[
+            ("docProps/thumbnail.jpg", "<svg/>"),
+            (
+                "word/document.xml",
+                "<doc><p><t>标题</t></p><p><t>正文</t></p></doc>",
+            ),
+        ],
+    );
+    assert_eq!(peek(&path, "docx").unwrap(), "标题\n正文".as_bytes());
+    let mut zip = zip::ZipWriter::new(File::create(&path).unwrap());
+    zip.start_file(
+        "docProps/thumbnail.jpeg",
+        zip::write::SimpleFileOptions::default(),
+    )
+    .unwrap();
+    zip.write_all(b"\xff\xd8\xffcover").unwrap();
+    drop(zip.finish().unwrap());
+    assert_eq!(peek(&path, "pptx").unwrap(), b"\xff\xd8\xffcover");
+}
+
+#[test]
 fn layout_binds_to_the_original_revision_even_for_extensionless_copies() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("留存 副本");

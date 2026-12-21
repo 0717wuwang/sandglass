@@ -338,6 +338,8 @@ export interface DueItem {
 }
 
 export interface SandglassSnapshot {
+  /** 仅用于还原原始示例并逐项核对，不足以单独判定可删除。 */
+  demoSeed?: { version: number; createdAt: number };
   activity?: import('./activity').Activity[];
   projects: Project[];
   tasks: Task[];

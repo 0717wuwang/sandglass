@@ -35,6 +35,7 @@ import { CompletionConfetti } from './components/CompletionConfetti';
 import { HyperfocusOverlay } from './components/HyperfocusOverlay';
 import { CommandPalette } from './components/CommandPalette';
 import { ConfirmDialog } from './components/ConfirmDialog';
+import { MaterialPeek } from './components/MaterialPeek';
 import { StatusBarPreviewPill } from './components/StatusBarPreviewPill';
 import { TaskDialog } from './components/TaskDialog';
 import { OverdueTriageDialog } from './components/OverdueTriageDialog';
@@ -910,6 +911,7 @@ export default function App() {
         )}
       </AnimatePresence>
 
+      <MaterialPeek />
       <ConfirmDialog />
 
       {/* ⌘K Command Palette */}

@@ -53,6 +53,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   },
 };
 
+export const DEMO_VERSION = 1;
+
 export function createSeedSnapshot(now = new Date()): SandglassSnapshot {
   const today = todayIso(now);
   const nowTs = now.getTime();
@@ -1025,6 +1027,7 @@ export function createSeedSnapshot(now = new Date()): SandglassSnapshot {
   ];
 
   return {
+    demoSeed: { version: DEMO_VERSION, createdAt: nowTs },
     projects: projects.map(p => ({ ...p, ...migrateDeliverables({ links: p.links, localPaths: p.localPaths }, p.deliverables) })),
     tasks,
     focusSessions,

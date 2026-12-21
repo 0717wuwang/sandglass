@@ -339,8 +339,10 @@ pub async fn material_content(
     target: Target,
     page: usize,
     revision: Option<String>,
+    peek: Option<bool>,
 ) -> Result<tauri::ipc::Response, Failure> {
     let path = target.resolve(&window).await?;
+    let peek = peek.unwrap_or(false);
     blocking(move || {
         if target.copy {
             delivery::verify_copy(&path)?;
@@ -351,7 +353,10 @@ pub async fn material_content(
             &path
         }) {
             #[cfg(any(target_os = "macos", windows))]
-            "pdf" if page > 0 => pdf::render(&path, page).map(tauri::ipc::Response::new),
+            "pdf" if page > 0 => pdf::render(&path, page, peek).map(tauri::ipc::Response::new),
+            kind @ ("docx" | "pptx") if peek => {
+                office::peek(&path, kind).map(tauri::ipc::Response::new)
+            }
             kind @ ("docx" | "pptx") => {
                 let revision = revision.ok_or(Failure::Changed)?;
                 office::layout(&path, kind, &revision).map(tauri::ipc::Response::new)

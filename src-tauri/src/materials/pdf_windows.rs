@@ -17,7 +17,7 @@ impl From<windows::core::Error> for Failure {
     }
 }
 
-pub fn render(path: &Path, number: usize) -> Result<Vec<u8>, Failure> {
+pub fn render(path: &Path, number: usize, peek: bool) -> Result<Vec<u8>, Failure> {
     struct Apartment;
     impl Drop for Apartment {
         fn drop(&mut self) {
@@ -36,13 +36,14 @@ pub fn render(path: &Path, number: usize) -> Result<Vec<u8>, Failure> {
     }
     let page = doc.GetPage(number as u32 - 1)?;
     let size = page.Size()?;
-    let scale = (1600.0 / size.Width).min(2200.0 / size.Height);
+    let (max_w, max_h) = if peek { (800, 800) } else { (1600, 2200) };
+    let scale = (max_w as f32 / size.Width).min(max_h as f32 / size.Height);
     if !scale.is_finite() || scale <= 0.0 {
         return Err(Failure::Unreadable);
     }
     let options = PdfPageRenderOptions::new()?;
-    options.SetDestinationWidth(((size.Width * scale).round() as u32).clamp(1, 1600))?;
-    options.SetDestinationHeight(((size.Height * scale).round() as u32).clamp(1, 2200))?;
+    options.SetDestinationWidth(((size.Width * scale).round() as u32).clamp(1, max_w))?;
+    options.SetDestinationHeight(((size.Height * scale).round() as u32).clamp(1, max_h))?;
     let stream = InMemoryRandomAccessStream::new()?;
     page.RenderWithOptionsToStreamAsync(&stream, &options)?
         .join()?;

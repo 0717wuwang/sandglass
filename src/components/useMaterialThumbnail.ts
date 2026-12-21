@@ -3,11 +3,9 @@ import { isTauriRuntime } from '../data/repository';
 import { imageType } from '../domain/delivery';
 import type { DeliveryMaterial, FileStamp } from '../domain/types';
 import { fileStamp } from '../platform/delivery';
-import { loadMaterialImage, type MaterialTarget } from '../platform/materials';
+import { loadMaterialThumbnail, thumbnailKey, type MaterialTarget } from '../platform/materials';
 
 // 多个阶段可能共用同一张图。只给可见项分配 URL，离开视口就释放。
-const cache = new Map<string, Blob>();
-const pending = new Map<string, Promise<Blob>>();
 const queue = new Set<() => void>();
 let running = 0;
 function drain() {
@@ -17,26 +15,6 @@ function drain() {
     job();
   }
 }
-function image(key: string, target: MaterialTarget, format: string) {
-  const cached = cache.get(key);
-  if (cached) return Promise.resolve(cached);
-  const request = pending.get(key);
-  if (request) return request;
-  const read = loadMaterialImage(target, format, 1).then(({ blob }) => {
-    cache.set(key, blob);
-    let bytes = 0;
-    for (const item of cache.values()) bytes += item.size;
-    for (const [id, item] of cache) {
-      if (cache.size <= 24 && bytes <= 24 * 1024 * 1024) break;
-      cache.delete(id);
-      bytes -= item.size;
-    }
-    return blob;
-  }).finally(() => pending.delete(key));
-  pending.set(key, read);
-  return read;
-}
-
 export function useMaterialThumbnail(projectId: string, m: DeliveryMaterial | undefined, known?: FileStamp | null, inspect = false, receipt?: string) {
   const format = m && imageType(m);
   return useTargetThumbnail({ projectId, id: m?.id ?? '', root: m?.value ?? '', relative: '', receipt, copy: !!receipt && !!m?.kept }, format, known, inspect);
@@ -66,8 +44,7 @@ export function useTargetThumbnail({ projectId, id, root: path, relative, receip
         if (token !== n) return;
         setStamp(meta);
         if (!meta || meta.size > 8 * 1024 * 1024) return;
-        const key = JSON.stringify([projectId, id, path, relative, mapRoot, meta.size, meta.modified, receipt, copy]);
-        const data = await image(key, target, type);
+        const data = await loadMaterialThumbnail(thumbnailKey(target, meta), target, type);
         if (token === n) setSrc(url = URL.createObjectURL(data));
       } catch {
         // 路径失效时仍可按目录辨认，打开原件沿用原有重试和修复入口。

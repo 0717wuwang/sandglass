@@ -22,6 +22,7 @@ import type {
   Project,
   ProjectLink,
   ProjectStatus,
+  SandglassSnapshot,
   SoundMode,
   StatusBarConfig,
   Task,
@@ -82,6 +83,7 @@ export interface SandglassStore extends TaskActions, ProjectActions, FocusAction
   projects: Project[];
   tasks: Task[];
   focusSessions: FocusSession[];
+  demoSeed?: SandglassSnapshot['demoSeed'];
   dailyReviews: DailyReview[];
   activity: import('../domain/activity').Activity[];
   pendingActivity: import('../domain/activity').Activity[];
@@ -214,6 +216,7 @@ export interface SandglassStore extends TaskActions, ProjectActions, FocusAction
 export interface ConfirmOptions {
   title: string;
   message?: string;
+  option?: { label: string; hint: string; onChange: (checked: boolean) => void };
   confirmLabel?: string;
   cancelLabel?: string;
   danger?: boolean;
@@ -377,6 +380,7 @@ export interface PersistenceActions {
   createManualBackup: () => Promise<void>;
   importSnapshot: (data: unknown) => Promise<{ ok: boolean; error?: string }>;
   resetDemoData: () => Promise<boolean>;
+  removeDemoData: () => Promise<boolean>;
   /** 首次启动引导结束：保存主题选择，可选择清空示例数据从空白开始 */
   completeOnboarding: (opts: { startFresh: boolean }) => Promise<void>;
   clearAllData: () => Promise<boolean>;

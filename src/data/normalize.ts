@@ -160,6 +160,8 @@ export function normalizeSnapshot(snapshot: RawSnapshot): SandglassSnapshot {
   // 以前补记计划外产出时按默认 20 / 15 分钟记的专注不是实测，标成补记（R4）
   const quickWinCreatedAt = new Map(tasks.filter((t) => t.isQuickWin).map((t) => [t.id, t.createdAt]));
   return {
+    demoSeed: snapshot.demoSeed && Number.isInteger(snapshot.demoSeed.version) && Number.isFinite(snapshot.demoSeed.createdAt)
+      ? { version: snapshot.demoSeed.version, createdAt: snapshot.demoSeed.createdAt } : undefined,
     activity: normalizeActivity(snapshot.activity),
     projects,
     tasks: tasks.filter(t => !expired.has(t.id)).map(t => t.waitingOn ? { ...t, ...currentWaitFields(t.waitingOn, tasks, projects) } : t),

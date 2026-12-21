@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { isTauriRuntime } from '../data/repository';
+import type { FileStamp } from '../domain/types';
 import { isWindows } from './system';
 
 export type MaterialTarget = { projectId: string; id: string; root: string; relative: string; mapRoot?: boolean; receipt?: string; copy?: boolean };
@@ -13,9 +14,20 @@ export type Preview =
   | { kind: 'text'; text: string; truncated: boolean }
   | { kind: 'video'; token: string };
 
-export async function fileMapRoots(operation: 'list' | 'pick' | 'remove', previous?: string) {
+export async function fileMapRoots(operation: 'list' | 'pick' | 'remove' | 'clear', previous?: string) {
   if (!isTauriRuntime()) throw 'desktop';
   return invoke<string[] | null>('file_map_roots', { operation, previous });
+}
+
+/** 仅在工作台已保存且用户明确勾选后调用，原目录和内容不参与清理。 */
+export async function clearFileMapRecords() {
+  if (isTauriRuntime()) {
+    const roots = await fileMapRoots('clear');
+    if (!roots || roots.length) throw new Error('未移除常用目录');
+  }
+  for (const key of Object.keys(localStorage)) {
+    if (key.startsWith('sg.file-map.')) localStorage.removeItem(key);
+  }
 }
 
 export async function inspectMaterial(target: MaterialTarget, action: MaterialAction, offset = 0) {
@@ -31,13 +43,55 @@ export function loadPdfDocument(target: MaterialTarget) {
   return invoke<ArrayBuffer>('material_content', { target, page: 0 });
 }
 
-export async function loadMaterialImage(target: MaterialTarget, format: string, page: number) {
-  const bytes = await invoke<ArrayBuffer>('material_content', { target, page });
+export async function loadMaterialImage(target: MaterialTarget, format: string, page: number, peek?: boolean) {
+  const bytes = await invoke<ArrayBuffer>('material_content', { target, page, peek });
   const pdf = format === 'pdf';
   // PDF 兼容模式按页解码。前四个字节为总页数，后面是一页 PNG。
   const pages = pdf ? new DataView(bytes).getUint32(0, true) : 1;
   const blob = new Blob([new Uint8Array(bytes, pdf ? 4 : 0)], { type: pdf ? 'image/png' : format });
   return { pages, blob };
+}
+
+export async function loadOfficePeek(target: MaterialTarget) {
+  const bytes = await invoke<ArrayBuffer>('material_content', { target, page: 1, peek: true });
+  // 本机只返回 JPEG、PNG 或 UTF-8，两个图片起始字节都不可能是有效文本的首字节。
+  const first = new Uint8Array(bytes)[0];
+  if (first === 0xff || first === 0x89) return new Blob([bytes], { type: first === 0xff ? 'image/jpeg' : 'image/png' });
+  return new TextDecoder().decode(bytes);
+}
+
+export function thumbnailKey({ projectId, id, root, relative, mapRoot, receipt, copy }: MaterialTarget, meta: FileStamp) {
+  return JSON.stringify([projectId, id, root, relative, !!mapRoot, meta.size, meta.modified, receipt, !!copy]);
+}
+
+const cache = new Map<string, Blob>();
+const pending = new Map<string, Promise<Blob>>();
+
+export function clearMaterialThumbnails() {
+  cache.clear();
+  // 正在读取的旧请求既不能重新填充缓存，也不能移除清空后的同名请求。
+  pending.clear();
+}
+
+export function loadMaterialThumbnail(key: string, target: MaterialTarget, format: string) {
+  const cached = cache.get(key);
+  if (cached) return Promise.resolve(cached);
+  const request = pending.get(key);
+  if (request) return request;
+  const read = loadMaterialImage(target, format, 1).then(({ blob }) => {
+    if (pending.get(key) !== read) return blob;
+    cache.set(key, blob);
+    let bytes = 0;
+    for (const item of cache.values()) bytes += item.size;
+    for (const [id, item] of cache) {
+      if (cache.size <= 24 && bytes <= 24 * 1024 * 1024) break;
+      cache.delete(id);
+      bytes -= item.size;
+    }
+    return blob;
+  }).finally(() => { if (pending.get(key) === read) pending.delete(key); });
+  pending.set(key, read);
+  return read;
 }
 
 export function releaseVideo(token: string) {

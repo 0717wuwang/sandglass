@@ -58,7 +58,7 @@ export function DeliveryHistory({ project, card, notes, close, repeat, recordId,
         const local = m.kind === 'file' || m.kind === 'path';
         const target = targetFor(project.id, m, record?.id);
         return <div key={m.id} className="space-y-2 rounded-[var(--radius-md)] border border-[var(--hairline)] p-3">
-          <FileLabel m={m} stamp={m.sha256 ? { size: m.size!, modified: m.modified! } : local ? '只记录了引用' : null} />
+          <FileLabel m={m} target={{ ...target, copy: !!m.kept }} stamp={m.sha256 ? { size: m.size!, modified: m.modified! } : local ? '只记录了引用' : null} />
           {m.sha256 && <p title={m.sha256} className="select-text truncate font-mono text-[10px] text-[var(--ink-muted)]">SHA-256 · {m.sha256.slice(0, 12)}…{m.sha256.slice(-6)}</p>}
           {local && record && <DeliveryVerification projectId={project.id} receipt={record.id} material={m} />}
           <div className="flex flex-wrap items-center gap-3">

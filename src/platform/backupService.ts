@@ -4,7 +4,7 @@ import type { SandglassSnapshot } from '../domain/types';
 import { todayIso } from '../utils/date';
 
 /** 覆盖性操作前的安全备份 */
-export type SafetyReason = 'import' | 'reset' | 'clear';
+export type SafetyReason = 'import' | 'reset' | 'clear' | 'demo';
 
 export interface BackupEntry {
   name: string;
@@ -21,6 +21,7 @@ const pendingMaterialBackups = new Map<number, Promise<void>>();
 export const backupPayload = (s: SandglassSnapshot) =>
   JSON.stringify(
     {
+      demoSeed: s.demoSeed,
       projects: s.projects,
       tasks: s.tasks,
       focusSessions: s.focusSessions,
@@ -43,6 +44,7 @@ export const SAFETY_LABEL: Record<SafetyReason, string> = {
   import: '恢复备份前',
   reset: '换成演示数据前',
   clear: '清空数据前',
+  demo: '移除演示数据前',
 };
 
 /** 备份文件名 → 给人看的说明 */

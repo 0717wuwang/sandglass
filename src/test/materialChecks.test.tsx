@@ -120,7 +120,8 @@ it('检查中切回窗口会合并复查，避免慢响应盖住后来保存的�
   invoke.mockReturnValueOnce(new Promise<Probe>(r => { finish = r; })).mockResolvedValue(newer);
   render(<MaterialChecks projectId={project.id} onClose={vi.fn()} />);
   await waitFor(() => expect(invoke).toHaveBeenCalledOnce());
-  vi.useFakeTimers();
+  // 只推进重新核对的防抖计时，保留弹窗的真实动画帧。
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   try {
     fireEvent.focus(window);
     fireEvent.focus(window);

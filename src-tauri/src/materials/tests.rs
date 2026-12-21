@@ -278,7 +278,7 @@ fn pdf_renders_only_requested_page_with_count() {
         format!("{data}{xref}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n{offset}\n%%EOF\n"),
     )
     .unwrap();
-    let page = pdf::render(&path, 2).unwrap();
+    let page = pdf::render(&path, 2, false).unwrap();
     assert_eq!(&page[..12], b"\x02\0\0\0\x89PNG\r\n\x1a\n");
     let mut reader = png::Decoder::new(std::io::Cursor::new(&page[4..]))
         .read_info()
@@ -295,5 +295,10 @@ fn pdf_renders_only_requested_page_with_count() {
     // 60 × 90 的实心块应覆盖 240 × 180 纸张的 1/8，不能仅检查画布大小。
     let coverage = red as f64 / (info.width * info.height) as f64;
     assert!((0.12..0.13).contains(&coverage), "page coverage {coverage}");
-    assert_eq!(pdf::render(&path, 3), Err(Failure::Changed));
+    let small = pdf::render(&path, 2, true).unwrap();
+    let preview = png::Decoder::new(std::io::Cursor::new(&small[4..]))
+        .read_info()
+        .unwrap();
+    assert_eq!(preview.info().size(), (800, 600));
+    assert_eq!(pdf::render(&path, 3, false), Err(Failure::Changed));
 }

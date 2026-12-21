@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSeedSnapshot } from '../data/seed';
 import { sandglassRepository } from '../data/repository';
-import { IDLE_TIMER } from '../platform/timerService';
+import { IDLE_TIMER, timerService } from '../platform/timerService';
 import { backupService } from '../platform/backupService';
 import { useSandglassStore } from '../store/useSandglassStore';
 
@@ -56,6 +56,24 @@ afterEach(() => {
 });
 
 describe('R6 覆盖前的安全备份', () => {
+  it.each(['clearAllData', 'resetDemoData'] as const)('%s 不覆盖正在计时、已暂停或尚未补记的专注', async action => {
+    const timer = timerService();
+    const active = { ...IDLE_TIMER, startedAt: 123, taskId: seed.tasks[0].id };
+    vi.spyOn(timer, 'get').mockResolvedValueOnce({ ...active, running: true }).mockResolvedValueOnce(active);
+    for (let i = 0; i < 2; i++) {
+      expect(await confirming(store()[action])).toBe(false);
+      expect(store().toast).toContain('专注');
+    }
+    expect(files.size).toBe(0);
+    vi.spyOn(timer, 'unconfirmed').mockResolvedValueOnce([{
+      id: 'late', mode: 'stopwatch', taskId: seed.tasks[0].id, startedAt: 123, endedAt: 60123, elapsedSeconds: 60,
+      distractions: 0, distractionReasons: [], auto: false,
+    }]);
+    expect(await confirming(store()[action])).toBe(false);
+    expect(store().projects).toBe(seed.projects);
+    expect(sandglassRepository.save).not.toHaveBeenCalled();
+  });
+
   it('迁移交付材料前只为同一旧快照备份一次，原始 JSON 和写入失败可核对', async () => {
     const list = vi.spyOn(backupService, 'list').mockImplementation(async () =>
       Array.from(files, ([name, contents]) => ({ name, size: contents.length, modifiedMs: Date.now() })));

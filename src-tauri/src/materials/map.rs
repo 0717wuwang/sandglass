@@ -2,6 +2,8 @@
 use super::*;
 use tauri_plugin_dialog::DialogExt;
 
+static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 fn registry(window: &WebviewWindow) -> Result<PathBuf, Failure> {
     if window.label() != "main" {
         return Err(Failure::Outside);
@@ -36,7 +38,6 @@ fn update(
     previous: Option<String>,
     picked: Option<PathBuf>,
 ) -> Result<Vec<String>, Failure> {
-    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _guard = LOCK.lock().map_err(|_| Failure::Unreadable)?;
     let mut roots = read(file)?;
     if let Some(old) = previous {
@@ -59,6 +60,16 @@ fn update(
     tmp.as_file().sync_all()?;
     tmp.persist(file).map_err(|e| Failure::from(e.error))?;
     Ok(roots)
+}
+
+// 只撤销流沙记录的入口。目录可能已离线，也不需要读取或遍历原目录。
+fn clear_roots(file: &Path) -> Result<(), Failure> {
+    let _guard = LOCK.lock().map_err(|_| Failure::Unreadable)?;
+    match fs::remove_file(file) {
+        Ok(()) => Ok(()),
+        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(err) => Err(err.into()),
+    }
 }
 
 pub(super) async fn resolve(window: &WebviewWindow, target: &Target) -> Result<PathBuf, Failure> {
@@ -88,6 +99,7 @@ pub enum Operation {
     List,
     Pick,
     Remove,
+    Clear,
 }
 
 #[tauri::command]
@@ -115,7 +127,15 @@ pub async fn file_map_roots(
             };
             Some(folder.into_path().map_err(|_| Failure::Outside)?)
         }
-        _ if previous.is_some() => None,
+        Operation::Clear => {
+            let _write = crate::updater::WRITES.read().await;
+            return blocking(move || {
+                clear_roots(&file)?;
+                Ok(Some(Vec::new()))
+            })
+            .await;
+        }
+        Operation::Remove if previous.is_some() => None,
         _ => return Err(Failure::Outside),
     };
     let _write = crate::updater::WRITES.read().await;
@@ -125,6 +145,28 @@ pub async fn file_map_roots(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn clearing_map_revokes_all_roots_without_touching_originals() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("file-map.json");
+        let a = dir.path().join("图纸");
+        let b = dir.path().join("参考");
+        fs::create_dir(&a).unwrap();
+        fs::create_dir(&b).unwrap();
+        fs::write(a.join("原件.png"), b"original").unwrap();
+        update(&file, None, Some(a.clone())).unwrap();
+        let roots = update(&file, None, Some(b.clone())).unwrap();
+        assert_eq!(roots.len(), 2);
+        clear_roots(&file).unwrap();
+        clear_roots(&file).unwrap();
+        assert!(read(&file).unwrap().is_empty());
+        for root in roots {
+            assert_eq!(check(&file, &root, ""), Err(Failure::Outside));
+        }
+        assert_eq!(fs::read(a.join("原件.png")).unwrap(), b"original");
+        assert!(b.is_dir());
+    }
 
     #[test]
     fn grant_is_exact_deduplicated_and_revocable_without_deleting_files() {

@@ -150,7 +150,7 @@ export function Onboarding() {
               从哪里开始？
             </motion.h1>
             <motion.p variants={tm.item} className="mt-2 max-w-[460px] text-[13px] leading-relaxed" style={{ color: 'var(--ink-secondary)' }}>
-              示例里有几条论文、开发与交付项目，适合先摸一遍各个页面；熟悉之后可以在「设置 → 危险区」一键清空。
+              示例包含项目、任务、笔记和到期事项。之后可以在「设置」里只移除演示数据，保留自己添加的内容。
             </motion.p>
 
             <motion.div variants={tm.item} className="mt-6 grid w-full grid-cols-1 gap-2.5 sm:grid-cols-2">

@@ -1,5 +1,6 @@
 import { pathForDisplay } from '../domain/localPath';
 import { useMaterialThumbnail } from './useMaterialThumbnail';
+import { materialPeek } from './materialPeekTrigger';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Check, FileText, FolderOpen, LoaderCircle, Search, X } from 'lucide-react';
 import { ProjectLinkKind } from './ProjectLinkKind';
@@ -44,6 +45,7 @@ export function DeliveryPreview({ target, kind, label, children }: {
   const open = kind === 'folder' || kind === 'link' || !!folder;
   return <>
     <button type="button" aria-label={label} title={label} className={children ? 'group relative block h-full w-full' : 'sg-link text-xs'}
+      onPointerEnter={materialPeek(target, open || !!pending || !!selection)}
       disabled={!!pending} onClick={e => {
         if (kind === 'link') { setError(false); void desktopBridge.openExternal(target.root).catch(() => setError(true)); }
         else void read(e.currentTarget, '', open ? 'open' : 'inspect');
@@ -60,11 +62,12 @@ export function DeliveryPreview({ target, kind, label, children }: {
   </>;
 }
 
-export function FileLabel({ m, stamp }: { m: DeliveryMaterial; stamp?: FileStamp | null | string }) {
+export function FileLabel({ m, stamp, target }: { m: DeliveryMaterial; stamp?: FileStamp | null | string; target: MaterialTarget }) {
   const local = m.kind !== 'link';
   const file = local ? materialName(m.kind, m.value) : m.name;
   const dir = local ? pathForDisplay(m.value).slice(0, -file.length).replace(/\/$/, '') || '/' : m.value;
-  return <span className="block min-w-0 flex-1 space-y-0.5 text-left">
+  return <span className="block min-w-0 flex-1 space-y-0.5 text-left"
+    onPointerEnter={materialPeek(target, !local || m.kind === 'folder' || stamp === null)}>
     <span className="block truncate text-[13px] font-semibold" title={m.name}>{file}</span>
     <bdi dir="rtl" className="block truncate text-left text-[11.5px] text-[var(--ink-secondary)]" title={m.value}><bdi dir="ltr">{dir}</bdi></bdi>
     <span className="block text-[11px] text-[var(--ink-muted)]">
@@ -90,7 +93,7 @@ export function DeliveryChoice({ projectId, m, stamp, grid, selected, kept, pick
       </DeliveryPreview>
     </div>
     <button type="button" role="checkbox" aria-label={'定稿 · ' + m.name + ' · ' + m.value} aria-checked={selected} onClick={pick}
-      className="flex min-w-0 flex-1 items-center gap-2 text-left"><Mark checked={selected} /><FileLabel m={m} stamp={stamp} /></button>
+      className="flex min-w-0 flex-1 items-center gap-2 text-left"><Mark checked={selected} /><FileLabel m={m} stamp={stamp} target={targetFor(projectId, m)} /></button>
     <div className={'flex items-center gap-2 text-[11.5px] ' + (!grid ? '@max-[460px]:basis-full justify-end' : 'justify-between')}>
       {selected ? <>
         <span className="font-semibold text-[var(--accent-ink)]">定稿</span>

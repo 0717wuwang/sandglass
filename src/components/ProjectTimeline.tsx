@@ -54,7 +54,7 @@ function ReceiptPreview({ project, receipt, file }: { project: Project; receipt:
         </span>
       </DeliveryPreview>
     </div>}
-    <FileLabel m={file} stamp={(file.size != null ? deliverySize(file.size) + ' · ' : '') +
+    <FileLabel m={file} target={targetFor(project.id, file, receipt.id, copy)} stamp={(file.size != null ? deliverySize(file.size) + ' · ' : '') +
       (copy ? '交付副本' : picture ? '预览为当前原件，未留副本' : '仅记引用')} />
   </div>;
 }

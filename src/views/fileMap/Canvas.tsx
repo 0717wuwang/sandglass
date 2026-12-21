@@ -1,6 +1,7 @@
 import { memo, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { ChevronsDownUp, File, FileImage, FileSpreadsheet, FileText, FileVideo, Folder, FolderOpen, Link2, Maximize, Minus, Plus, Presentation, RotateCcw } from 'lucide-react';
 import { useTargetThumbnail } from '../../components/useMaterialThumbnail';
+import { materialPeek } from '../../components/materialPeekTrigger';
 import { imageFormat } from '../../domain/delivery';
 import { arrange, wire, type Box } from './layout';
 import { kindOf, pathAt, type Camera, type Point, type Root, type Row, type Settings } from './model';
@@ -32,6 +33,7 @@ const Node = memo(function Node({ root, row, list, picked, select, toggle, more,
     title={row.name} onClick={() => more(row.relative)}>{row.action === 'retry' && '重试 · '}{row.name}</button>;
   return <div className="fm-node" data-folder={row.folder} data-selected={picked} data-root={!row.depth}>
     <button type="button" data-drag-node={row.key} title={path} aria-label={row.name} aria-pressed={picked}
+      onPointerEnter={materialPeek({ ...root, relative: row.relative }, row.folder)}
       className="fm-label" onDoubleClick={() => activate(row)}
       onClick={e => select(row.relative, e.detail > 0)}>
       {!row.folder && imageFormat(row.name) && <Picture row={row} root={root}/>}
@@ -117,7 +119,7 @@ export function Canvas({ rows, state, setState, ...props }: Props) {
     el.addEventListener('wheel', wheel, { passive: false });
     return () => el.removeEventListener('wheel', wheel);
   });
-  return <div ref={area} className={list ? 'fm-list' : 'fm-area'} aria-label="文件地图" role="region"
+  return <div ref={area} className={list ? 'fm-list' : 'fm-area'} data-map-mode={mode} aria-label="文件地图" role="region"
     onPointerDown={e => {
       suppress.current = false;
       if (list || e.button !== 0) return;

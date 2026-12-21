@@ -5,6 +5,7 @@ import { Dialog } from '../../components/Dialog';
 import { Select } from '../../components/Select';
 import { MaterialNameHint } from '../projects/MaterialNameHint';
 import { MaterialPreview } from '../projects/MaterialPreview';
+import { materialPeek } from '../../components/materialPeekTrigger';
 import { useMaterialBrowser } from '../projects/useMaterialBrowser';
 import { materialName, projectMaterials, sameTargetMaterial } from '../../domain/deliverables';
 import type { Deliverable, Project } from '../../domain/types';
@@ -109,6 +110,7 @@ export function Details({ root, row, context, focus, close, add, previewRef }: S
   useDialogEscape(!link && !browser.selection, close);
   const origin = { label: '文件地图' };
   const preview = (el: HTMLElement) => void browser.read(el, relative);
+  const peek = materialPeek({ ...root, relative }, row.folder);
   const usageRow = (usage: Usage, card?: Deliverable) => {
     const { project, item } = usage;
     const label = card ? stage(project, card) + ' / ' + card.title : '项目资料';
@@ -126,9 +128,9 @@ export function Details({ root, row, context, focus, close, add, previewRef }: S
     </div>;
   };
   return <aside className="fm-details" aria-label="资料详情">
-    <div className="flex items-center gap-2"><FileIcon row={row} size={18}/><h2 className="min-w-0 flex-1 break-all text-sm font-semibold">{row.name}</h2>
+    <div className="flex items-center gap-2"><FileIcon row={row} size={18}/><h2 onPointerEnter={peek} className="min-w-0 flex-1 break-all text-sm font-semibold">{row.name}</h2>
       <button type="button" aria-label="关闭详情" className="fm-tool" onClick={close}><X size={15}/></button></div>
-    {!row.folder && imageFormat(row.name) && <button type="button" className="mt-3 w-full" aria-label="放大预览" onClick={e => preview(e.currentTarget)}><Picture row={row} root={root}/></button>}
+    {!row.folder && imageFormat(row.name) && <button type="button" className="mt-3 w-full" aria-label="放大预览" onPointerEnter={peek} onClick={e => preview(e.currentTarget)}><Picture row={row} root={root}/></button>}
     <p title={path} className="fm-source my-3 select-text break-all text-[11.5px] text-[var(--ink-secondary)]">{relative ? path.slice(0, -row.name.length) : path}</p>
     <div className="fm-actions">
       {row.folder ? <button type="button" onClick={focus}><Focus size={14}/>聚焦</button> :

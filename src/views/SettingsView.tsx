@@ -19,6 +19,7 @@ import { NavSettings } from '../components/NavSettings';
 import { SettingsToc } from '../components/SettingsToc';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { snapshotForBackup } from '../store/persistence';
+import { demoCleanup } from '../data/demoCleanup';
 import { buildIcsExport } from '../utils/artifactExport';
 import { todayIso } from '../utils/date';
 import { MotifIcon } from '../components/MotifIcon';
@@ -221,6 +222,7 @@ function AppUpdateRow({ className }: { className: string }) {
 
 export function SettingsView() {
   const {
+    demoSeed,
     projects,
     tasks,
     focusSessions,
@@ -239,6 +241,7 @@ export function SettingsView() {
     setPomodoroMinutes,
     importSnapshot,
     resetDemoData,
+    removeDemoData,
     clearAllData,
     showToast,
   } = useSandglassStore();
@@ -254,9 +257,10 @@ export function SettingsView() {
   );
 
   const snapshot = useMemo(
-    () => ({ projects, tasks, focusSessions, dailyReviews, dayGrades, notes, dueItems, activity, settings }),
-    [projects, tasks, focusSessions, dailyReviews, dayGrades, notes, dueItems, activity, settings],
+    () => ({ demoSeed, projects, tasks, focusSessions, dailyReviews, dayGrades, notes, dueItems, activity, settings }),
+    [demoSeed, projects, tasks, focusSessions, dailyReviews, dayGrades, notes, dueItems, activity, settings],
   );
+  const canRemoveDemo = useMemo(() => !!demoCleanup(snapshot), [snapshot]);
   // 和每次保存写进数据库的是同一份
   const dataSize = useMemo(() => formatSize(new TextEncoder().encode(JSON.stringify(snapshot)).length), [snapshot]);
 
@@ -587,15 +591,23 @@ export function SettingsView() {
         </Row>
       </Section>
 
+      {canRemoveDemo && <section className="sg-l1 mt-5 px-4 py-1">
+        <Row label="只移除演示数据" hint="先核对清单。你添加的内容会保留，有改动或被引用的示例项目也会整组保留">
+          <button type="button" onClick={() => void removeDemoData()} className={quietBtn}>
+            查看移除清单
+          </button>
+        </Row>
+      </section>}
+
       {/* ==================== 危险区 ==================== */}
       <section className="mt-2 rounded-[var(--radius-lg)] px-4 py-1" style={{ border: '1px solid color-mix(in srgb, var(--danger) 35%, transparent)' }}>
-        <Row label="恢复演示数据" hint="用示例项目覆盖当前数据，建议先导出备份">
+        <Row label="恢复演示数据" hint="用整套示例覆盖当前工作台，包括你添加的内容">
           <button type="button" onClick={() => void resetDemoData()} className={quietBtn} style={{ color: 'var(--ink-secondary)' }}>
             <RotateCcw size={13} />
             恢复演示
           </button>
         </Row>
-        <Row label="清空全部数据" hint="删除所有项目、任务与记录，无法撤销">
+        <Row label="清空工作台" hint="删除全部项目、任务、笔记、到期事项与记录。保留设置和本地原文件">
           <button
             type="button"
             onClick={() => void clearAllData()}
@@ -603,7 +615,7 @@ export function SettingsView() {
             style={{ color: 'var(--danger)' }}
           >
             <Trash2 size={13} />
-            清空数据
+            清空工作台数据
           </button>
         </Row>
       </section>

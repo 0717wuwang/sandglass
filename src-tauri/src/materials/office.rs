@@ -38,6 +38,49 @@ pub(super) fn preview(path: &Path, kind: &str) -> Result<ResultView, Failure> {
     }
 }
 
+// 悬停只取 Office 内嵌的封面。没有封面时返回正文开头或第一张幻灯片的 UTF-8 摘录。
+pub(super) fn peek(path: &Path, kind: &str) -> Result<Vec<u8>, Failure> {
+    let data = read_package(File::open(path)?)?;
+    let mut zip = archive(&data)?;
+    for ext in ["jpeg", "jpg", "png"] {
+        let Ok(entry) = zip.by_name(&format!("docProps/thumbnail.{ext}")) else {
+            continue;
+        };
+        if entry.size() > MB as u64 {
+            continue;
+        }
+        let mut bytes = Vec::new();
+        entry.take(MB as u64 + 1).read_to_end(&mut bytes)?;
+        if bytes.len() <= MB
+            && (bytes.starts_with(b"\xff\xd8\xff") || bytes.starts_with(b"\x89PNG\r\n\x1a\n"))
+        {
+            return Ok(bytes);
+        }
+    }
+    let name = if kind == "pptx" {
+        slides(&mut zip)?
+            .into_iter()
+            .next()
+            .ok_or(Failure::OfficeInvalid)?
+    } else {
+        "word/document.xml".to_owned()
+    };
+    let source = xml(&mut zip, &name)?;
+    let doc = parse(&source)?;
+    let mut text = String::new();
+    for node in doc.descendants().filter(|n| n.is_element()) {
+        match node.tag_name().name() {
+            "p" | "br" => text.push('\n'),
+            "t" => text.extend(node.text().unwrap_or("").chars().take(400)),
+            _ => continue,
+        }
+        if text.len() >= 1200 {
+            break;
+        }
+    }
+    Ok(text.trim().as_bytes().to_vec())
+}
+
 fn read_package(file: File) -> Result<Vec<u8>, Failure> {
     if file.metadata()?.len() > MAX_INPUT as u64 {
         return Err(Failure::OfficeLimit);

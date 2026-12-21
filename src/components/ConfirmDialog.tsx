@@ -1,20 +1,25 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { AlertTriangle } from 'lucide-react';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { isImeKey } from '../utils/ime';
+import { Mark } from './DeliveryMaterial';
 
 /**
  * 全局二次确认。由 store.requestConfirm() 驱动，叠在任务弹窗等其他浮层之上；
- * Esc 只关闭自己（捕获阶段拦截，不会连带关闭下层弹窗），Enter 确认。
+ * Esc 只关闭自己。危险操作只接受确认按钮上的回车。
  */
 export function ConfirmDialog() {
   const confirm = useSandglassStore((s) => s.confirmDialog);
   const resolveConfirm = useSandglassStore((s) => s.resolveConfirm);
   const cancelRef = useRef<HTMLButtonElement>(null);
+  const confirmRef = useRef<HTMLButtonElement>(null);
+  const optionRef = useRef<HTMLButtonElement>(null);
+  const [checked, setChecked] = useState(false);
 
   useEffect(() => {
     if (!confirm) return;
+    setChecked(false);
     cancelRef.current?.focus();
     const onKeyDown = (e: KeyboardEvent) => {
       if (isImeKey(e)) return;
@@ -22,10 +27,20 @@ export function ConfirmDialog() {
         e.preventDefault();
         e.stopImmediatePropagation();
         resolveConfirm(false);
-      } else if (e.key === 'Enter') {
+      } else if (e.key === 'Tab') {
+        const controls = [optionRef.current, cancelRef.current, confirmRef.current].filter((b): b is HTMLButtonElement => !!b);
+        if (!controls.length) return;
         e.preventDefault();
         e.stopImmediatePropagation();
-        resolveConfirm(!(confirm.cancelLabel && e.target === cancelRef.current));
+        const at = controls.findIndex(b => b === document.activeElement);
+        controls[at < 0 ? 0 : (at + (e.shiftKey ? -1 : 1) + controls.length) % controls.length].focus();
+      } else if (e.key === 'Enter' && e.target !== optionRef.current) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (confirm.danger && e.target !== confirmRef.current) {
+          if (e.target === cancelRef.current) resolveConfirm(false);
+          else cancelRef.current?.focus();
+        } else resolveConfirm(!(confirm.cancelLabel && e.target === cancelRef.current));
       }
     };
     window.addEventListener('keydown', onKeyDown, true);
@@ -74,12 +89,26 @@ export function ConfirmDialog() {
                   {confirm.title}
                 </h2>
                 {confirm.message && (
-                  <p className="mt-1.5 max-h-[45vh] overflow-y-auto break-words text-[13px] leading-relaxed" style={{ color: 'var(--ink-secondary)' }}>
+                  <p className="mt-1.5 max-h-[45vh] overflow-y-auto whitespace-pre-line break-words text-[13px] leading-relaxed" style={{ color: 'var(--ink-secondary)' }}>
                     {confirm.message}
                   </p>
                 )}
               </div>
             </div>
+            {confirm.option && (
+              <button type="button" ref={optionRef} role="checkbox" aria-checked={checked}
+                aria-label={confirm.option.label} aria-describedby="confirm-option-hint"
+                className="mt-4 flex w-full items-baseline gap-2.5 rounded-[var(--radius-md)] bg-[var(--badge-bg)] p-3 text-left hover:bg-[var(--bg-hover)]"
+                onClick={() => {
+                  setChecked(!checked);
+                  confirm.option?.onChange(!checked);
+                }}>
+                <span className="mt-0.5 self-start"><Mark checked={checked} /></span>
+                <span className="text-[13px] font-medium">{confirm.option.label}
+                  <span id="confirm-option-hint" className="mt-1 block text-xs font-normal leading-relaxed text-[var(--ink-secondary)]">{confirm.option.hint}</span>
+                </span>
+              </button>
+            )}
             <div className="mt-5 flex justify-end gap-2">
               <button
                 ref={cancelRef}
@@ -92,6 +121,7 @@ export function ConfirmDialog() {
                 {confirm.cancelLabel ?? '取消'}
               </button>
               <button
+                ref={confirmRef}
                 type="button"
                 onClick={() => resolveConfirm(true)}
                 title={confirm.confirmLabel}

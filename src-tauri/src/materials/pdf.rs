@@ -7,7 +7,7 @@ use objc2_core_graphics::{
 use std::path::Path;
 
 // 仅解码当前页。返回 4 字节小端总页数，后接 PNG，界面和翻页都由流沙负责。
-pub fn render(path: &Path, page_number: usize) -> Result<Vec<u8>, Failure> {
+pub fn render(path: &Path, page_number: usize, peek: bool) -> Result<Vec<u8>, Failure> {
     std::fs::File::open(path)?;
     let url = CFURL::from_file_path(path).ok_or(Failure::Unreadable)?;
     let doc = CGPDFDocument::with_url(Some(&url)).ok_or(Failure::Unreadable)?;
@@ -27,9 +27,10 @@ pub fn render(path: &Path, page_number: usize) -> Result<Vec<u8>, Failure> {
     if CGPDFPage::rotation_angle(Some(&page)) % 180 != 0 {
         std::mem::swap(&mut w, &mut h);
     }
-    let scale = (1600.0 / w).min(2200.0 / h);
-    let width = ((w * scale).round() as usize).clamp(1, 1600);
-    let height = ((h * scale).round() as usize).clamp(1, 2200);
+    let (max_w, max_h) = if peek { (800, 800) } else { (1600, 2200) };
+    let scale = (max_w as f64 / w).min(max_h as f64 / h);
+    let width = ((w * scale).round() as usize).clamp(1, max_w);
+    let height = ((h * scale).round() as usize).clamp(1, max_h);
     let rect = CGRect::new(
         CGPoint::new(0.0, 0.0),
         CGSize::new(w, h),

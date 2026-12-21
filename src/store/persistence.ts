@@ -3,6 +3,7 @@ import { EMPTY_WORK_CONTEXT } from './projectHandoff';
 import { activitySetter } from './activity';
 import { normalizeSnapshot, sandglassRepository } from '../data/repository';
 import { createSeedSnapshot } from '../data/seed';
+import { demoCleanup } from '../data/demoCleanup';
 import { withDayGrade } from '../domain/grade';
 import { uid } from '../domain/taskPatch';
 import { computeTodayStats } from '../domain/telemetry';
@@ -10,6 +11,7 @@ import { applyWindowOp, replayWindowOps, type WindowOp, type WindowOpBody } from
 import type { CompletedFocus, FocusSession, SandglassSnapshot } from '../domain/types';
 import { currentWindowLabel, desktopBridge } from '../platform/desktop';
 import { backupService, RESTORE_ACTIVE_TIMER, type SafetyReason } from '../platform/backupService';
+import { clearFileMapRecords, clearMaterialThumbnails } from '../platform/materials';
 import { timerIsActive, timerService } from '../platform/timerService';
 import type { GetStore, PersistenceActions, SandglassStore, SetStore } from './types';
 
@@ -19,6 +21,7 @@ const isPopoverWriter = () => currentWindowLabel() === 'popover';
 
 function extractSnapshot(s: SandglassStore): SandglassSnapshot {
   return {
+    demoSeed: s.demoSeed,
     projects: s.projects,
     tasks: s.tasks,
     focusSessions: s.focusSessions,
@@ -124,11 +127,12 @@ export function createPersistence(set: SetStore, get: GetStore) {
   function overwriteWithBackup(reason: SafetyReason, replace: () => void) {
     return withOutbox(async () => {
       try {
-        const timer = reason === 'import' ? timerService() : null;
-        const before = timer && await timer.get();
-        if (before && timerIsActive(before)) return { backupError: RESTORE_ACTIVE_TIMER };
+        const timer = timerService();
+        const timerWarning = reason === 'import' ? RESTORE_ACTIVE_TIMER : '请先结束并保存本轮专注，再重试';
+        const before = await timer.get();
+        if (timerIsActive(before)) return { backupError: timerWarning };
         await drainPendingOps();
-        if (timer) {
+        if (reason === 'import' || reason === 'demo' || pendingFocusConfirms.size) {
           // 刚结束的轮次可能还在防抖保存中，先和原任务一起落盘。
           await get().flushPersist(true);
           const recorded = get().focusSessions;
@@ -136,15 +140,16 @@ export function createPersistence(set: SetStore, get: GetStore) {
         }
         const snapshot = await snapshotForBackup(get);
         await backupService.safety(reason, snapshot);
-        if (timer && before) {
-          const pending = await timer.unconfirmed();
-          // 菜单栏可能刚把专注从原生暂存交给队列，仍须按原任务归属补写。
-          const queuedFocus = (await sandglassRepository.readOps()).some((op) => op.kind === 'focus.record');
-          const latest = await timer.get();
-          if (timerIsActive(latest)) return { backupError: RESTORE_ACTIVE_TIMER };
-          if (latest.revision !== before.revision || pending.length || queuedFocus) {
-            return { backupError: '备份期间专注记录有更新，请稍后重试恢复备份' };
-          }
+        // 菜单栏可能刚把专注从原生暂存交给队列，仍须按原任务归属补写。
+        const pending = await timer.unconfirmed();
+        const queued = await sandglassRepository.readOps();
+        const latest = await timer.get();
+        if (reason === 'demo' && queued.length) {
+          return { backupError: '快捷面板有新改动，请重新核对移除清单' };
+        }
+        if (timerIsActive(latest)) return { backupError: timerWarning };
+        if (latest.revision !== before.revision || pending.length || queued.some(op => op.kind === 'focus.record')) {
+          return { backupError: '备份期间专注记录有更新，请稍后重试' };
         }
         // 主窗口的编辑不走菜单栏队列。备份写盘期间有编辑时，保留它并取消覆盖。
         const current = get();
@@ -256,6 +261,7 @@ export function createPersistence(set: SetStore, get: GetStore) {
         set((state) => ({
           phase: 'ready',
           error: null,
+          demoSeed: snap.demoSeed,
           projects: snap.projects,
           tasks: snap.tasks,
           focusSessions: snap.focusSessions,
@@ -372,6 +378,7 @@ export function createPersistence(set: SetStore, get: GetStore) {
       // 覆盖前先给当前数据存一份，恢复错了还能找回；存不下就不导入
       const { backupError, saveError } = await overwriteWithBackup('import', () => {
         const normalized = normalizeSnapshot({
+          demoSeed: raw.demoSeed,
           activity: raw.activity,
           projects: raw.projects,
           tasks: raw.tasks,
@@ -388,13 +395,49 @@ export function createPersistence(set: SetStore, get: GetStore) {
       return error ? { ok: false, error } : { ok: true };
     },
 
+    removeDemoData: async () => {
+      const plan = demoCleanup(get());
+      if (!plan) {
+        get().showToast('没有能安全移除的演示数据');
+        return false;
+      }
+      const ok = await get().requestConfirm({
+        title: '仅移除演示数据？',
+        message: plan.summary + '\n\n保留你新增、修改或关联的内容，以及文件地图和设置。' +
+          (backupService.available() ? '移除前会自动备份工作台。' : '建议先导出备份。'),
+        confirmLabel: '移除演示数据', cancelLabel: '取消', danger: true,
+      });
+      if (!ok) return false;
+      const { backupError, saveError } = await overwriteWithBackup('demo', () => {
+        // 确认期间或菜单栏补写可能让示例成为真实工作的依赖。只用复核后的数据。
+        const s = get();
+        const latest = demoCleanup(s);
+        if (!latest || latest.selection !== plan.selection) throw new Error('数据有变化，请重新核对移除范围');
+        const { projects, tasks, notes, focusSessions, dailyReviews, dueItems, removed } = latest;
+        const status = s.settings.statusBar;
+        set({
+          projects, tasks, notes, focusSessions, dailyReviews, dueItems,
+          selectedProjectId: s.selectedProjectId && removed.has(s.selectedProjectId) ? projects[0]?.id ?? null : s.selectedProjectId,
+          settings: status.pinnedDdlProjectId && removed.has(status.pinnedDdlProjectId)
+            ? { ...s.settings, statusBar: { ...status, pinnedDdlProjectId: null } } : s.settings,
+          demoSeed: undefined, backStack: [], fileMapTarget: undefined,
+        });
+      });
+      if (backupError) {
+        get().showToast(`没有移除演示数据：${backupError}`);
+        return false;
+      }
+      get().showToast(saveError ? `已移除，但${saveError}` : '已移除演示数据，保留你的内容');
+      return !saveError;
+    },
+
     resetDemoData: async () => {
       const ok = await get().requestConfirm({
         title: '用演示数据替换当前全部数据？',
-        message: backupService.available()
-          ? '现有项目、任务、专注记录、笔记与复盘都会被覆盖。替换前会自动存一份备份，可在「设置 › 本地备份」找回。'
-          : '现有项目、任务、专注记录、笔记与复盘都会被覆盖。建议先在上方「导出备份」。',
+        message: '包括你自己添加的项目、任务、专注记录、笔记、复盘和到期事项，都会被示例替换。设置和原文件保留。' +
+          (backupService.available() ? '替换前会自动备份。' : '建议先导出备份。'),
         confirmLabel: '替换为演示数据',
+        cancelLabel: '取消',
         danger: true,
       });
       if (!ok) return false;
@@ -424,7 +467,7 @@ export function createPersistence(set: SetStore, get: GetStore) {
           statusBar: startFresh ? { ...s.settings.statusBar, pinnedDdlProjectId: null } : s.settings.statusBar,
         },
         ...(startFresh
-          ? { ...EMPTY_WORK_CONTEXT, activity: [], pendingActivity: [], projects: [], tasks: [], focusSessions: [], dailyReviews: [], dayGrades: [], notes: [], dueItems: [], selectedProjectId: null }
+          ? { ...EMPTY_WORK_CONTEXT, demoSeed: undefined, activity: [], pendingActivity: [], projects: [], tasks: [], focusSessions: [], dailyReviews: [], dayGrades: [], notes: [], dueItems: [], selectedProjectId: null }
           : {}),
       }));
       const saveError = await saveNow();
@@ -434,17 +477,26 @@ export function createPersistence(set: SetStore, get: GetStore) {
 
     clearAllData: async () => {
       const removed = get().projects.flatMap(p => p.deliverables);
+      let clearMap = false;
       const ok = await get().requestConfirm({
-        title: '清空全部本地数据？',
-        message: backupService.available()
-          ? '所有项目、任务、专注记录、笔记与复盘将被删除，设置保留。清空前会自动存一份备份，可在「设置 › 本地备份」找回。' + copyImpact(get, removed)
-          : '所有项目、任务、专注记录、笔记与复盘将被永久删除，设置保留。此操作无法撤销。',
+        title: '清空工作台数据？',
+        message: '你添加的内容和演示数据都会被删除，包括项目、阶段、交付物、文件关联、任务、笔记、专注记录、复盘、历史评级、改动记录和到期事项（含缴费记录）。\n' +
+          '保留设置和本地原文件。' + (backupService.available()
+            ? '清空前会自动备份工作台，可在「设置 › 本地备份」恢复。' + copyImpact(get, removed)
+            : '此操作无法撤销，建议先导出备份。'),
+        option: {
+          label: '同时清除文件地图记录',
+          hint: '移除常用目录入口、别名和浏览布局。工作台备份不含这些记录，原文件夹不受影响。',
+          onChange: checked => { clearMap = checked; },
+        },
         confirmLabel: '清空',
+        cancelLabel: '取消',
         danger: true,
       });
       if (!ok) return false;
       const { backupError, saveError } = await overwriteWithBackup('clear', () => {
         set({
+          demoSeed: undefined,
           projects: [],
           tasks: [],
           focusSessions: [],
@@ -454,15 +506,28 @@ export function createPersistence(set: SetStore, get: GetStore) {
           dueItems: [],
           activity: [], pendingActivity: [],
           selectedProjectId: null,
+          fileMapTarget: undefined, backStack: [],
+          settings: { ...get().settings, statusBar: { ...get().settings.statusBar, pinnedDdlProjectId: null } },
         });
       });
       if (backupError) {
         get().showToast(`没有清空：${backupError}`);
         return false;
       }
-      get().showToast(saveError ? `已清空，但${saveError}` : '已清空本地数据');
-      if (!saveError) await offerCopyCleanup(get, removed);
-      return !saveError;
+      if (saveError) {
+        get().showToast(`已清空，但${saveError}`);
+        return false;
+      }
+      clearMaterialThumbnails();
+      let mapFailed = false;
+      if (clearMap) {
+        try { await clearFileMapRecords(); }
+        catch { mapFailed = true; }
+      }
+      get().showToast(mapFailed ? '工作台已清空，文件地图记录未完全清除' :
+        clearMap ? '已清空工作台和文件地图记录' : '已清空工作台数据，文件地图记录已保留');
+      await offerCopyCleanup(get, removed);
+      return !mapFailed;
     },
   };
 
