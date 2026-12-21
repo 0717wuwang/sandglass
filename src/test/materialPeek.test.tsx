@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { MaterialPeek } from '../components/MaterialPeek';
-import { materialPeek } from '../components/materialPeekTrigger';
+import { materialItem, materialPeek } from '../components/materialPeekTrigger';
 import { DeliveryPreview } from '../components/DeliveryMaterial';
 import { LocalMaterial } from '../views/projects/LocalMaterial';
 import { clearMaterialThumbnails, loadMaterialThumbnail, thumbnailKey } from '../platform/materials';
@@ -49,8 +49,8 @@ it('只在停留后请求 PDF 首页，保留完整相对路径，Esc 只收起�
     ['delivery_stamp', { target }], ['material_content', { target, page: 1, peek: true }],
   ]);
   expect(card()).toHaveTextContent('平面.PDF');
-  expect(card()).toHaveTextContent('PDF · 1 / 3');
-  expect(card()).not.toBeVisible();
+  expect(card()).toHaveTextContent('PDF · 1.5 KB');
+  expect(card()).toHaveTextContent('1 / 3');
   fireEvent.load(card()!.querySelector('img')!);
   expect(card()).toBeVisible();
   expect(card()).toHaveStyle({ left: '12px', top: '100px' });
@@ -108,6 +108,7 @@ it('留存副本沿用交付记录的授权和缩略图缓存，离开时释放�
   expect(invoke.mock.calls[0][1]).toEqual({ target: copy });
   expect(card()).toHaveTextContent('交付副本 · PNG');
   fireEvent.pointerLeave(button);
+  await advance(250);
   expect(card()).toBeNull();
   expect(revoke).toHaveBeenCalledTimes(1);
 });
@@ -124,12 +125,152 @@ it('超限、失效或已移走的文件不触发完整预览或外部打开', a
   expect(invoke.mock.calls.map(([cmd]) => cmd)).toEqual(Array(3).fill('delivery_stamp'));
 });
 
-it('图片解码失败时让出 Esc 并释放地址', async () => {
+it('图片解码失败时可重试，关闭后让出 Esc 并释放地址', async () => {
   const button = mount();
   fireEvent.pointerEnter(button);
   await advance();
   fireEvent.error(card()!.querySelector('img')!);
+  expect(card()).toHaveTextContent('无法显示图片');
+  fireEvent.click(screen.getByRole('button', { name: '关闭预览' }));
   expect(card()).toBeNull();
   expect(revoke).toHaveBeenCalledTimes(1);
   expect(fireEvent.keyDown(button, { key: 'Escape' })).toBe(true);
+});
+
+it('Markdown 排版可选、跨过间隙可进入浮层阅读，放大后保持打开，回到小窗移开后收起', async () => {
+  const md = { ...target, relative: '说明.md' };
+  invoke.mockImplementation(async cmd => cmd === 'delivery_stamp' ? stamp :
+    { kind: 'text', text: '# 图纸说明\n\n**门洞**宽度', truncated: false });
+  render(<><MaterialPeek/><button onPointerEnter={materialPeek(md)}>说明</button></>);
+  const button = screen.getByText('说明');
+  fireEvent.pointerEnter(button);
+  await advance();
+  expect(screen.getByRole('heading', { name: '图纸说明' })).toBeVisible();
+  fireEvent.pointerLeave(button);
+  await advance(180);
+  fireEvent.pointerEnter(card()!);
+  fireEvent.wheel(screen.getByText('门洞'), { deltaY: 30 });
+  fireEvent.scroll(screen.getByText('门洞'));
+  fireEvent.click(screen.getByText('源码'));
+  await advance(300);
+  expect(card()!.querySelector('pre')).toHaveTextContent('**门洞**');
+  expect(screen.queryByRole('button', { name: /固定/ })).toBeNull();
+  fireEvent.click(screen.getByTitle('放大预览'));
+  fireEvent.pointerLeave(card()!);
+  fireEvent.pointerEnter(button);
+  await advance(500);
+  expect(invoke).toHaveBeenCalledTimes(2);
+  fireEvent.pointerEnter(card()!);
+  fireEvent.click(screen.getByTitle('返回小窗'));
+  expect(card()!.querySelector('pre')).toHaveTextContent('**门洞**');
+  fireEvent.pointerLeave(card()!);
+  await advance(249);
+  expect(card()).toBeVisible();
+  await advance(1);
+  expect(card()).toBeNull();
+});
+
+it('按目录展示顺序切换，跳页和缩放不切文件，移至另一目录的同名文件不会被选中', async () => {
+  const md = { ...target, relative: 'A/说明.md' };
+  const picked = vi.fn();
+  render(<><MaterialPeek/><div data-material-group="directory" onClick={picked}>
+    <button {...materialItem(target, false)}>图纸</button>
+    <button {...materialItem({ ...target, relative: 'B/说明.md' }, false)}>另一份</button>
+    <button {...materialItem({ ...target, relative: 'A/图.mov' }, false)}>视频</button>
+    <button {...materialItem(md, false)}>说明</button>
+  </div></>);
+  const button = screen.getByText('图纸');
+  fireEvent.pointerEnter(button);
+  await advance();
+  fireEvent.pointerEnter(card()!);
+  fireEvent.click(screen.getByLabelText('下一页'));
+  await advance(0);
+  expect(invoke).toHaveBeenLastCalledWith('material_content', { target, page: 2, peek: true }, undefined);
+  fireEvent.click(screen.getByTitle('跳转到页'));
+  const input = screen.getByLabelText('跳转到页');
+  fireEvent.keyDown(input, { key: 'ArrowRight' });
+  fireEvent.change(input, { target: { value: '9' } });
+  fireEvent.keyDown(input, { key: 'Enter' });
+  await advance(0);
+  expect(invoke).toHaveBeenLastCalledWith('material_content', { target, page: 3, peek: true }, undefined);
+  fireEvent.click(screen.getByLabelText('放大'));
+  expect(card()).toHaveTextContent('125%');
+  invoke.mockResolvedValueOnce({ kind: 'text', text: '## 仅此文件', truncated: false });
+  fireEvent.click(screen.getByText('下一份文件'));
+  await advance(0);
+  expect(invoke).toHaveBeenLastCalledWith('inspect_material', { target: md, action: 'inspect', offset: 0 }, undefined);
+  expect(screen.getByText('下一份文件')).toBeDisabled();
+  expect(card()).toHaveTextContent('仅此文件');
+  fireEvent.click(screen.getByText('源码'));
+  fireEvent.click(screen.getByTitle('放大预览'));
+  expect(card()!.querySelector('pre')).toHaveTextContent('## 仅此文件');
+  fireEvent.click(screen.getByTitle('返回小窗'));
+  act(() => screen.getByText('上一份文件').focus());
+  fireEvent.keyDown(document.activeElement!, { key: 'ArrowLeft' });
+  await advance(0);
+  expect(card()).toHaveTextContent('平面.PDF');
+  expect(picked).not.toHaveBeenCalled();
+});
+
+it('跨过相邻文件抵达浮层时取消候选，原件和留存副本可对照且只允许另存副本', async () => {
+  const original = { ...target, root: '/规划.md', relative: '', receipt: 'r', mapRoot: false, copy: false };
+  const copy = { ...original, copy: true };
+  invoke.mockImplementation(async name => name === 'delivery_stamp' ? stamp : { kind: 'text', text: '正文', truncated: false });
+  render(<><MaterialPeek/><div data-material-group="">
+    <button {...materialItem(original, false)}>原件</button>
+    <button {...materialItem(copy, false)}>留存</button>
+  </div></>);
+  const first = screen.getByText('原件');
+  const second = screen.getByText('留存');
+  fireEvent.pointerEnter(first);
+  await advance();
+  fireEvent.pointerLeave(first);
+  fireEvent.pointerEnter(second);
+  await advance(80);
+  fireEvent.pointerLeave(second);
+  fireEvent.pointerEnter(card()!);
+  await advance();
+  expect(invoke).toHaveBeenCalledTimes(2);
+  fireEvent.click(screen.getByText('下一份文件'));
+  await advance(0);
+  expect(card()).toHaveTextContent('交付副本');
+  expect(screen.queryByLabelText('用默认应用打开')).toBeNull();
+  fireEvent.click(screen.getByLabelText('另存副本'));
+  expect(invoke).toHaveBeenLastCalledWith('inspect_material', { target: copy, action: 'saveCopy', offset: 0 }, undefined);
+});
+
+it('快速移入时，即使原文件的原生离开事件晚到也不会收起', async () => {
+  const anchor = mount();
+  fireEvent.pointerEnter(anchor);
+  await advance();
+  const panel = card()!;
+  fireEvent.pointerEnter(panel);
+  fireEvent.pointerLeave(anchor, { relatedTarget: panel.querySelector('img') });
+  await advance(300);
+  expect(card()).toBe(panel);
+  fireEvent.pointerLeave(panel);
+  await advance(250);
+  expect(card()).toBeNull();
+});
+
+it('切到下一份时丢弃晚到的读取结果，原始文件没有被勾选或打开', async () => {
+  let finish!: (value: unknown) => void;
+  invoke.mockResolvedValueOnce(stamp)
+    .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
+    .mockResolvedValueOnce({ kind: 'text', text: '第二份', truncated: false });
+  const pick = vi.fn();
+  render(<><MaterialPeek/><div data-material-group="" onClick={pick}>
+    {['甲/配置.ts', '乙/配置.ts'].map(relative => <button key={relative} {...materialItem({ ...target, relative }, false)}>{relative}</button>)}
+  </div></>);
+  fireEvent.pointerEnter(screen.getByText('甲/配置.ts'));
+  await advance();
+  fireEvent.pointerEnter(card()!);
+  fireEvent.click(screen.getByText('下一份文件'));
+  await advance(0);
+  await act(async () => { finish({ kind: 'text', text: '第一份', truncated: false }); });
+  expect(card()).toHaveTextContent('乙/');
+  expect(card()).toHaveTextContent('第二份');
+  expect(card()).not.toHaveTextContent('第一份');
+  expect(pick).not.toHaveBeenCalled();
+  expect(invoke.mock.calls.slice(1).map(([, args]) => args.action)).toEqual(['inspect', 'inspect']);
 });

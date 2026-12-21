@@ -5,7 +5,7 @@ import { Dialog } from '../../components/Dialog';
 import { ChevronRight, ExternalLink, FileText, FolderOpen, LoaderCircle } from 'lucide-react';
 import { Mark } from '../../components/DeliveryMaterial';
 import { useMaterialThumbnail } from '../../components/useMaterialThumbnail';
-import { materialPeek } from '../../components/materialPeekTrigger';
+import { materialItem } from '../../components/materialPeekTrigger';
 import { deliverySize, deliveryTime, imageType } from '../../domain/delivery';
 import type { NavigationOrigin } from '../../store/types';
 import type { Material } from '../../domain/deliverables';
@@ -73,8 +73,8 @@ function BoundMaterial({ origin, deliverableId, projectId, item, menu, settings,
   return <div className={'min-w-0 text-[12.5px]' + (preview ? ' sg-material-row' : '')}
     data-picked={preview?.selected} data-grid={preview?.grid} data-image={!!picture}>
     <div className="group/material flex min-w-0 items-center gap-1.5 rounded-[var(--radius-sm)] hover:bg-[var(--bg-hover)]">
-      <button type="button" ref={trigger} aria-label={preview ? item.label : undefined} role={menu ? 'menuitem' : undefined} title={item.path}
-        onPointerEnter={materialPeek(target, isFolder || expanded || !!selection)}
+      <button type="button" aria-label={preview ? item.label : undefined} role={menu ? 'menuitem' : undefined} title={item.path}
+        {...materialItem(target, isFolder || expanded || !!selection, trigger)}
         id={settings ? 'project-material-' + item.id : undefined} data-source={item.id}
         aria-expanded={isFolder ? expanded : undefined} aria-busy={!!pending}
         className={'flex min-h-7 min-w-0 flex-1 items-center gap-2 text-left hover:text-[var(--accent-ink)]' + (menu ? ' sg-menu-item' : '')}

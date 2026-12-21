@@ -1,6 +1,6 @@
 import { pathForDisplay } from '../domain/localPath';
 import { useMaterialThumbnail } from './useMaterialThumbnail';
-import { materialPeek } from './materialPeekTrigger';
+import { materialItem, materialPeek } from './materialPeekTrigger';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Check, FileText, FolderOpen, LoaderCircle, Search, X } from 'lucide-react';
 import { ProjectLinkKind } from './ProjectLinkKind';
@@ -45,7 +45,7 @@ export function DeliveryPreview({ target, kind, label, children }: {
   const open = kind === 'folder' || kind === 'link' || !!folder;
   return <>
     <button type="button" aria-label={label} title={label} className={children ? 'group relative block h-full w-full' : 'sg-link text-xs'}
-      onPointerEnter={materialPeek(target, open || !!pending || !!selection)}
+      {...materialItem(target, open || !!pending || !!selection)}
       disabled={!!pending} onClick={e => {
         if (kind === 'link') { setError(false); void desktopBridge.openExternal(target.root).catch(() => setError(true)); }
         else void read(e.currentTarget, '', open ? 'open' : 'inspect');

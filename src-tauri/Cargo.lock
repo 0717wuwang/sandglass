@@ -4033,7 +4033,7 @@ dependencies = [
 
 [[package]]
 name = "sandglass"
-version = "3.11.1"
+version = "3.11.2"
 dependencies = [
  "calamine",
  "csv",

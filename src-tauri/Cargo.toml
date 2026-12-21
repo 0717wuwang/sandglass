@@ -1,6 +1,6 @@
 [package]
 name = "sandglass"
-version = "3.11.1"
+version = "3.11.2"
 description = "Sandglass — Local-first desktop execution, telemetry, and daily review workbench"
 authors = ["Sandglass"]
 edition = "2021"

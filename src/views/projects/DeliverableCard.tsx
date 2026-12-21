@@ -143,7 +143,7 @@ export function DeliverableCard({ project, item: d, tasks, work, waiting, target
           </button>}
           {expanded && editLink('materials', !materials.length)}
         </div>
-        <div className={'grid min-w-0 gap-2 ' + (compare && grid ? 'grid-cols-2' : 'grid-cols-1')}>
+        <div data-material-group="" className={'grid min-w-0 gap-2 ' + (compare && grid ? 'grid-cols-2' : 'grid-cols-1')}>
             {visibleMaterials.map(m => m.kind !== 'link' ? (
               <LocalMaterial origin={origin(m.id)} deliverableId={d.id} key={m.id} preview={{ material: m, directory: materialDirectory(m, materials), grid: grid && compare,
                 selected: draft.selected(m), toggle: canReview && draft.canPick ? () => draft.toggle(m) : undefined }} projectId={project.id} item={{ id: m.id, kind: m.kind, label: m.name, path: m.value }}>

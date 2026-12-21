@@ -51,7 +51,7 @@ export function DeliveryHistory({ project, card, notes, close, repeat, recordId,
         <button type="button" className="sg-menu-item" disabled={index === records.length - 1} onClick={() => select(records[index + 1].id)} aria-label="下次交付"><ChevronRight size={14} /></button>
       </div>}
     </div>
-    <div key={record?.id} className="min-h-0 space-y-3 overflow-auto px-5 py-4 text-xs [overflow-wrap:anywhere]">
+    <div key={record?.id} data-material-group="" className="min-h-0 space-y-3 overflow-auto px-5 py-4 text-xs [overflow-wrap:anywhere]">
       {record ? <ReceiptFacts record={record} previous={records[index - 1]}/> :
         <p className="text-[var(--ink-muted)]">验收条件 · 当时未记录</p>}
       {items.map(m => {

@@ -108,7 +108,7 @@ function SelectInner<V extends string>(
   const openMenu = () => {
     if (disabled) return;
     // 模态 <dialog> 在顶层渲染：菜单挂进同一个 dialog，否则会被压在下面
-    setHost(triggerRef.current?.closest('dialog') ?? document.body);
+    setHost(triggerRef.current?.closest<HTMLElement>('dialog, .sg-material-peek') ?? document.body);
     place();
     setActive(Math.max(0, options.findIndex((o) => o.value === value)));
     setOpen(true);

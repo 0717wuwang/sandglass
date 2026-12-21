@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { inspectMaterial, releaseVideo, type DirectoryListing, type MaterialAction, type MaterialTarget, type Preview } from '../../platform/materials';
+import { readingOrder } from '../../components/materialPeekTrigger';
 import { useSandglassStore } from '../../store/useSandglassStore';
 
 type Folder = DirectoryListing & { relative: string; offset: number; recent: boolean };
-type Selection = { target: MaterialTarget; preview: Preview; source: HTMLElement };
+type Selection = { target: MaterialTarget; preview: Preview; source: HTMLElement; files?: MaterialTarget[] };
 type Request = { relative: string; action: MaterialAction; offset: number; source: HTMLElement };
 
 export function useMaterialBrowser({ projectId, id, root, receipt, copy, mapRoot }: Omit<MaterialTarget, 'relative'>) {
@@ -40,6 +41,7 @@ export function useMaterialBrowser({ projectId, id, root, receipt, copy, mapRoot
     const seq = ++current.current;
     const target = { projectId, id, root, relative, ...(mapRoot && { mapRoot }), ...(receipt && { receipt, copy }) };
     const request = { source, relative, action, offset };
+    const files = action === 'inspect' ? readingOrder(source, target) : undefined;
     setPending(request);
     setFailure(undefined);
     if (folder?.recent && action === 'inspect' && relative === folder.relative && beforeRecent.current) {
@@ -62,7 +64,7 @@ export function useMaterialBrowser({ projectId, id, root, receipt, copy, mapRoot
         setFolder({ ...result, relative, offset, recent: action === 'recent' });
       } else if (result.kind !== 'opened') {
         if (result.kind === 'video') video.current = result.token;
-        setSelection({ target, preview: result, source });
+        setSelection({ target, preview: result, source, files });
       }
     } catch (error) {
       if (seq === current.current) setFailure({ request, error });

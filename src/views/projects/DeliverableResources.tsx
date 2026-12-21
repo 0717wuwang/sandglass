@@ -16,7 +16,7 @@ export const DeliverableResources = memo(function DeliverableResources({ project
   return project.deliverables.map(d => {
     const materials = d.materialRefs.flatMap(ref => index.byId.get(ref.id) ?? []);
     if (!materials.length) return null;
-    return <div key={d.id} className="sg-row py-2">
+    return <div key={d.id} data-material-group="" className="sg-row py-2">
       <button type="button" tabIndex={0} role={onChoose ? 'menuitem' : undefined} aria-label={'查看交付卡：' + d.title}
         onClick={() => { onChoose?.(); openDeliverable(project.id, d.id, origin); }}
         className="sg-link flex max-w-full items-center gap-1 px-2 text-xs font-semibold"><span className="truncate">{d.title}</span><ChevronRight size={12}/></button>

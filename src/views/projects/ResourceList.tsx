@@ -168,7 +168,7 @@ export const ResourceList = memo(function ResourceList({ project, kind }: { proj
   return (
     <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd} accessibility={DND_A11Y}>
       <SortableContext items={visible.map((r) => r.id)} strategy={verticalListSortingStrategy}>
-        <div className="mb-3 flex flex-col gap-1.5">
+        <div data-material-group="" className="mb-3 flex flex-col gap-1.5">
           {visible.map((r) => (
             <Row
               key={r.id}

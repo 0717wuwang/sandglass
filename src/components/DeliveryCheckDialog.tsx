@@ -221,7 +221,7 @@ function CheckBody({ project, card, notes, operation, close, initial }: {
             options={[{ key: 'list', label: '清单' }, { key: 'grid', label: '并排对照' }]} />}
         </div>
         {duplicate && <p className="mb-2 text-[11.5px] text-[var(--ink-secondary)]">文件同名，请核对所在目录或预览画面</p>}
-        <div className={'grid gap-2 ' + (grid ? 'grid-cols-2 @max-[440px]:grid-cols-1' : 'grid-cols-1')}>
+        <div data-material-group="" className={'grid gap-2 ' + (grid ? 'grid-cols-2 @max-[440px]:grid-cols-1' : 'grid-cols-1')}>
           {materials.map(m => <DeliveryChoice key={m.id} projectId={project.id} m={m} grid={grid}
             stamp={desktop ? stamps.get(m.id) : '仅记引用'} selected={picked.has(m.id)} kept={kept.has(m.id)}
             pick={() => {

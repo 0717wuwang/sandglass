@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, type RefObject } from 'react';
+import { useCallback, useLayoutEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
 import { isImeKey } from '../utils/ime';
 
 const escapeHandlers: RefObject<() => void>[] = [];
@@ -43,4 +43,21 @@ export function useDialogCancel(open: boolean, close: () => void) {
     returnFocus.current?.();
     close();
   }, [close]);
+}
+
+export function containDialogFocus(e: ReactKeyboardEvent<HTMLElement>) {
+  if (e.key !== 'Tab' || e.defaultPrevented || !e.currentTarget.contains(e.target as Node)) return;
+  // WebKit 默认 Tab 可跳过按钮，不能只拦截首尾两个控件。
+  const controls = [...e.currentTarget.querySelectorAll<HTMLElement>(
+    'button:enabled, input:enabled, select:enabled, textarea:enabled, a[href], [tabindex]',
+  )].filter(el => el.tabIndex >= 0 && !el.matches(':disabled') && !el.closest('[inert], [hidden]'));
+  if (!controls.length) return;
+  e.preventDefault();
+  const at = controls.findIndex(el => el === document.activeElement);
+  const start = at < 0 && e.shiftKey ? 0 : at;
+  for (let i = 1; i <= controls.length; i++) {
+    const next = controls[(start + (e.shiftKey ? -i : i) + controls.length) % controls.length];
+    next.focus();
+    if (document.activeElement === next) break;
+  }
 }

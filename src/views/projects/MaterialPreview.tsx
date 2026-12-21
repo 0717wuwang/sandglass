@@ -2,11 +2,13 @@ import { fileManager } from '../../platform/system';
 import { pathForDisplay } from '../../domain/localPath';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronLeft, ChevronRight, Download, ExternalLink, FolderOpen, Minus, Plus, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Maximize2, Minimize2, ChevronLeft, ChevronRight, Download, ExternalLink, FolderOpen, Minus, Plus, X } from 'lucide-react';
 import { MarkdownText } from '../../components/MarkdownText';
 import { Segmented } from '../../components/Segmented';
 import { Dialog } from '../../components/Dialog';
-import { inspectMaterial, loadMaterialImage, materialMessage, type MaterialTarget, type Preview } from '../../platform/materials';
+import { inspectMaterial, loadMaterialImage, loadMaterialThumbnail, thumbnailKey, materialMessage, releaseVideo, type MaterialTarget, type Preview } from '../../platform/materials';
+import type { FileStamp } from '../../domain/types';
+import { deliverySize } from '../../domain/delivery';
 import { DeliveryVerification } from '../../components/DeliveryVerification';
 import { useSandglassStore } from '../../store/useSandglassStore';
 import { MaterialVideo } from './MaterialVideo';
@@ -14,7 +16,9 @@ import { OfficePreview } from './OfficePreview';
 
 const PdfPage = lazy(() => import('./PdfPage'));
 
-function MaterialImage({ target, format, name, size }: { target: MaterialTarget; format: string; name: string; size: number }) {
+type Display = { compact?: boolean; stamp?: FileStamp };
+
+function MaterialImage({ target, format, name, size, compact, stamp }: Display & { target: MaterialTarget; format: string; name: string; size: number }) {
   const [page, setPage] = useState(1);
   const [image, setImage] = useState<{ url: string; page: number; pages: number }>();
   const [zoom, setZoom] = useState(1);
@@ -25,7 +29,10 @@ function MaterialImage({ target, format, name, size }: { target: MaterialTarget;
   const picture = useRef<HTMLElement | null>(null);
   const [compatibility, setCompatibility] = useState(false);
   const [count, setCount] = useState(0);
-  const direct = pdf && size <= 24 * 1024 * 1024 && !compatibility;
+  const pan = useRef<{ x: number; y: number } | null>(null);
+  const [jump, setJump] = useState<string>();
+  const smallPdf = pdf && !!compact;
+  const direct = !compact && pdf && size <= 24 * 1024 * 1024 && !compatibility;
   const fallback = useCallback(() => setCompatibility(true), []);
   const pages = direct ? count : image?.pages;
   const anchor = useRef<{ x: number; y: number; u: number; v: number } | null>(null);
@@ -64,13 +71,16 @@ function MaterialImage({ target, format, name, size }: { target: MaterialTarget;
     if (direct) return;
     let active = true;
     let url: string | undefined;
-    loadMaterialImage(target, format, page).then(result => {
+    const request = !pdf && stamp && !attempt
+      ? loadMaterialThumbnail(thumbnailKey(target, stamp), target, format).then(blob => ({ blob, pages: 1 }))
+      : loadMaterialImage(target, format, page, smallPdf || undefined);
+    request.then(result => {
       if (!active) return;
       url = URL.createObjectURL(result.blob);
       setImage({ url, page, pages: result.pages });
     }).catch(err => { if (active) setError(target.copy && err === 'tooLarge' ? '图片超过 24 MB，可另存副本后查看' : materialMessage(err)); });
     return () => { active = false; if (url) URL.revokeObjectURL(url); };
-  }, [format, page, target, attempt, direct]);
+  }, [format, page, target, attempt, direct, smallPdf, pdf, stamp]);
 
   const loading = direct ? !count : !error && image?.page !== page;
   const turn = (n: number) => {
@@ -78,7 +88,21 @@ function MaterialImage({ target, format, name, size }: { target: MaterialTarget;
     setError(''); setPage(n);
   };
   return <>
-    <div ref={viewport} data-preview-viewport="" className="flex min-h-0 flex-1 overflow-auto overscroll-contain bg-[var(--badge-bg)] [overflow-anchor:none]">
+    <div ref={viewport} data-preview-viewport=""
+      style={{ cursor: !pdf && zoom > 1 ? 'grab' : undefined }}
+      onPointerDown={e => {
+        if (pdf || zoom <= 1 || e.button !== 0 || !picture.current) return;
+        const area = e.currentTarget;
+        area.setPointerCapture(e.pointerId);
+        pan.current = { x: area.scrollLeft + e.clientX, y: area.scrollTop + e.clientY };
+      }}
+      onPointerMove={e => {
+        if (!pan.current || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
+        e.currentTarget.scrollLeft = pan.current.x - e.clientX;
+        e.currentTarget.scrollTop = pan.current.y - e.clientY;
+      }}
+      onLostPointerCapture={() => { pan.current = null; }}
+      className="flex min-h-0 flex-1 overflow-auto overscroll-contain bg-[var(--badge-bg)] [overflow-anchor:none]">
       {direct ? <div className="relative m-auto shrink-0 self-start" style={{ width: zoom * 100 + '%' }}
         ref={node => { picture.current = node; }}>
         <Suspense fallback={<p className="p-5 text-center text-xs">正在读取 PDF…</p>}>
@@ -93,18 +117,28 @@ function MaterialImage({ target, format, name, size }: { target: MaterialTarget;
     <div className="flex items-center justify-center gap-2 border-t border-[var(--hairline)] py-1.5 text-xs">
       {pdf && <>
         <button type="button" aria-label="上一页" className="sg-menu-item" disabled={loading || page <= 1} onClick={() => turn(page - 1)}><ChevronLeft size={14}/></button>
-        <span className="font-mono-num" aria-live="polite">{page} / {pages || '…'}</span>
+        {jump === undefined ? <button type="button" title="跳转到页" disabled={loading || !pages}
+          className="sg-link font-mono-num" aria-live="polite" onClick={() => setJump(String(page))}>{page} / {pages || '…'}</button> :
+          <input autoFocus inputMode="numeric" aria-label="跳转到页" className="font-mono-num w-14 rounded-[var(--radius-sm)] border border-[var(--hairline-strong)] py-1 text-center" value={jump}
+            onFocus={e => e.currentTarget.select()} onChange={e => setJump(e.target.value.replace(/\D/g, ''))}
+            onBlur={() => setJump(undefined)} onKeyDown={e => {
+              if (e.key === 'Escape') { e.stopPropagation(); setJump(undefined); }
+              if (e.key === 'Enter') {
+                if (jump) turn(Math.max(1, Math.min(Number(jump), pages ?? page)));
+                setJump(undefined);
+              }
+            }} />}
         <button type="button" aria-label="下一页" className="sg-menu-item mr-4" disabled={loading || page >= (pages ?? 1)} onClick={() => turn(page + 1)}><ChevronRight size={14}/></button>
       </>}
       <button type="button" className="sg-menu-item" aria-label="缩小" disabled={zoom <= minimum} onClick={() => setZoom(Math.max(minimum, zoom - .25))}><Minus size={14}/></button>
       <button type="button" className="sg-link font-mono-num" title={pdf ? '适应宽度' : '适应窗口'} onClick={() => setZoom(1)}>{percent}%</button>
       <button type="button" className="sg-menu-item" aria-label="放大" disabled={zoom >= 4} onClick={() => setZoom(Math.min(4, zoom + .25))}><Plus size={14}/></button>
-      {pdf && <span className="ml-2 text-[var(--ink-muted)]">{direct ? '⌘ / Ctrl + 滚轮缩放' : '兼容预览 · 仅图像'}</span>}
+      {pdf && !compact && <span className="ml-2 text-[var(--ink-muted)]">{direct ? '⌘ / Ctrl + 滚轮缩放' : '兼容预览 · 仅图像'}</span>}
     </div>
   </>;
 }
 
-function PreviewBody({ preview, target, name }: { preview: Preview; target: MaterialTarget; name: string }) {
+function PreviewBody({ preview, target, name, compact, stamp }: Display & { preview: Preview; target: MaterialTarget; name: string }) {
   const [mode, setMode] = useState<'read' | 'source'>('read');
   if (preview.kind === 'video') return <MaterialVideo token={preview.token} />;
   if (preview.kind === 'document' || preview.kind === 'table') return <OfficePreview preview={preview} target={target} />;
@@ -113,7 +147,7 @@ function PreviewBody({ preview, target, name }: { preview: Preview; target: Mate
       return <p className="m-auto p-5">{preview.format === 'officeLimit' ? '文件超过 24 MB 或展开内容过大' : '无法读取文档，可能已加密或格式不受支持'}，{target.copy ? '可另存副本后查看' : '请用默认应用打开'}</p>;
     }
     if (preview.format === 'unsupported') return <p className="m-auto p-5">{target.copy ? '暂不支持预览此格式，可另存副本后查看' : materialMessage('unsupported')}</p>;
-    return <MaterialImage size={preview.size} format={preview.format} target={target} name={name} />;
+    return <MaterialImage compact={compact} stamp={stamp} size={preview.size} format={preview.format} target={target} name={name} />;
   }
   const markdown = /\.(md|markdown)$/i.test(name);
   return <>
@@ -145,30 +179,118 @@ function LatestDelivery({ target }: { target: MaterialTarget }) {
   </div>;
 }
 
-export function MaterialPreview({ selection, onClose }: {
-  selection: { target: MaterialTarget; preview: Preview }; onClose: () => void;
+type Peek = {
+  compact: boolean; toggleSize: () => void;
+  stamp: FileStamp; format: string; cover?: string | Blob;
+};
+
+function OfficeCover({ cover }: { cover: string | Blob }) {
+  const [src, setSrc] = useState('');
+  useEffect(() => {
+    if (typeof cover === 'string') return;
+    const url = URL.createObjectURL(cover);
+    setSrc(url);
+    return () => URL.revokeObjectURL(url);
+  }, [cover]);
+  if (typeof cover !== 'string') return src && <img src={src} alt="内嵌封面" className="min-h-0 flex-1 object-contain"/>;
+  const [heading, ...lines] = cover.split(/\n+/);
+  return <div className="min-h-0 flex-1 overflow-hidden bg-[var(--bg-hover)] p-5">
+    <div className="mb-3 h-0.5 w-7 bg-[var(--accent)]"/>
+    <div className="line-clamp-3 break-words text-base font-semibold">{heading}</div>
+    <p className="mt-2 line-clamp-6 whitespace-pre-line break-words text-[13px] leading-relaxed text-[var(--ink-secondary)]">{lines.join('\n')}</p>
+  </div>;
+}
+
+function FileContent({ target, name, initial, compact, stamp }: Display & {
+  target: MaterialTarget; name: string; initial?: Preview;
 }) {
-  const { target, preview } = selection;
-  const name = (target.relative || pathForDisplay(target.root)).split('/').pop()!;
-  const close = useRef<HTMLButtonElement>(null);
+  const [preview, setPreview] = useState(initial);
   const [error, setError] = useState('');
-  useEffect(() => { close.current?.focus({ preventScroll: true }); }, []);
+  useEffect(() => {
+    if (initial) return;
+    let active = true;
+    void inspectMaterial(target, 'inspect').then(result => {
+      // 连续阅览不创建播放器。文件若已被替换，仍须回收可能发放的访问令牌。
+      if (result.kind === 'video') releaseVideo(result.token);
+      if (!active) return;
+      if (result.kind === 'directory' || result.kind === 'opened' || result.kind === 'video') setError(materialMessage('changed'));
+      else setPreview(result);
+    }).catch(err => { if (active) setError(materialMessage(err)); });
+    return () => { active = false; };
+  }, [initial, target]);
+  if (error) return <p role="alert" className="m-auto p-5 text-sm">{error}</p>;
+  return preview ? <PreviewBody {...{ target, name, preview, compact, stamp }}/> : <p className="m-auto text-sm" role="status">正在读取…</p>;
+}
+
+export function MaterialPreview({ selection, onClose, peek }: {
+  selection: { target: MaterialTarget; preview?: Preview; files?: MaterialTarget[] }; onClose: () => void; peek?: Peek;
+}) {
+  const files = selection.files ?? [selection.target];
+  const [index, setIndex] = useState(() => files.indexOf(selection.target));
+  const target = files[index];
+  const original = target === selection.target;
+  const path = target.relative ? pathForDisplay(target.root) + '/' + target.relative : pathForDisplay(target.root);
+  const name = path.split('/').pop()!;
+  const close = useRef<HTMLButtonElement>(null);
+  const [failure, setFailure] = useState<{ target: MaterialTarget; message: string }>();
+  const compact = !!peek?.compact;
+  const count = files.length;
+  useEffect(() => { if (!compact) close.current?.focus({ preventScroll: true }); }, [compact]);
+
+  const move = useCallback((delta: number) => {
+    setFailure(undefined);
+    setIndex(i => Math.max(0, Math.min(i + delta, count - 1)));
+  }, [count]);
+  useEffect(() => {
+    if (count < 2) return;
+    function key(e: KeyboardEvent) {
+      if (e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      const card = close.current?.closest('[role="dialog"]');
+      if (!card || (compact && !card.matches(':hover') && !card.contains(document.activeElement))) return;
+      if (card.querySelector('[aria-expanded="true"]') || (e.target instanceof Element && e.target.closest('input,textarea,select,[contenteditable="true"],[role="listbox"]'))) return;
+      e.preventDefault();
+      e.stopPropagation();
+      move(e.key === 'ArrowLeft' ? -1 : 1);
+    }
+    window.addEventListener('keydown', key, true);
+    return () => window.removeEventListener('keydown', key, true);
+  }, [count, compact, move]);
+
   const external = (action: 'open' | 'reveal' | 'saveCopy') => {
-    setError('');
-    void inspectMaterial(target, action).catch(err => setError(materialMessage(err)));
+    setFailure(undefined);
+    void inspectMaterial(target, action).catch(err => setFailure({ target, message: materialMessage(err) }));
   };
-  return createPortal(<Dialog open size="xl" containFocus ariaLabel={'预览 ' + name} onClose={onClose}>
-    <div className="flex items-center gap-2 border-b border-[var(--hairline)] px-4 py-2">
-      <div className="min-w-0 flex-1">
-        <h3 className="truncate text-sm font-semibold">{target.copy ? '交付副本 · ' : target.receipt ? '当前原件 · ' : ''}{name}</h3>
-        <p className="truncate text-[11px] text-[var(--ink-muted)]">{target.copy ? '流沙留存 · 已核对内容摘要' : target.relative ? `${pathForDisplay(target.root)}/${target.relative}` : target.root}</p>
+  const action = target.copy ? '另存副本' : '用默认应用打开';
+  const folder = path.slice(0, path.lastIndexOf('/') + 1);
+  const hint = original && peek ? peek.format.replace('image/', '').toUpperCase() + ' · ' + deliverySize(peek.stamp.size) : name.split('.').pop()?.toUpperCase();
+  const prefix = target.copy ? '交付副本 · ' : target.receipt ? '当前原件 · ' : '';
+  const content = <>
+    <div className="flex shrink-0 items-center gap-1 border-b border-[var(--hairline)] px-3 py-2">
+      <div className="min-w-0 flex-1" title={target.copy ? '流沙留存 · 已核对内容摘要' : path}>
+        <h3 className="truncate text-sm font-semibold">{!compact && prefix}{name}</h3>
+        <p className="truncate text-[11px] text-[var(--ink-muted)]">{compact ? prefix + hint + (folder && !target.copy ? ' · ' + folder : '') : target.copy ? '流沙留存 · 已核对内容摘要' : path}</p>
       </div>
+      {peek && <button type="button" className="sg-menu-item" title={compact ? '放大预览' : '返回小窗'} onClick={peek.toggleSize}>
+        {compact ? <Maximize2 size={15}/> : <Minimize2 size={15}/>}
+      </button>}
       <button type="button" className="sg-menu-item shrink-0" title={`在${fileManager}中显示`} aria-label={`在${fileManager}中显示`} onClick={() => external('reveal')}><FolderOpen size={14}/></button>
-      {target.copy ? <button type="button" className="sg-menu-item shrink-0" onClick={() => external('saveCopy')}><Download size={14}/>另存副本</button> : <button type="button" className="sg-menu-item shrink-0" onClick={() => external('open')}><ExternalLink size={14}/>用默认应用打开</button>}
+      <button type="button" className="sg-menu-item shrink-0" title={action} aria-label={action} onClick={() => external(target.copy ? 'saveCopy' : 'open')}>
+        {target.copy ? <Download size={14}/> : <ExternalLink size={14}/>}{!compact && action}</button>
       <button type="button" ref={close} className="sg-menu-item shrink-0" aria-label="关闭预览" onClick={onClose}><X size={15}/></button>
     </div>
-    {error && <p role="alert" className="px-4 py-2 text-xs text-[var(--danger)]">{error}</p>}
-    {!target.receipt && !target.relative && <LatestDelivery target={target} />}
-    <PreviewBody target={target} preview={preview} name={name} />
+    {failure?.target === target && <p role="alert" className="px-4 py-2 text-xs text-[var(--danger)]">{failure.message}</p>}
+    {!compact && !target.receipt && !target.relative && <LatestDelivery key={target.id} target={target} />}
+    {original && peek?.cover ? <OfficeCover cover={peek.cover}/> :
+      <FileContent key={'file-' + index} target={target} name={name} compact={compact}
+        initial={original ? selection.preview : undefined} stamp={original ? peek?.stamp : undefined}/>}
+    {count > 1 && <div className="flex shrink-0 items-center justify-between border-t border-[var(--hairline)] px-2 py-1 text-xs">
+      <button type="button" className="sg-menu-item disabled:opacity-40" title="上一份文件（←）" disabled={index === 0} onClick={() => move(-1)}><ArrowLeft size={14}/>上一份文件</button>
+      <span className="font-mono-num text-[var(--ink-muted)]" aria-live="polite">{index + 1} / {count}</span>
+      <button type="button" className="sg-menu-item disabled:opacity-40" title="下一份文件（→）" disabled={index + 1 === count} onClick={() => move(1)}>下一份文件<ArrowRight size={14}/></button>
+    </div>}
+  </>;
+  return peek ? content : createPortal(<Dialog open size="xl" containFocus ariaLabel={'预览 ' + name} onClose={onClose}>
+    {content}
   </Dialog>, document.body);
 }

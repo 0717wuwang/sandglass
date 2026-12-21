@@ -82,7 +82,7 @@ export function ResourceMenu({ project, onBind, origin }: { project: Project; on
           <>
             <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
             <motion.div
-              role="menu"
+              role="menu" data-material-group=""
               aria-label="资料"
               initial={{ opacity: 0, y: -4, scale: 0.98 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}

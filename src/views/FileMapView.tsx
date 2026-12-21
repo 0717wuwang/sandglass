@@ -211,7 +211,7 @@ function MapBody({ root, roots, usage, context, locate, choose, change, edit }: 
         {root.mapRoot && <button type="button" className="sg-menu-item w-full hover:bg-[var(--bg-hover)]" onClick={() => { setMenu(undefined); void change('remove'); }}>移除常用入口</button>}
       </AnchoredPopover>
     </div>
-    <div className="fm-content" data-waiting={waiting}>
+    <div data-material-group={model.searching || state.mode === 'list' ? 'list' : 'directory'} className="fm-content" data-waiting={waiting}>
       {failure ? <EmptyState center icon={FolderTree} className="min-w-0 flex-1">
         <p role="alert">{failure}</p><p className="my-2 break-all text-xs">{root.root}</p>
         <div className="flex justify-center gap-4"><button type="button" className="sg-link" onClick={refresh}>重试</button>
