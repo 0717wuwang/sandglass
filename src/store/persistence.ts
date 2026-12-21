@@ -124,13 +124,16 @@ export function createPersistence(set: SetStore, get: GetStore) {
   }
 
   /** 读队列划定备份边界。之后新增的操作，在覆盖完成后才补写到新快照。 */
-  function overwriteWithBackup(reason: SafetyReason, replace: () => void) {
+  function overwriteWithBackup(reason: SafetyReason, replace: () => void, projectId?: string) {
     return withOutbox(async () => {
       try {
         const timer = timerService();
         const timerWarning = reason === 'import' ? RESTORE_ACTIVE_TIMER : '请先结束并保存本轮专注，再重试';
         const before = await timer.get();
-        if (timerIsActive(before)) return { backupError: timerWarning };
+        // 删除单个项目时，其他项目正在进行的专注无需中断。
+        const conflicts = (t: typeof before) => timerIsActive(t) && (!projectId || t.taskAtStart?.projectId === projectId ||
+          get().tasks.some(task => task.id === t.taskId && task.projectId === projectId));
+        if (conflicts(before)) return { backupError: timerWarning };
         await drainPendingOps();
         if (reason === 'import' || reason === 'demo' || pendingFocusConfirms.size) {
           // 刚结束的轮次可能还在防抖保存中，先和原任务一起落盘。
@@ -144,10 +147,10 @@ export function createPersistence(set: SetStore, get: GetStore) {
         const pending = await timer.unconfirmed();
         const queued = await sandglassRepository.readOps();
         const latest = await timer.get();
-        if (reason === 'demo' && queued.length) {
+        if ((reason === 'demo' || reason === 'project') && queued.length) {
           return { backupError: '快捷面板有新改动，请重新核对移除清单' };
         }
-        if (timerIsActive(latest)) return { backupError: timerWarning };
+        if (conflicts(latest)) return { backupError: timerWarning };
         if (latest.revision !== before.revision || pending.length || queued.some(op => op.kind === 'focus.record')) {
           return { backupError: '备份期间专注记录有更新，请稍后重试' };
         }
@@ -162,7 +165,7 @@ export function createPersistence(set: SetStore, get: GetStore) {
       }
       try { replace(); }
       catch (err) { return { backupError: err instanceof Error ? err.message : String(err) }; }
-      set(EMPTY_WORK_CONTEXT);
+      if (reason !== 'project') set(EMPTY_WORK_CONTEXT);
       return { saveError: await saveNow() };
     });
   }
@@ -484,11 +487,11 @@ export function createPersistence(set: SetStore, get: GetStore) {
           '保留设置和本地原文件。' + (backupService.available()
             ? '清空前会自动备份工作台，可在「设置 › 本地备份」恢复。' + copyImpact(get, removed)
             : '此操作无法撤销，建议先导出备份。'),
-        option: {
+        options: [{
           label: '同时清除文件地图记录',
           hint: '移除常用目录入口、别名和浏览布局。工作台备份不含这些记录，原文件夹不受影响。',
           onChange: checked => { clearMap = checked; },
-        },
+        }],
         confirmLabel: '清空',
         cancelLabel: '取消',
         danger: true,
@@ -531,7 +534,7 @@ export function createPersistence(set: SetStore, get: GetStore) {
     },
   };
 
-  return { actions, commitOp, recordFocus };
+  return { actions, commitOp, recordFocus, overwriteWithBackup };
 }
 
 export type Persistence = ReturnType<typeof createPersistence>;

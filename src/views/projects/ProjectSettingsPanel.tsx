@@ -163,7 +163,7 @@ export function ProjectSettingsPanel({ project, focusSource }: { project: Projec
             className="mt-4 flex items-center justify-between gap-3 rounded-[var(--radius-md)] px-3 py-2.5"
             style={{ border: '1px solid var(--danger-soft)' }}
           >
-            <span style={{ color: 'var(--ink-muted)' }}>删除项目后，关联任务保留为「无项目」</span>
+            <span style={{ color: 'var(--ink-muted)' }}>删除前可选择是否保留任务和笔记</span>
             <button
               type="button"
               onClick={() => void deleteProject(project.id)}

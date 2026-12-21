@@ -216,7 +216,7 @@ export interface SandglassStore extends TaskActions, ProjectActions, FocusAction
 export interface ConfirmOptions {
   title: string;
   message?: string;
-  option?: { label: string; hint: string; onChange: (checked: boolean) => void };
+  options?: { label: string; hint: string; defaultChecked?: boolean; onChange: (checked: boolean) => void }[];
   confirmLabel?: string;
   cancelLabel?: string;
   danger?: boolean;

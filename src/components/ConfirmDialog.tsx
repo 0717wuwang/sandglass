@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { AlertTriangle } from 'lucide-react';
 import { useSandglassStore } from '../store/useSandglassStore';
@@ -14,12 +14,12 @@ export function ConfirmDialog() {
   const resolveConfirm = useSandglassStore((s) => s.resolveConfirm);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
-  const optionRef = useRef<HTMLButtonElement>(null);
-  const [checked, setChecked] = useState(false);
+  const panel = useRef<HTMLDivElement>(null);
+  const [checked, setChecked] = useState<boolean[]>([]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!confirm) return;
-    setChecked(false);
+    setChecked(confirm.options?.map(option => !!option.defaultChecked) ?? []);
     cancelRef.current?.focus();
     const onKeyDown = (e: KeyboardEvent) => {
       if (isImeKey(e)) return;
@@ -28,13 +28,13 @@ export function ConfirmDialog() {
         e.stopImmediatePropagation();
         resolveConfirm(false);
       } else if (e.key === 'Tab') {
-        const controls = [optionRef.current, cancelRef.current, confirmRef.current].filter((b): b is HTMLButtonElement => !!b);
+        const controls = Array.from(panel.current?.querySelectorAll<HTMLButtonElement>('button:enabled') ?? []);
         if (!controls.length) return;
         e.preventDefault();
         e.stopImmediatePropagation();
         const at = controls.findIndex(b => b === document.activeElement);
         controls[at < 0 ? 0 : (at + (e.shiftKey ? -1 : 1) + controls.length) % controls.length].focus();
-      } else if (e.key === 'Enter' && e.target !== optionRef.current) {
+      } else if (e.key === 'Enter' && !(e.target instanceof Element && e.target.closest('[role=checkbox]'))) {
         e.preventDefault();
         e.stopImmediatePropagation();
         if (confirm.danger && e.target !== confirmRef.current) {
@@ -60,6 +60,7 @@ export function ConfirmDialog() {
           style={{ background: 'color-mix(in srgb, var(--bg-chamber) 40%, transparent)' }}
         >
           <motion.div
+            ref={panel}
             role="alertdialog"
             aria-modal="true"
             aria-label={confirm.title}
@@ -68,7 +69,7 @@ export function ConfirmDialog() {
             exit={{ opacity: 0, scale: 0.98, y: 4 }}
             transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[420px] rounded-[var(--radius-xl)] p-5"
+            className="max-h-[calc(100vh-32px)] w-full max-w-[420px] overflow-y-auto overscroll-contain rounded-[var(--radius-xl)] p-5"
             style={{
               background: 'var(--bg-surface)',
               border: '1px solid var(--hairline-strong)',
@@ -95,20 +96,21 @@ export function ConfirmDialog() {
                 )}
               </div>
             </div>
-            {confirm.option && (
-              <button type="button" ref={optionRef} role="checkbox" aria-checked={checked}
-                aria-label={confirm.option.label} aria-describedby="confirm-option-hint"
-                className="mt-4 flex w-full items-baseline gap-2.5 rounded-[var(--radius-md)] bg-[var(--badge-bg)] p-3 text-left hover:bg-[var(--bg-hover)]"
+            {confirm.options?.map((option, i) => (
+              <button key={option.label} type="button" role="checkbox" aria-checked={!!checked[i]}
+                aria-label={option.label} aria-describedby={'confirm-option-hint-' + i}
+                className="mt-2.5 flex w-full items-baseline gap-2.5 rounded-[var(--radius-md)] bg-[var(--badge-bg)] p-3 text-left hover:bg-[var(--bg-hover)]"
                 onClick={() => {
-                  setChecked(!checked);
-                  confirm.option?.onChange(!checked);
+                  const next = !checked[i];
+                  setChecked(checked.map((value, index) => index === i ? next : value));
+                  option.onChange(next);
                 }}>
-                <span className="mt-0.5 self-start"><Mark checked={checked} /></span>
-                <span className="text-[13px] font-medium">{confirm.option.label}
-                  <span id="confirm-option-hint" className="mt-1 block text-xs font-normal leading-relaxed text-[var(--ink-secondary)]">{confirm.option.hint}</span>
+                <span className="mt-0.5 self-start"><Mark checked={!!checked[i]} /></span>
+                <span className="text-[13px] font-medium">{option.label}
+                  <span id={'confirm-option-hint-' + i} className="mt-1 block text-xs font-normal leading-relaxed text-[var(--ink-secondary)]">{option.hint}</span>
                 </span>
               </button>
-            )}
+            ))}
             <div className="mt-5 flex justify-end gap-2">
               <button
                 ref={cancelRef}

@@ -14,7 +14,9 @@ import { closePhase, deadlineAfterSlip, planPhaseSlip } from '../domain/reschedu
 import { uid } from '../domain/taskPatch';
 import type { Deliverable, DeliverableStatus, LocalResource, Project, ProjectLink } from '../domain/types';
 import { shiftIso, todayIso } from '../utils/date';
-import type { ProjectActions, GetStore, SetStore } from './types';
+import { backupService } from '../platform/backupService';
+import type { Persistence } from './persistence';
+import type { ConfirmOptions, ProjectActions, GetStore, SetStore } from './types';
 
 // 手动操作与助手分别创建 actions，共享正在写盘的卡片，避免失败回滚时丢失原对象。
 const savingDeliveries = new WeakSet<Deliverable>();
@@ -27,7 +29,11 @@ const DELIVERABLE_CYCLE: DeliverableStatus[] = [
   'rework',
 ];
 
-export function createProjectActions(set: SetStore, get: GetStore, agent?: string): ProjectActions {
+function sameMembers<T>(before: T[], after: T[]) {
+  return before.length === after.length && before.every((item, i) => item === after[i]);
+}
+
+export function createProjectActions(set: SetStore, get: GetStore, overwriteWithBackup: Persistence['overwriteWithBackup'], agent?: string): ProjectActions {
   type Moves = ReturnType<typeof sharedMaterialMoves>;
   async function confirmMoves(moves: Moves) {
     const confirmed: Moves = [];
@@ -377,33 +383,70 @@ export function createProjectActions(set: SetStore, get: GetStore, agent?: strin
     },
 
     deleteProject: async (id) => {
-      const proj = get().projects.find((p) => p.id === id);
+      const proj = get().projects.find(p => p.id === id);
       if (!proj) return false;
+      const tasks = get().tasks.filter(t => t.projectId === id);
+      const notes = get().notes.filter(n => n.projectId === id);
+      const steps = tasks.reduce((sum, t) => sum + t.subtasks.length, 0);
+      let deleteTasks = true, deleteNotes = false;
+      const options: NonNullable<ConfirmOptions['options']> = [];
+      if (tasks.length) options.push({
+        label: `同时删除 ${tasks.length} 个任务` + (steps ? `及 ${steps} 个子步骤` : ''),
+        hint: '取消勾选后，任务转为「未关联项目」，保留排期、截止日和主推状态。',
+        defaultChecked: deleteTasks, onChange: checked => { deleteTasks = checked; },
+      });
+      if (notes.length) options.push({
+        label: `同时删除 ${notes.length} 篇项目笔记`,
+        hint: '不勾选会保留笔记正文，解除项目关联。',
+        defaultChecked: deleteNotes, onChange: checked => { deleteNotes = checked; },
+      });
       const ok = await get().requestConfirm({
         title: `删除项目「${proj.title}」？`,
-        message: '阶段、交付物、本地路径与链接会一并删除；关联任务保留为「无项目」状态。此操作无法撤销。' + copyImpact(get, proj.deliverables),
-        confirmLabel: '删除项目',
-        danger: true,
+        message: `将移除 ${proj.milestones.length} 个阶段、${proj.deliverables.length} 个交付物及验收记录，解除文件和链接绑定。原文件与历史专注记录保留。\n` +
+          (backupService.available() ? '删除前自动备份工作台，可在「设置 › 本地备份」恢复。' : '无法撤销，建议先导出备份。') +
+          copyImpact(get, proj.deliverables),
+        options, confirmLabel: '删除项目', cancelLabel: '取消', danger: true,
       });
       if (!ok) return false;
-      set((s) => {
-        const remaining = s.projects.filter((p) => p.id !== id);
-        const statusBar = s.settings.statusBar;
-        return {
-          projects: remaining,
-          tasks: s.tasks.map(task => task.waitingOn?.projectId === id ? { ...task, waitingOn: null } : task).map((t) =>
-            t.projectId === id ? { ...t, projectId: null, milestoneId: null, deliverableId: null } : t,
-          ),
-          // 笔记保留，但不再挂在已删除的项目上；关联的阶段 / 任务 / 交付物都属于这个项目，一并清掉
-          notes: s.notes.map((n) => (n.projectId === id ? { ...n, projectId: null, refs: [], content: unlinkNote(n.content) } : n)),
-          settings:
-            statusBar.pinnedDdlProjectId === id
-              ? { ...s.settings, statusBar: { ...statusBar, pinnedDdlProjectId: null } }
-              : s.settings,
-          selectedProjectId: s.selectedProjectId === id ? (remaining[0]?.id ?? null) : s.selectedProjectId,
-        };
-      });
-      await get().persist();
+
+      // 确认期间可以有其他窗口或助手写入，不能把新加的内容算进刚才的选择。
+      const unchanged = () => {
+        const s = get();
+        return s.projects.find(p => p.id === id) === proj &&
+          sameMembers(tasks, s.tasks.filter(t => t.projectId === id)) &&
+          sameMembers(notes, s.notes.filter(n => n.projectId === id));
+      };
+      const changed = '项目内容有变化，请重新核对删除范围';
+      if (!unchanged()) { get().showToast(changed); return false; }
+      const { backupError, saveError } = await overwriteWithBackup('project', () => {
+        if (!unchanged()) throw new Error(changed);
+        const removed = new Set(deleteTasks ? tasks.map(t => t.id) : []);
+        set(s => {
+          const remaining = s.projects.filter(p => p.id !== id);
+          const statusBar = s.settings.statusBar;
+          return {
+            projects: remaining,
+            tasks: s.tasks.filter(t => !deleteTasks || t.projectId !== id).map(t => {
+              const next = t.waitingOn?.projectId === id ? { ...t, waitingOn: null } : t;
+              return next.projectId === id ? { ...next, projectId: null, milestoneId: null, deliverableId: null } : next;
+            }),
+            notes: s.notes.filter(n => !deleteNotes || n.projectId !== id).map(n => {
+              if (n.projectId === id) return { ...n, projectId: null, refs: [], content: unlinkNote(n.content) };
+              return removed.size ? removeNoteRef(n, removed) : n;
+            }),
+            settings: statusBar.pinnedDdlProjectId === id
+              ? { ...s.settings, statusBar: { ...statusBar, pinnedDdlProjectId: null } } : s.settings,
+            ...(s.selectedProjectId === id && { selectedProjectId: remaining[0]?.id ?? null, pendingProjectTarget: null }),
+            ...(s.fileMapTarget?.projectId === id && { fileMapTarget: undefined }),
+            ...(s.timeline?.projectId === id && { timeline: null }),
+            ...(s.deliveryCheck?.projectId === id && { deliveryCheck: null }),
+            ...(s.lastRelease?.projectId === id && { lastRelease: null }),
+            ...(s.resumePrompt?.projectId === id && { resumePrompt: null }),
+          };
+        });
+      }, id);
+      if (backupError) { get().showToast(`未删除项目，${backupError}`); return false; }
+      if (saveError) { get().showToast(saveError); return false; }
       await offerCopyCleanup(get, proj.deliverables);
       return true;
     },
@@ -462,15 +505,23 @@ export function createProjectActions(set: SetStore, get: GetStore, agent?: strin
     },
 
     deleteMilestone: async (projectId, milestoneId) => {
-      const ms = get().projects.find((p) => p.id === projectId)?.milestones.find((m) => m.id === milestoneId);
-      if (!ms) return false;
+      const project = get().projects.find(p => p.id === projectId);
+      const ms = project?.milestones.find(m => m.id === milestoneId);
+      if (!project || !ms) return false;
+      const bound = () => get().tasks.filter(t => t.projectId === projectId && t.milestoneId === milestoneId);
+      const linked = bound();
+      const cards = project.deliverables.filter(d => d.milestoneId === milestoneId);
       const ok = await get().requestConfirm({
         title: `删除阶段「${ms.title}」？`,
-        message: '阶段总结会一并删除；该阶段下的任务与交付物保留，但不再归属任何阶段。',
+        message: `阶段目标和结论会一并删除。保留 ${linked.length} 个任务、${cards.length} 个交付物和笔记，只解除阶段关联。`,
         confirmLabel: '删除阶段',
         danger: true,
       });
       if (!ok) return false;
+      if (!get().projects.includes(project) || !sameMembers(linked, bound())) {
+        get().showToast('阶段内容有变化，请重新确认');
+        return false;
+      }
       set((s) => ({
         projects: s.projects.map((p) =>
           p.id === projectId
@@ -485,7 +536,7 @@ export function createProjectActions(set: SetStore, get: GetStore, agent?: strin
             : p,
         ),
         notes: s.notes.map(n => n.projectId === projectId ? removeNoteRef(n, { kind: 'milestone', id: milestoneId }) : n),
-        tasks: s.tasks.map((t) => (t.milestoneId === milestoneId ? { ...t, milestoneId: null } : t)),
+        tasks: s.tasks.map((t) => (t.projectId === projectId && t.milestoneId === milestoneId ? { ...t, milestoneId: null } : t)),
       }));
       await get().persist();
       return true;
@@ -533,20 +584,28 @@ export function createProjectActions(set: SetStore, get: GetStore, agent?: strin
     },
 
     deleteDeliverable: async (projectId, deliverableId) => {
-      const del = get().projects.find((p) => p.id === projectId)?.deliverables.find((d) => d.id === deliverableId);
-      if (!del) return false;
+      const project = get().projects.find(p => p.id === projectId);
+      const del = project?.deliverables.find(d => d.id === deliverableId);
+      if (!project || !del) return false;
+      const bound = () => get().tasks.filter(t => t.projectId === projectId && t.deliverableId === deliverableId);
+      const linked = bound();
       const ok = await get().requestConfirm({
         title: `删除交付物「${del.title}」？`,
-        message: '验收记录和只绑定在这张卡上的材料引用将一并移除。原文件、任务和笔记会保留。' + copyImpact(get, [del]),
+        message: `将移除 ${del.records?.length ?? 0} 条验收记录和仅此交付物使用的材料引用。保留 ${linked.length} 个关联任务、笔记和原文件。` + copyImpact(get, [del]),
         confirmLabel: '删除',
         danger: true,
       });
       if (!ok) return false;
+      if (!get().projects.includes(project) || !sameMembers(linked, bound())) {
+        get().showToast('交付内容有变化，请重新确认');
+        return false;
+      }
       set((s) => ({
         projects: s.projects.map((p) =>
           p.id === projectId
             ? pruneMaterials({
                 ...p,
+                resumeDeliverableId: p.resumeDeliverableId === deliverableId ? null : p.resumeDeliverableId,
                 deliverables: p.deliverables.filter((d) => d.id !== deliverableId),
                 updatedAt: Date.now(),
               })

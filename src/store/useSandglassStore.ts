@@ -44,7 +44,7 @@ let toastTimer: number | undefined;
 let confirmResolver: ((ok: boolean) => void) | null = null;
 
 export const useSandglassStore = create<SandglassStore>((set, get) => {
-  const { actions, commitOp, recordFocus } = createPersistence(set, get);
+  const { actions, commitOp, recordFocus, overwriteWithBackup } = createPersistence(set, get);
   const tracked = activitySetter(set);
   return {
     phase: 'loading',
@@ -59,7 +59,7 @@ export const useSandglassStore = create<SandglassStore>((set, get) => {
     pendingActivity: [],
     agentActions: agent => {
       const write = activitySetter(set, agent);
-      return { ...createTaskActions(write, get, op => commitOp(op, write)), ...createProjectActions(write, get, agent) };
+      return { ...createTaskActions(write, get, op => commitOp(op, write)), ...createProjectActions(write, get, overwriteWithBackup, agent) };
     },
     dayGrades: [],
     notes: [],
@@ -109,7 +109,7 @@ export const useSandglassStore = create<SandglassStore>((set, get) => {
     ...actions,
     ...createTaskActions(tracked, get, commitOp),
     ...createDueActions(set, get),
-    ...createProjectActions(tracked, get),
+    ...createProjectActions(tracked, get, overwriteWithBackup),
     ...createResumeActions(set, get),
     ...createFocusActions(set, get, recordFocus),
 

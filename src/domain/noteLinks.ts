@@ -21,14 +21,18 @@ export function parseNoteLink(href?: string): NoteRef | null {
   }
 }
 
+function matchesRef(ref: NoteRef, target: NoteRef | Set<string>) {
+  return target instanceof Set ? ref.kind === 'task' && target.has(ref.id) : sameRef(ref, target);
+}
+
 /** 只替换正文里的链接，保留代码示例、外链、原文格式和换行。 */
-export function unlinkNote(content: string, target?: NoteRef, expired?: Set<string>): string {
+export function unlinkNote(content: string, target?: NoteRef | Set<string>, expired?: Set<string>): string {
   if (!content.includes('](#sg/')) return content;
   let result = '';
   let cursor = 0;
   visit(fromMarkdown(content), 'link', (link) => {
     const ref = parseNoteLink(link.url);
-    if (!ref || (target && !sameRef(ref, target))) return;
+    if (!ref || (target && !matchesRef(ref, target))) return;
     if (expired && (ref.kind !== 'task' || !expired.has(ref.id))) return;
     const start = link.position!.start.offset!;
     const end = link.position!.end.offset!;
@@ -47,9 +51,9 @@ export function archiveNoteTodos(note: NoteItem, ids: Set<string>): NoteItem {
   return { ...note, content, refs };
 }
 
-export function removeNoteRef(note: NoteItem, target: NoteRef): NoteItem {
+export function removeNoteRef(note: NoteItem, target: NoteRef | Set<string>): NoteItem {
   const content = unlinkNote(note.content, target);
-  const refs = note.refs.filter((r) => !sameRef(r, target));
+  const refs = note.refs.filter((r) => !matchesRef(r, target));
   return content === note.content && refs.length === note.refs.length ? note : { ...note, content, refs };
 }
 

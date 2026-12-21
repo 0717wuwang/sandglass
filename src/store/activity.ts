@@ -63,7 +63,7 @@ export function activitySetter(set: SetStore, agent?: string): SetStore {
       if (patch.projects && patch.projects.length < s.projects.length) {
         const ids = new Set(patch.projects.map(p => p.id));
         const keep = (e: Activity) => !e.projectId || ids.has(e.projectId);
-        return { ...patch, activity: s.activity.filter(keep), pendingActivity: [...rows, ...s.pendingActivity.filter(keep)] };
+        return { ...patch, activity: s.activity.filter(keep), pendingActivity: [...rows.filter(keep), ...s.pendingActivity.filter(keep)] };
       }
       return rows.length ? { ...patch, pendingActivity: [...rows, ...s.pendingActivity] } : patch;
     });
