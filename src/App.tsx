@@ -93,6 +93,7 @@ function revealMainWindow() {
 }
 if (typeof window !== 'undefined') window.setTimeout(revealMainWindow, 4000); // 兜底：任何异常都不让窗口一直隐藏
 
+const ScheduleDialog = lazy(() => import('./components/ScheduleDialog'));
 const Onboarding = lazy(() => import('./components/Onboarding').then((m) => ({ default: m.Onboarding })));
 
 /** 左侧主导航：可拖宽（双击复原），往左拖到底或 ⌃⌘S 收起成只有图标的窄条（宽度要让出红绿灯） */
@@ -145,6 +146,7 @@ export default function App() {
     timer,
     toast,
     toastAction,
+    scheduleEditor,
     celebrateTick,
     hydrate,
     initTimer,
@@ -447,6 +449,7 @@ export default function App() {
                 <button type="button" className="shrink-0 underline" onClick={() => void flushPersist()}>重试保存</button>
               </div> : <div role="status" className="flex items-center gap-3">
                 <span className="break-all">{toast}</span>
+                {toastAction?.secondary && <button type="button" className="shrink-0 underline" onClick={toastAction.secondary.run}>{toastAction.secondary.label}</button>}
                 {toastAction && <button type="button" className="shrink-0 underline" onClick={toastAction.run}>{toastAction.label}</button>}
               </div>}
             </motion.div>
@@ -898,6 +901,7 @@ export default function App() {
       <OverdueTriageDialog />
       <PhaseSlipDialog />
       <DeliveryCheckDialog />
+      {scheduleEditor && <Suspense fallback={null}><ScheduleDialog request={scheduleEditor} /></Suspense>}
 
       {/* Full-Screen Focus Overlay */}
       <HyperfocusOverlay />

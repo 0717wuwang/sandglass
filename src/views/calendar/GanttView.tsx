@@ -2,6 +2,7 @@ import { MarkdownField } from '../../components/MarkdownField';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  CalendarClock,
   CircleAlert,
   ChevronLeft,
   ChevronRight,
@@ -71,6 +72,7 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
     openProject,
     showToast,
     openPhaseSlip,
+    editSchedule,
   } = useSandglassStore();
 
   // 范围、展开和打开的阶段面板换页再回来还在（S3）
@@ -185,8 +187,25 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
     if (delta !== 0 || Math.abs(distance) > 3) suppressClick.current = e.currentTarget.parentElement;
     if (delta !== 0) {
       const next = dragDates(ms, { ...drag, delta });
+      const before = projects.find(p => p.id === projectId);
+      if (!before || next.date === ms.date && next.startDate === ms.startDate) return;
       void updateMilestone(projectId, ms.id, next);
-      showToast(`${phaseName(ms.title)}：${next.startDate.slice(5)} ~ ${next.date.slice(5)}`);
+      const store = useSandglassStore.getState();
+      const after = store.projects.find(p => p.id === projectId);
+      if (!after) return;
+      const together = delta > 0 && !ms.done && before.status !== 'done';
+      showToast(`${phaseName(ms.title)}：${next.startDate.slice(5)} ~ ${next.date.slice(5)}`, {
+        label: '撤销',
+        run: () => void store.saveSchedule(data => {
+          if (!data.projects.includes(after)) throw new Error('阶段已有新改动，已保留最新内容');
+          return { ...data, projects: data.projects.map(p => p === after ? before : p) };
+        }, '').then(() => showToast('已撤销拖动')).catch(err => showToast(err.message)),
+        secondary: together ? { label: '一起顺延', run: () => {
+          if (!useSandglassStore.getState().projects.includes(after)) return showToast('阶段已更新，请重新选择');
+          editSchedule({ target: { projectId, milestoneId: ms.id }, date: next.date, drag: { before, after },
+            scope: ms.scheduleLinks?.length ? 'linked' : 'later' });
+        } } : undefined,
+      });
     }
   };
 
@@ -366,6 +385,10 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
                             >
                               {p.title}
                             </button>
+                            {p.status !== 'done' && p.deadline && (
+                              <button type="button" className="sg-link shrink-0 p-1" title="调整排期" aria-label={`调整排期 · ${p.title}`}
+                                onClick={() => editSchedule({ target: { projectId: p.id } })}><CalendarClock size={14} /></button>
+                            )}
                             <WorkSignals row={item.work} compact />
                           </div>
                           <div className="font-mono-num mt-0.5 flex flex-wrap gap-x-2 pl-6 text-[11px] text-[var(--ink-muted)]" title={item.progress.label}>
@@ -642,6 +665,9 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
                       {inspectedMilestone.startDate} ~ {inspectedMilestone.date}
                       {inspectedMilestone.done ? ' · 已完成' : ''}
                     </div>
+                    {!inspectedMilestone.done && inspectedProject.status !== 'done' &&
+                      <button type="button" className="sg-link mr-2 mt-1 text-xs" onClick={() =>
+                        editSchedule({ target: { projectId: inspectedProject.id, milestoneId: inspectedMilestone.id } })}>调整排期</button>}
                     {phaseOverdueDays(inspectedMilestone, today) > 0 && (
                       <button
                         type="button"

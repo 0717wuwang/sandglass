@@ -1,5 +1,7 @@
 import { copyImpact, offerCopyCleanup } from './deliveryCopies';
 import { EMPTY_WORK_CONTEXT } from './projectHandoff';
+import { reverseSchedule } from './schedule';
+import type { ScheduleData } from '../domain/schedule';
 import { activitySetter } from './activity';
 import { normalizeSnapshot, sandglassRepository } from '../data/repository';
 import { createSeedSnapshot } from '../data/seed';
@@ -246,7 +248,37 @@ export function createPersistence(set: SetStore, get: GetStore) {
     if (restored) get().showToast(`补上了 ${restored} 轮上次没存进去的专注`);
   }
 
+  // 所有改期共用原有保存队列，一份快照同时提交项目、阶段和任务。
+  function commitSchedule(edit: (data: ScheduleData) => ScheduleData, drag?: Parameters<typeof reverseSchedule>[2]) {
+    return withOutbox(async () => {
+      if (isPopoverWriter()) throw new Error('请在主窗口调整排期');
+      await drainPendingOps();
+      const { projects, tasks } = get();
+      const before = { projects, tasks };
+      const next = edit(before);
+      const undo = reverseSchedule(before, next, drag);
+      set(next);
+      try {
+        await get().persist();
+        await get().flushPersist(true);
+      } catch (err) {
+        set(reverseSchedule(before, next)(get()));
+        throw err;
+      }
+      return undo;
+    });
+  }
+
   const actions: PersistenceActions = {
+    saveSchedule: async (edit, done, drag) => {
+      const undo = await commitSchedule(edit, drag);
+      if (!done) return;
+      get().showToast(done, {
+        label: '撤销',
+        run: () => void commitSchedule(undo).then(() => get().showToast('已撤销本次顺延'))
+          .catch(err => get().showToast(err.message)),
+      });
+    },
     hydrate: async () => {
       if (get().phase === 'ready' && hasPendingSave()) return;
       const firstLoad = get().phase !== 'ready';

@@ -104,6 +104,11 @@ function SlipBody({ project, ms, onDone }: { project: Project; ms: Milestone; on
               </span>
             </label>
           )}
+          <button type="button" className="sg-link self-start" onClick={() => {
+            onDone();
+            useSandglassStore.getState().editSchedule({ target: { projectId: project.id, milestoneId: ms.id },
+              date: plan ? newEnd : undefined, scope: ms.scheduleLinks?.length ? 'linked' : cascade ? 'later' : 'only' });
+          }}>预览排期与关联</button>
           <button
             type="submit"
             disabled={!plan}

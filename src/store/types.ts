@@ -1,4 +1,5 @@
 import type { StoreApi } from 'zustand';
+import type { ScheduleData, ScheduleRequest } from '../domain/schedule';
 import type { PlanItem } from '../domain/timePlan';
 import type { NewTaskInput } from '../domain/taskPatch';
 import type { NoteConversion } from '../domain/noteLinks';
@@ -134,6 +135,8 @@ export interface SandglassStore extends TaskActions, ProjectActions, FocusAction
   reviewScope: 'day' | 'week' | 'month';
   reviewDate: string | null;
   openReview: (scope: SandglassStore['reviewScope'], date: string) => void;
+  scheduleEditor: ScheduleRequest | null;
+  editSchedule: (request: ScheduleRequest | null) => void;
   /** 阶段超期处理弹窗 */
   phaseSlip: { projectId: string; milestoneId: string } | null;
   /** 确认交付 / 修改验收依据的弹窗 */
@@ -152,7 +155,7 @@ export interface SandglassStore extends TaskActions, ProjectActions, FocusAction
     defaultScheduledDate: string | null;
   };
   toast: string | null;
-  toastAction?: { label: string; run: () => void };
+  toastAction?: { label: string; run: () => void; secondary?: { label: string; run: () => void } };
   sandBurstTick: number;
   /** 只在「点击完成一件事」时 +1：驱动完成彩带（专注到点自动结束不算） */
   celebrateTick: number;
@@ -369,6 +372,7 @@ export interface DueActions {
 }
 
 export interface PersistenceActions {
+  saveSchedule: (edit: (data: ScheduleData) => ScheduleData, done: string, drag?: ScheduleRequest['drag']) => Promise<void>;
   hydrate: () => Promise<void>;
   /** 防抖保存（立即返回）；失败时弹出提示 */
   persist: () => Promise<void>;

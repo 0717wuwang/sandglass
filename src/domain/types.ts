@@ -77,7 +77,14 @@ export interface Deliverable {
   updatedAt: number;
 }
 
+/** 由上游保存，仅在明确选择关联顺延时使用。阶段 ID 按所属项目区分。 */
+export interface ScheduleLink {
+  projectId: string;
+  milestoneId?: string;
+}
+
 export interface Milestone {
+  scheduleLinks?: ScheduleLink[];
   id: string;
   title: string;
   startDate: string; // YYYY-MM-DD
@@ -89,6 +96,7 @@ export interface Milestone {
 }
 
 export interface Project {
+  scheduleLinks?: ScheduleLink[];
   id: string;
   title: string;
   description: string;

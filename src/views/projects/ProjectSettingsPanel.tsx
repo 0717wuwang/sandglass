@@ -144,6 +144,10 @@ export function ProjectSettingsPanel({ project, focusSource }: { project: Projec
               <span className="font-medium text-[var(--ink-muted)]">
                 起止日期 <span aria-hidden="true" className="font-normal">截止可留空</span>
               </span>
+              {project.deadline && !dateError && project.status !== 'done' && (
+                <button type="button" className="sg-link ml-auto text-xs" onClick={() =>
+                  useSandglassStore.getState().editSchedule({ target: { projectId: project.id } })}>调整排期</button>
+              )}
               {(deadline || project.deadline) && <button type="button" aria-label="清除截止日" onClick={() => editDates(startDate, '')}
                 className="shrink-0 text-xs text-[var(--accent-ink)] hover:underline">清除截止</button>}
             </div>

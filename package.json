@@ -1,7 +1,7 @@
 {
   "name": "sandglass",
   "private": true,
-  "version": "3.11.3",
+  "version": "3.12.0",
   "type": "module",
   "description": "流沙 Sandglass — Local-first desktop execution, telemetry, and daily review workbench.",
   "author": "Zhong0118",

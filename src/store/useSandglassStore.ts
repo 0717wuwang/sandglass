@@ -87,6 +87,8 @@ export const useSandglassStore = create<SandglassStore>((set, get) => {
     reviewScope: 'day',
     reviewDate: null,
     openReview: (reviewScope, date) => set({ reviewScope, reviewDate: date === todayIso() ? null : date }),
+    scheduleEditor: null,
+    editSchedule: scheduleEditor => set(scheduleEditor ? { scheduleEditor, toast: null, toastAction: undefined } : { scheduleEditor }),
     phaseSlip: null,
     deliveryCheck: null,
     timeline: null,

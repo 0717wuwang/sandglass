@@ -17,11 +17,20 @@ function followUpDate(value: unknown): string | null {
   return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && formatIsoDate(parseIsoDate(value)) === value ? value : null;
 }
 
+function scheduleLinks(value: unknown, phase: boolean) {
+  if (!Array.isArray(value)) return {};
+  const links = value.filter(v => v && typeof v.projectId === 'string' && v.projectId &&
+    (phase ? typeof v.milestoneId === 'string' && v.milestoneId : v.milestoneId === undefined))
+    .map(({ projectId, milestoneId }) => phase ? { projectId, milestoneId } : { projectId });
+  return links.length ? { scheduleLinks: links } : {};
+}
+
 function normalizeMilestone(m: Partial<Milestone>): Milestone {
   const endDate = m.date || todayIso();
   return {
     id: m.id || `ms-${Math.random().toString(36).slice(2, 8)}`,
     title: m.title || '未命名阶段',
+    ...scheduleLinks(m.scheduleLinks, true),
     startDate: m.startDate || shiftIso(endDate, -7),
     date: endDate,
     done: Boolean(m.done),
@@ -44,6 +53,7 @@ function normalizeProject(p: RawProject): Project {
     tag: typeof p.tag === 'string' ? p.tag.trim().replace(/^#+/, '') : '',
     color: normalizeProjectColor(p.color),
     status: p.status || 'active',
+    ...scheduleLinks(p.scheduleLinks, false),
     startDate: p.startDate || earliestStart,
     deadline: p.deadline ?? null,
     resumeNote: p.resumeNote ?? '',

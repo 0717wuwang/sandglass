@@ -28,7 +28,7 @@ interface UpdateState {
 function installationBlocker(afterSave = false) {
   const app = useSandglassStore.getState();
   if (timerIsActive(app.timer)) return '请先结束本轮专注，再退出安装';
-  if (app.taskDialog.open || app.confirmDialog || app.deliveryCheck || app.phaseSlip || app.resumePrompt ||
+  if (app.taskDialog.open || app.confirmDialog || app.deliveryCheck || app.scheduleEditor || app.phaseSlip || app.resumePrompt ||
       document.querySelector('[aria-modal="true"], dialog[open], [data-unsaved]')) return '请先完成当前编辑，再退出安装';
   if (app.phase !== 'ready' || app.agentAccessBusy || (afterSave && (app.hasPendingWrites() || app.saveError || app.pendingActivity.length))) {
     return '还有操作未保存，请稍后再试';
@@ -98,7 +98,7 @@ export const useUpdateStore = create<UpdateState>((set, get) => ({
   restart: async () => {
     if (get().phase !== 'installed') return;
     const app = useSandglassStore.getState();
-    if (app.taskDialog.open || app.confirmDialog || app.deliveryCheck || app.phaseSlip) {
+    if (app.taskDialog.open || app.confirmDialog || app.deliveryCheck || app.scheduleEditor || app.phaseSlip) {
       set({ error: '请先完成当前编辑，再重启流沙' });
       return;
     }

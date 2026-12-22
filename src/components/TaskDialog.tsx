@@ -352,6 +352,13 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
 
         {editingTask && waiters.length > 0 && <div className="flex flex-wrap gap-x-2 px-6 pb-1 text-[12px] text-[var(--ink-muted)]">
           有 {waiters.length} 项在等它
+          {editingTask.dueDate && dueDate === editingTask.dueDate && !editingTask.done && (
+            <button type="button" className="sg-link" onClick={() => void saveThen(id => {
+              const store = useSandglassStore.getState();
+              const task = store.tasks.find(t => t.id === id);
+              if (task) store.editSchedule({ target: { projectId: task.projectId ?? '', taskId: id } });
+            })}>调整排期</button>
+          )}
           {waiters.map(t => <button type="button" key={t.id} className="sg-link"
             onClick={() => void saveThen(() => useSandglassStore.getState().openTaskDialog({
               taskId: t.id, origin: taskOrigin(editingTask.id),

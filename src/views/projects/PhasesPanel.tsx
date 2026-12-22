@@ -297,6 +297,12 @@ export function PhasesPanel({ project, projectTasks, toolbar, phaseNav, work = p
                   <span className="font-mono-num" style={{ color: 'var(--ink-muted)' }}>
                     {ms.startDate} ~ {ms.date}
                   </span>
+                  {!ms.done && project.status !== 'done' && (
+                    <button type="button" className="sg-link" aria-label={`调整排期 · ${phaseName(ms.title)}`}
+                      onClick={() => useSandglassStore.getState().editSchedule({ target: { projectId: project.id, milestoneId: ms.id } })}>
+                      调整排期
+                    </button>
+                  )}
                   {phaseOverdueDays(ms, today) > 0 && (
                     <button
                       type="button"
@@ -487,6 +493,12 @@ export function PhasesPanel({ project, projectTasks, toolbar, phaseNav, work = p
             className="flex justify-end gap-2 px-6 py-3.5"
             style={{ borderTop: '1px solid var(--hairline)', background: 'var(--bg-elevated)' }}
           >
+            {editMsId && project.status !== 'done' && project.milestones.some(m => m.id === editMsId && !m.done &&
+              m.title === msTitle && m.startDate === msStart && m.date === msEnd) &&
+              <button type="button" className="sg-link mr-auto text-xs" onClick={() => {
+                setShowAddMilestone(false);
+                useSandglassStore.getState().editSchedule({ target: { projectId: project.id, milestoneId: editMsId } });
+              }}>调整排期</button>}
             <button type="button" onClick={() => setShowAddMilestone(false)} className="rounded-[var(--radius-sm)] px-3 py-1.5 text-xs">
               取消
             </button>

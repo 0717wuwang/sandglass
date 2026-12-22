@@ -10,6 +10,7 @@ import { projectDateError } from '../domain/projectDates';
 import { cleanTagInput, instantiateTemplate, projectTagUsage, templateFromProject } from '../domain/projectTemplates';
 import { phaseName, sortPhases } from '../domain/phase';
 import { MAX_PINNED } from '../domain/projectStatus';
+import { unlinkSchedule } from '../domain/schedule';
 import { closePhase, deadlineAfterSlip, planPhaseSlip } from '../domain/reschedule';
 import { uid } from '../domain/taskPatch';
 import type { Deliverable, DeliverableStatus, LocalResource, Project, ProjectLink } from '../domain/types';
@@ -425,7 +426,7 @@ export function createProjectActions(set: SetStore, get: GetStore, overwriteWith
           const remaining = s.projects.filter(p => p.id !== id);
           const statusBar = s.settings.statusBar;
           return {
-            projects: remaining,
+            projects: unlinkSchedule(remaining, { projectId: id }),
             tasks: s.tasks.filter(t => !deleteTasks || t.projectId !== id).map(t => {
               const next = t.waitingOn?.projectId === id ? { ...t, waitingOn: null } : t;
               return next.projectId === id ? { ...next, projectId: null, milestoneId: null, deliverableId: null } : next;
@@ -523,7 +524,7 @@ export function createProjectActions(set: SetStore, get: GetStore, overwriteWith
         return false;
       }
       set((s) => ({
-        projects: s.projects.map((p) =>
+        projects: unlinkSchedule(s.projects.map((p) =>
           p.id === projectId
             ? {
                 ...p,
@@ -534,7 +535,7 @@ export function createProjectActions(set: SetStore, get: GetStore, overwriteWith
                 updatedAt: Date.now(),
               }
             : p,
-        ),
+        ), { projectId, milestoneId }),
         notes: s.notes.map(n => n.projectId === projectId ? removeNoteRef(n, { kind: 'milestone', id: milestoneId }) : n),
         tasks: s.tasks.map((t) => (t.projectId === projectId && t.milestoneId === milestoneId ? { ...t, milestoneId: null } : t)),
       }));
