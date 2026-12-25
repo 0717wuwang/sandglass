@@ -146,7 +146,7 @@ export function TeamView() {
             <input type="password" className="sg-bare rounded-[var(--radius-md)] bg-[var(--bg-field)] px-2.5 py-1.5 text-sm" value={draft.token} onChange={(e) => setDraft({ ...draft, token: e.target.value })} placeholder="RELAY_TOKEN" />
           </label>
           <div className="flex items-center gap-2">
-            <button type="submit" className="px-btn-primary rounded-[var(--radius-md)] px-3 py-1.5 text-xs font-semibold">连接</button>
+            <button type="submit" className="px-btn-primary rounded-[var(--radius-md)] bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold">连接</button>
             {config && <button type="button" className="px-btn rounded-[var(--radius-md)] px-3 py-1.5 text-xs" onClick={() => setEditing(false)}>取消</button>}
           </div>
         </form>
@@ -164,7 +164,7 @@ export function TeamView() {
             <h2 className="sg-section-title">团队共享待办</h2>
             <form onSubmit={(e) => void addTask(e)} className="flex items-center gap-2">
               <input className="sg-bare min-w-0 flex-1 rounded-[var(--radius-md)] bg-[var(--bg-field)] px-2.5 py-1.5 text-sm" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="加一条团队待办，所有人可见…" />
-              <button type="submit" disabled={!title.trim() || busy} className="px-btn-primary rounded-[var(--radius-md)] px-3 py-1.5 text-xs font-semibold disabled:opacity-40">添加</button>
+              <button type="submit" disabled={!title.trim() || busy} className="px-btn-primary rounded-[var(--radius-md)] bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold disabled:opacity-40">添加</button>
             </form>
             {teamTasks.length === 0 ? (
               <p className="py-4 text-center text-xs text-[var(--ink-muted)]">还没有团队待办，先加一条或发布本机进度</p>
