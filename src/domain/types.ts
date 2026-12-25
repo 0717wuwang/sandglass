@@ -284,6 +284,8 @@ export interface AppSettings {
   nav: NavPrefs;
   /** 周报里带上本周的心情概况 */
   weeklyReportMood: boolean;
+  /** 首页「现在做什么」是否显示可用时间档位；默认隐藏，按 45 分钟建议 */
+  showPlanBudget: boolean;
 }
 
 export const MAX_DELIVERABLE_LOOKAHEAD_DAYS = 365;

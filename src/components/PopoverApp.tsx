@@ -17,6 +17,8 @@ import { useTodayStats } from '../hooks/useTodayStats';
 import { focusTarget } from '../store/focusActions';
 import { liveTasks, needsFollowUp } from '../domain/projectStatus';
 import { EmptyState } from './EmptyState';
+import { StatusMark } from './StatusMark';
+import { TASK_BOARD_LABEL } from '../domain/types';
 import { dueDaysLeft, dueRelative, inRemindWindow } from '../domain/dueItems';
 import { DUE_ICON } from '../views/due/dueIcons';
 
@@ -316,15 +318,26 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
                 >
                   <Check size={10} strokeWidth={3} className="opacity-0 group-hover:opacity-40" />
                 </button>
-                <button
-                  type="button"
-                  onClick={() => void setFocusTarget(t.id)}
-                  title="设为专注目标"
-                  className="flex-1 truncate text-left text-[13px] font-medium"
-                  style={{ color: focusTask?.id === t.id ? 'var(--accent-ink)' : 'var(--ink-primary)' }}
-                >
-                  {t.title}
-                </button>
+                <div className="min-w-0 flex-1">
+                  <button
+                    type="button"
+                    onClick={() => void setFocusTarget(t.id)}
+                    title="设为专注目标"
+                    className="block w-full truncate text-left text-[13px] font-medium"
+                    style={{ color: focusTask?.id === t.id ? 'var(--accent-ink)' : 'var(--ink-primary)' }}
+                  >
+                    {t.title}
+                  </button>
+                  <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10.5px]" style={{ color: 'var(--ink-muted)' }}>
+                    <span className="inline-flex items-center gap-1">
+                      <StatusMark status={t.boardStatus} size={10} />
+                      {TASK_BOARD_LABEL[t.boardStatus]}
+                    </span>
+                    {t.subtasks.length > 0 && (
+                      <span>· 子步骤 {t.subtasks.filter((step) => step.done).length}/{t.subtasks.length}</span>
+                    )}
+                  </span>
+                </div>
                 {t.waitingFor && <span className="max-w-[48%]"><WaitingChip task={t} today={today} /></span>}
                 {proj && (
                   <span

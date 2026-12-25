@@ -578,11 +578,17 @@ it('菜单栏「接下来」只显示今日要做，不混入未来排期的待�
   const today = ['一', '二', '三', '四', '五'].map((n, i) => ({
     ...base, ...common, id: `today-${i}`, title: `今日待办${n}`, scheduledDate: '2026-12-06',
   }));
+  const detailed = {
+    ...base, ...common, id: 'detail', title: '验收任务', scheduledDate: '2026-12-06', boardStatus: 'review' as const,
+    subtasks: [{ id: 's1', title: '一', done: true }, { id: 's2', title: '二', done: false }],
+  };
   store.setState({ tasks: [
-    ...today,
+    ...today, detailed,
     { ...base, ...common, id: 'future', title: '未来任务', scheduledDate: '2026-12-29', dueDate: '2026-12-30' },
   ] });
   render(<PopoverApp />);
   for (const t of today) expect(screen.getAllByText(t.title).length).toBeGreaterThan(0);
+  expect(screen.getAllByText('待验收').length).toBeGreaterThan(0);
+  expect(screen.getByText('· 子步骤 1/2')).toBeInTheDocument();
   expect(screen.queryByText('未来任务')).toBeNull();
 });

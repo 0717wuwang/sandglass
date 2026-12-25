@@ -31,7 +31,7 @@ export function TodayTodo({ m, addedId }: { m: HomeModel; addedId?: string }) {
     const personal = personalTodos(tasks, today).pending.map((t) => ({ t, overdue: false, personal: true }));
     return [...rows, ...personal];
   }, [projects, tasks, today]);
-  const [planning, setPlanning] = useState(false);
+  const [planning, setPlanning] = useState(true);
   const [expanded, setExpanded] = useState(false);
   const waiting = list.filter(({ t }) => t.waitingFor && !t.personalTodoLane);
   const regular = list.filter(({ t, personal }) => !t.waitingFor || personal);
