@@ -6,6 +6,8 @@ import { useSandglassStore } from '../../store/useSandglassStore';
 import { ReleasedTasksButton } from '../../components/ReleasedTasks';
 import { WaitingChip } from '../../components/WaitingChip';
 import { useToday } from '../../hooks/useToday';
+import { StatusMark } from '../../components/StatusMark';
+import { TASK_BOARD_LABEL } from '../../domain/types';
 import { daysFromToday } from '../../utils/date';
 import { archivedProjectIds, compareTodayTasks, inArchivedProject, needsFollowUp, isOverdue, isTodayTodo, personalTodos } from '../../domain/projectStatus';
 import { AssignToProject } from '../../components/AssignToProject';
@@ -85,13 +87,19 @@ export function TodayTodo({ m, addedId }: { m: HomeModel; addedId?: string }) {
               </span>}
             </span>
             <WaitingChip task={t} today={today} currentProjectId={t.projectId} projects={projects} />
-            {proj && (
-              <span className="flex min-w-0 items-center gap-1 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
-                <span className="h-1.5 w-1.5 shrink-0 rounded-[var(--radius-dot)]" style={{ background: proj.color }} />
-                <span className="truncate">{proj.title}</span>
-                {proj.attentionPause && <span className="shrink-0">· 暂缓中</span>}
+            <span className="flex min-w-0 items-center gap-1.5 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+              <span className="inline-flex shrink-0 items-center gap-1">
+                <StatusMark status={t.boardStatus} size={10} />
+                {TASK_BOARD_LABEL[t.boardStatus]}
               </span>
-            )}
+              {proj && (
+                <>
+                  <span className="h-1.5 w-1.5 shrink-0 rounded-[var(--radius-dot)]" style={{ background: proj.color }} />
+                  <span className="truncate">{proj.title}</span>
+                  {proj.attentionPause && <span className="shrink-0">· 暂缓中</span>}
+                </>
+              )}
+            </span>
           </button>
         )}
         {personal ? (

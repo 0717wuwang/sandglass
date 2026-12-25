@@ -235,5 +235,6 @@ it('首页现在做什么默认隐藏，设置开启后默认展开', () => {
   expect(trigger).toHaveAttribute('aria-expanded', 'false');
   act(() => { store.setState(s => ({ settings: { ...s.settings, showPlanPanel: false } })); });
   expect(screen.queryByRole('button', { name: /现在做什么/ })).toBeNull();
+  expect(screen.getAllByText('待开始').length).toBeGreaterThan(0);
   expect(screen.queryByRole('region', { name: '跨项目安排' })).toBeNull();
 });
