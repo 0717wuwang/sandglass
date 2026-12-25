@@ -162,6 +162,8 @@ Nginx 指向 `server.crt` / `server.key`，客户端信任 `ca.crt`：
 
 随后 Sandglass 团队页地址填 `https://服务器公网IP`（或映射后的外部端口）。自签证书需在每台客户端先信任 CA，否则 WebView 会拒绝连接；有正式域名时优先用 Let's Encrypt 等公共 CA。
 
+也可以把中继挂在子路径，例如 Nginx 配置 `location /sandglass/relay/ { proxy_pass http://127.0.0.1:8787/; }`（`proxy_pass` 末尾斜杠会剥掉前缀）；Sandglass 团队页的中继地址填 `https://服务器公网IP:端口/sandglass/relay`，客户端会把接口拼成 `.../sandglass/relay/api/workspaces/...`。
+
 ### 运维、备份与升级
 
 - 数据文件按工作区保存为 `${RELAY_DATA_DIR}/workspace-<工作区>.json`，写入采用临时文件 + 改名。

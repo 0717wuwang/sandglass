@@ -50,6 +50,8 @@ describe('团队进度投影', () => {
     expect(normalizeRelayConfig({ url: 'http://127.0.0.1:8787/', workspace: 'team', token: 't', sourceId: 's' })).toEqual({
       url: 'http://127.0.0.1:8787', workspace: 'team', token: 't', sourceName: '我的节点', sourceId: 's',
     });
+    expect(normalizeRelayConfig({ url: 'https://103.236.99.249/sandglass/relay/', workspace: 'team', token: 't', sourceId: 's' })?.url)
+      .toBe('https://103.236.99.249/sandglass/relay');
   });
 
   it('聚合计数来自节点发布的阶段、交付物和待办', () => {
