@@ -570,3 +570,16 @@ it('短专注结束后菜单栏显示下一轮默认时长，暂停时仍保留�
   await act(async () => fireEvent.click(screen.getByRole('button', { name: '开始专注' })));
   expect(store.getState().timer.targetSeconds).toBe(1500);
 });
+
+it('菜单栏「接下来」只显示今日要做，不混入未来排期的待办', () => {
+  const s = store.getState();
+  const base = s.tasks[0];
+  const common = { isFocus: false, done: false, boardStatus: 'todo' as const, dueDate: null, scheduledDate: null, waitingFor: null, waitingOn: null, followUpDate: null, personalTodoLane: undefined };
+  store.setState({ tasks: [
+    { ...base, ...common, id: 'scheduled-today', title: '今天排期的任务', scheduledDate: '2026-12-06' },
+    { ...base, ...common, id: 'future', title: '未来任务', scheduledDate: '2026-12-29', dueDate: '2026-12-30' },
+  ] });
+  render(<PopoverApp />);
+  expect(screen.getAllByText('今天排期的任务').length).toBeGreaterThan(0);
+  expect(screen.queryByText('未来任务')).toBeNull();
+});

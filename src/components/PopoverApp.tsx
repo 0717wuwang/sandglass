@@ -4,7 +4,7 @@ import { Check, Pause, Play, Volume2, VolumeX, ArrowUpRight, CalendarClock, Fold
 import { listen } from '@tauri-apps/api/event';
 import { AssignToProject } from './AssignToProject';
 import { QuickWinMinutes } from './QuickWinMinutes';
-import { personalTodos } from '../domain/projectStatus';
+import { compareTodayTasks, isTodayTodo, personalTodos } from '../domain/projectStatus';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { desktopBridge } from '../platform/desktop';
 import { formatHoursShort, formatTimerMMSS, todayIso } from '../utils/date';
@@ -81,15 +81,8 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
   const activeTop = useMemo(
     () =>
       liveTasks(tasks, projects)
-        .filter((t) => !t.done)
-        .sort((a, b) => {
-          if (!!a.waitingFor !== !!b.waitingFor) return a.waitingFor ? 1 : -1;
-          const aOver = a.dueDate !== null && a.dueDate < today ? 1 : 0;
-          const bOver = b.dueDate !== null && b.dueDate < today ? 1 : 0;
-          if (aOver !== bOver) return bOver - aOver;
-          if (a.isFocus !== b.isFocus) return Number(b.isFocus) - Number(a.isFocus);
-          return (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999');
-        })
+        .filter((t) => isTodayTodo(t, today))
+        .sort((a, b) => compareTodayTasks(a, b, today))
         .slice(0, 4),
     [projects, tasks, today],
   );
