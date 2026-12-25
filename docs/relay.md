@@ -191,6 +191,44 @@ Nginx 指向 `server.crt` / `server.key`，客户端信任 `ca.crt`：
 - 不同工作区互不可见；升级/测试可用不同工作区名隔离。
 - 遇到过期的版本覆盖冲突（HTTP 409）时，先在团队页点「刷新」或重新发布，避免用旧进度覆盖新进度。
 
+## 给服务器上的 Agent 提供 MCP
+
+`relay/mcp.mjs` 是零依赖的 stdio MCP 服务，直接把中继里的项目进度投影和团队共享待办暴露给 MCP 客户端（Claude Code、Codex、Pi 等）：
+
+- `get_team_workspace`：读取所有节点发布的进度和团队待办，可用 `include_done` 只看未完成
+- `add_team_task`：新增团队共享待办
+- `update_team_task`：按 `task_id` 改标题或完成状态
+
+环境变量：
+
+- `RELAY_URL`：如 `https://relay.example.com/sandglass/relay` 或本机 `https://127.0.0.1/sandglass/relay`
+- `RELAY_WORKSPACE`：工作区名，如 `team`
+- `RELAY_TOKEN`：访问令牌；或改用 `RELAY_ENV_FILE=/path/to/relay.env` 从环境文件读取，避免在客户端配置里重复写令牌
+- `RELAY_CLIENT_ID`（可选）：写操作标识，默认 `mcp-<主机名>`
+- 自签证书时加 `NODE_EXTRA_CA_CERTS=/path/to/ca.crt`
+
+本地运行 `npm run relay:mcp`。MCP 客户端配置示例：
+
+```json
+{
+  "mcpServers": {
+    "sandglass-relay": {
+      "type": "stdio",
+      "command": "/usr/bin/node",
+      "args": ["/opt/sandglass/relay/mcp.mjs"],
+      "env": {
+        "RELAY_URL": "https://relay.example.com/sandglass/relay",
+        "RELAY_WORKSPACE": "team",
+        "RELAY_ENV_FILE": "/etc/sandglass-relay.env"
+      },
+      "enabled": true
+    }
+  }
+}
+```
+
+修改客户端 MCP 配置后需要重新加载或重启对应 Agent 会话，新工具才会出现。
+
 ## 接口速查
 
 除 `/health` 外都需要 `Authorization: Bearer <RELAY_TOKEN>`：
