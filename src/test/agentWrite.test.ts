@@ -89,7 +89,7 @@ describe('工具清单', () => {
         await expect(result, t.name).rejects.not.toThrow(/未知/);
       }
     }
-    expect(AGENT_TOOLS).toHaveLength(24);
+    expect(AGENT_TOOLS).toHaveLength(25);
     expect(AGENT_INSTRUCTIONS).toContain('先读后写');
   });
 
@@ -171,6 +171,21 @@ describe('写：任务', () => {
     await st().updateTask(t.id, { dueDate: '2026-11-26' });
     await st().rescheduleTasks([t.id], '2026-11-27');
     await expect(call('update_task', { task_id: t.id, due_date: '2026-11-27' })).resolves.toMatchObject({ deferCount: 2 });
+  });
+  it('update_subtask：可勾选和取消子步骤，已完成任务也能修正', async () => {
+    const t = openTask();
+    const res = await call('add_subtasks', { task_id: t.id, steps: ['步一', '步二'] }) as { id: string };
+    const detail = runAgentRead(st(), 'get_task', { task_id: res.id }, now) as { subtaskList: { id: string; title: string; done: boolean }[] };
+    const step = detail.subtaskList.find((x) => x.title === '步一')!;
+    await call('complete_task', { task_id: res.id });
+    expect(st().tasks.find((x) => x.id === res.id)!.done).toBe(true);
+    const updated = await call('update_subtask', { task_id: res.id, subtask_id: step.id, done: true });
+    expect(updated.subtask).toEqual({ id: step.id, title: '步一', done: true });
+    expect(st().tasks.find((x) => x.id === res.id)!.subtasks.find((x) => x.id === step.id)!.done).toBe(true);
+    await call('update_subtask', { task_id: res.id, subtask_id: step.id, done: false });
+    expect(st().tasks.find((x) => x.id === res.id)!.subtasks.find((x) => x.id === step.id)!.done).toBe(false);
+    await expect(call('update_subtask', { task_id: res.id, subtask_id: step.id, done: 'yes' })).rejects.toThrow('true 或 false');
+    await expect(call('update_subtask', { task_id: res.id, subtask_id: 'missing', done: true })).rejects.toThrow('找不到子步骤');
   });
 });
 

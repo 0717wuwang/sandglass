@@ -142,6 +142,16 @@ export function parseAddSubtasks(s: SandglassSnapshot, a: Args) {
   return { task: t, steps, skipped: a.steps.length - steps.length };
 }
 
+/** 勾选/取消子步骤；已完成任务也能修正，避免主任务与子步骤状态矛盾 */
+export function parseUpdateSubtask(s: SandglassSnapshot, a: Args) {
+  const t = editableTask(s, a);
+  const id = str(a.subtask_id, 'subtask_id', { required: true, max: 200 })!;
+  const subtask = t.subtasks.find((st) => st.id === id);
+  if (!subtask) throw new AgentInputError(`找不到子步骤：${id}（先用 get_task 查 subtaskList）`);
+  if (typeof a.done !== 'boolean') throw new AgentInputError('done 要是 true 或 false');
+  return { task: t, subtask, done: a.done };
+}
+
 export function parseLogUnplanned(s: SandglassSnapshot, a: Args) {
   return {
     title: str(a.title, 'title', { required: true, max: 200 })!,

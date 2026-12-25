@@ -161,6 +161,16 @@ export const AGENT_TOOLS: AgentTool[] = [
     inputSchema: obj({ task_id: s('任务 id'), steps: { type: 'array', items: { type: 'string' }, description: '子步骤，按执行顺序' } }, ['task_id', 'steps']),
   },
   {
+    name: 'update_subtask',
+    write: true,
+    description: `勾选或取消任务的一个子步骤；任务已完成时也可修正子步骤状态${RUNNING}。`,
+    inputSchema: obj({
+      task_id: s('任务 id'),
+      subtask_id: s('子步骤 id（先用 get_task 查 subtaskList）'),
+      done: b('true = 勾选完成，false = 取消完成'),
+    }, ['task_id', 'subtask_id', 'done']),
+  },
+  {
     name: 'log_unplanned',
     write: true,
     description: `补记一条计划外产出：直接记为今天已完成；给了 minutes 才计入专注时长，并标为补记${RUNNING}。`,

@@ -234,7 +234,7 @@ export function getTask(s: SandglassSnapshot, taskId: string, now = new Date()) 
   return {
     ...taskBrief(t, projects, today),
     notes: t.notes || null,
-    subtaskList: t.subtasks.map((x) => ({ title: x.title, done: x.done })),
+    subtaskList: t.subtasks.map((x) => ({ id: x.id, title: x.title, done: x.done })),
     phaseDates: ms ? { start: ms.startDate, end: ms.date, overdueDays: phaseOverdueDays(ms, today) || undefined } : undefined,
     deliverable: deliverable ? { id: deliverable.id, title: deliverable.title, status: deliverable.status } : null,
     actualMinutes: t.actualMinutes || undefined,
