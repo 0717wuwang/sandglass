@@ -84,6 +84,17 @@ describe('菜单栏操作可以重复套用', () => {
     expect(stale.tasks).toBe(done.tasks);
     expect(stale.newlyDone).toBe(false);
   });
+  it('子步骤操作重复套用幂等，只改目标步骤', () => {
+    const { data, open } = fixture();
+    const task = { ...open, subtasks: [{ id: 's1', title: '一', done: false }, { id: 's2', title: '二', done: false }] };
+    const base = { ...data, tasks: [task] };
+    const op: WindowOp = { id: 'op-s', at, kind: 'task.subtask', taskId: task.id, subtaskId: 's1', done: true };
+    const once = applyWindowOp(base, op);
+    const twice = applyWindowOp({ ...base, ...once }, op);
+    expect(twice.tasks).toBe(once.tasks);
+    expect(once.tasks[0].subtasks).toEqual([{ id: 's1', title: '一', done: true }, { id: 's2', title: '二', done: false }]);
+  });
+
 
   it('对象已不存在或不再符合条件时跳过', () => {
     const { data, project, todo } = fixture();

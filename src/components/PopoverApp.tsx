@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Check, Pause, Play, Volume2, VolumeX, ArrowUpRight, CalendarClock, FolderOpen, ListTodo } from 'lucide-react';
+import { Check, Pause, Play, Volume2, VolumeX, ArrowUpRight, CalendarClock, FolderOpen, ListTodo, ChevronDown } from 'lucide-react';
 import { listen } from '@tauri-apps/api/event';
 import { AssignToProject } from './AssignToProject';
 import { QuickWinMinutes } from './QuickWinMinutes';
@@ -36,6 +36,7 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
     settings,
     sandBurstTick,
     toggleTaskDone,
+    toggleSubtask,
     toggleFocusRunning,
     setFocusTarget,
     applyPersonalTodoAction,
@@ -48,6 +49,7 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
   const [captureKind, setCaptureKind] = useState<'todo' | 'win'>('todo');
   const [winMinutes, setWinMinutes] = useState('');
   const [tab, setTab] = useState<'next' | 'todo' | 'due'>('next');
+  const [openSubtasks, setOpenSubtasks] = useState<string | null>(null);
   const captureInput = useRef<HTMLInputElement>(null);
   const dirty = !!(capture.trim() || (captureKind === 'win' && winMinutes.trim()));
   useLayoutEffect(() => { desktopBridge.reportPopoverDraft(dirty); }, [dirty]);
@@ -298,11 +300,11 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
           activeTop.map((t) => {
             const proj = t.projectId ? projectMap.get(t.projectId) : null;
             return (
-              <div
-                key={t.id}
-                className="group flex w-full items-center gap-2.5 rounded-[var(--radius-md)] px-2.5 py-2 transition-colors hover:bg-[var(--bg-hover)]"
-                style={{ background: focusTask?.id === t.id ? 'var(--accent-soft)' : undefined }}
-              >
+              <div key={t.id}>
+                <div
+                  className="group flex w-full items-center gap-2.5 rounded-[var(--radius-md)] px-2.5 py-2 transition-colors hover:bg-[var(--bg-hover)]"
+                  style={{ background: focusTask?.id === t.id ? 'var(--accent-soft)' : undefined }}
+                >
                 <button
                   type="button"
                   onClick={() => void toggleTaskDone(t.id)}
@@ -334,7 +336,17 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
                       {TASK_BOARD_LABEL[t.boardStatus]}
                     </span>
                     {t.subtasks.length > 0 && (
-                      <span>· 子步骤 {t.subtasks.filter((step) => step.done).length}/{t.subtasks.length}</span>
+                      <button
+                        type="button"
+                        onClick={() => setOpenSubtasks(openSubtasks === t.id ? null : t.id)}
+                        aria-expanded={openSubtasks === t.id}
+                        title="展开或收起子步骤"
+                        className="inline-flex items-center gap-0.5 rounded-[var(--radius-sm)] px-1 -mx-1 hover:bg-[var(--badge-bg)]"
+                        style={{ color: openSubtasks === t.id ? 'var(--accent-ink)' : undefined }}
+                      >
+                        · 子步骤 {t.subtasks.filter((step) => step.done).length}/{t.subtasks.length}
+                        <ChevronDown size={10} className={openSubtasks === t.id ? 'rotate-180' : undefined} />
+                      </button>
                     )}
                   </span>
                 </div>
@@ -345,6 +357,35 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
                     style={{ background: proj.color }}
                     title={proj.title}
                   />
+                )}
+                </div>
+                {openSubtasks === t.id && t.subtasks.length > 0 && (
+                  <div className="mb-1 ml-6 flex flex-col gap-0.5 border-l pl-2" style={{ borderColor: 'var(--hairline)' }}>
+                    {t.subtasks.map((step) => (
+                      <button
+                        key={step.id}
+                        type="button"
+                        role="checkbox"
+                        aria-checked={step.done}
+                        aria-label={`${step.done ? '取消子步骤' : '完成子步骤'}：${step.title}`}
+                        onClick={() => void toggleSubtask(t.id, step.id)}
+                        className="flex items-center gap-2 rounded-[var(--radius-sm)] px-1 py-1 text-left text-[12px] hover:bg-[var(--bg-hover)]"
+                      >
+                        <span
+                          className="flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-[var(--radius-sm)] border"
+                          style={{
+                            borderColor: step.done ? 'var(--accent)' : 'var(--hairline-strong)',
+                            background: step.done ? 'var(--accent)' : 'transparent',
+                          }}
+                        >
+                          {step.done && <Check size={9} strokeWidth={3} className="text-[var(--on-accent)]" />}
+                        </span>
+                        <span className={step.done ? 'min-w-0 flex-1 truncate line-through opacity-60' : 'min-w-0 flex-1 truncate'}>
+                          {step.title}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
                 )}
               </div>
             );

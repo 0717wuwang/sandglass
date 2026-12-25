@@ -196,6 +196,23 @@ describe('F9 主窗口唯一写入', () => {
     expect(savedSnapshot()).not.toHaveProperty('lastRelease');
   });
 
+  it('菜单栏勾选子步骤经队列同步到主窗口', async () => {
+    const task = { ...seed.tasks[0], id: 'sub-task', done: false, boardStatus: 'review' as const, subtasks: [
+      { id: 's1', title: '一', done: false }, { id: 's2', title: '二', done: true },
+    ] };
+    db.snapshot = JSON.stringify({ ...seed, tasks: [task] });
+    const pop = await openWindow('popover');
+    await pop.store.getState().toggleSubtask(task.id, 's1');
+    await settle();
+    expect(pop.store.getState().tasks[0].subtasks.find((s) => s.id === 's1')!.done).toBe(true);
+    expect(await fakeRepository.readOps()).toMatchObject([{ kind: 'task.subtask', taskId: 'sub-task', subtaskId: 's1', done: true }]);
+    closeWindow(pop);
+    const main = await openWindow('main');
+    await settle();
+    expect(main.store.getState().tasks[0].subtasks.find((s) => s.id === 's1')!.done).toBe(true);
+    expect(db.outbox).toHaveLength(0);
+  });
+
   it('菜单栏完成后生成下一期并重开可见；主窗口补写后与菜单栏一致', async () => {
     const task = { ...seed.tasks[0], recurrence: 'daily' as const, done: false, boardStatus: 'review' as const, subtasks: [], spawnedNext: false };
     db.snapshot = JSON.stringify({ ...seed, tasks: [task] });

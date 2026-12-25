@@ -571,7 +571,7 @@ it('短专注结束后菜单栏显示下一轮默认时长，暂停时仍保留�
   expect(store.getState().timer.targetSeconds).toBe(1500);
 });
 
-it('菜单栏「接下来」只显示今日要做，不混入未来排期的待办', () => {
+it('菜单栏「接下来」只显示今日要做，不混入未来排期的待办', async () => {
   const s = store.getState();
   const base = s.tasks[0];
   const common = { isFocus: false, done: false, boardStatus: 'todo' as const, dueDate: null, scheduledDate: null, waitingFor: null, waitingOn: null, followUpDate: null, personalTodoLane: undefined };
@@ -590,5 +590,9 @@ it('菜单栏「接下来」只显示今日要做，不混入未来排期的待�
   for (const t of today) expect(screen.getAllByText(t.title).length).toBeGreaterThan(0);
   expect(screen.getAllByText('待验收').length).toBeGreaterThan(0);
   expect(screen.getByText('· 子步骤 1/2')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /子步骤 1\/2/ }));
+  await act(async () => { fireEvent.click(screen.getByRole('checkbox', { name: '完成子步骤：二' })); });
+  expect(store.getState().tasks.find((t) => t.id === 'detail')!.subtasks.find((s) => s.id === 's2')!.done).toBe(true);
+  expect(screen.getByText('· 子步骤 2/2')).toBeInTheDocument();
   expect(screen.queryByText('未来任务')).toBeNull();
 });

@@ -14,6 +14,7 @@ import { applyTaskPatch, buildTask } from './taskPatch';
 export type WindowOpBody =
   | { kind: 'task.done'; taskId: string; done: boolean; nextTaskId?: string;
       reopen?: { completedAt: number; status: Exclude<Task['boardStatus'], 'done'> } }
+  | { kind: 'task.subtask'; taskId: string; subtaskId: string; done: boolean }
   | { kind: 'todo.add'; taskId: string; title: string; waitingOn?: Task['waitingOn']; waitingFor?: string | null }
   | { kind: 'todo.assign'; taskId: string; projectId: string; milestoneId: string | null; today: string }
   | { kind: 'win.log'; taskId: string; sessionId: string; title: string; projectId: string | null; minutes: number | null; today: string }
@@ -44,6 +45,19 @@ export function applyWindowOp(data: WindowOpData, op: WindowOp): Changed {
       const patch = !op.done && op.reopen ? { boardStatus: op.reopen.status } : { done: op.done };
       const r = applyTaskPatch(tasks, op.taskId, patch, op.at, op.nextTaskId ?? `task-${op.id}`);
       return { ...same, ...r };
+    }
+    case 'task.subtask': {
+      const task = tasks.find((t) => t.id === op.taskId);
+      const step = task?.subtasks.find((st) => st.id === op.subtaskId);
+      if (!task || !step || step.done === op.done) return same;
+      return {
+        ...same,
+        tasks: tasks.map((t) => t !== task ? t : {
+          ...t,
+          subtasks: t.subtasks.map((st) => st.id === op.subtaskId ? { ...st, done: op.done } : st),
+          updatedAt: op.at,
+        }),
+      };
     }
     case 'todo.add': {
       if (tasks.some((t) => t.id === op.taskId)) return same;
