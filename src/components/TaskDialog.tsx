@@ -67,6 +67,7 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
     addTask,
     updateTask,
     reopenTask,
+    moveTaskBoardStatus,
     deleteTask,
     showToast,
     notes: allNotes,
@@ -270,6 +271,47 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
     }
   };
 
+  const quickMove = async (delta: number) => {
+    if (editingTask) {
+      if (editingTask.done) return;
+      const next = BOARD_STATUSES[BOARD_STATUSES.indexOf(editingTask.boardStatus) + delta];
+      if (!next) return;
+      const error = taskTransitionError({ ...editingTask, subtasks }, next);
+      if (error) { showToast(error); return; }
+      try {
+        await moveTaskBoardStatus(editingTask.id, next);
+        setBoardStatus(next);
+        if (initialTaskRef.current) {
+          initialTaskRef.current = { ...initialTaskRef.current, boardStatus: next, done: next === 'done', completedAt: next === 'done' ? Date.now() : null };
+        }
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : String(err));
+      }
+      return;
+    }
+    const next = BOARD_STATUSES[BOARD_STATUSES.indexOf(boardStatus) + delta];
+    if (!next || next === 'done') return;
+    setBoardStatus(next);
+  };
+  const quickMoveBlocked = (delta: number) => {
+    if (editingTask) {
+      if (editingTask.done) return true;
+      const next = BOARD_STATUSES[BOARD_STATUSES.indexOf(editingTask.boardStatus) + delta];
+      return !next || taskTransitionError({ ...editingTask, subtasks }, next) !== null;
+    }
+    const next = BOARD_STATUSES[BOARD_STATUSES.indexOf(boardStatus) + delta];
+    return !next || next === 'done';
+  };
+  const quickMoveTitle = (delta: number) => {
+    if (editingTask?.done) return '任务已完成，请先点「重新开启」';
+    if (editingTask) {
+      const next = BOARD_STATUSES[BOARD_STATUSES.indexOf(editingTask.boardStatus) + delta];
+      return next ? taskTransitionError({ ...editingTask, subtasks }, next) ?? `改为「${TASK_BOARD_LABEL[next]}」` : delta < 0 ? '已是第一个状态' : '已是最后一个状态';
+    }
+    const next = BOARD_STATUSES[BOARD_STATUSES.indexOf(boardStatus) + delta];
+    return next ? `改为「${TASK_BOARD_LABEL[next]}」` : delta < 0 ? '已是第一个状态' : '不能直接设为已完成';
+  };
+
   useImperativeHandle(detailsRef, () => async (id: string) => {
     const store = useSandglassStore.getState();
     if (taskDialog.open && taskDialog.taskId === id) return;
@@ -402,6 +444,30 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
             className="sg-display w-full bg-transparent text-[21px] tracking-tight outline-none focus-visible:outline-none"
             style={{ color: 'var(--ink-primary)' }}
           />
+          <div className="mt-1 flex items-center gap-1.5">
+            <button
+              type="button"
+              aria-label="上一个状态"
+              title={quickMoveTitle(-1)}
+              disabled={quickMoveBlocked(-1)}
+              onClick={() => void quickMove(-1)}
+              className="rounded-[var(--radius-sm)] px-2 py-1 text-[11px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40"
+              style={{ background: 'var(--badge-bg)', color: 'var(--ink-secondary)' }}
+            >
+              ← 上一个状态
+            </button>
+            <button
+              type="button"
+              aria-label="下一个状态"
+              title={quickMoveTitle(1)}
+              disabled={quickMoveBlocked(1)}
+              onClick={() => void quickMove(1)}
+              className="rounded-[var(--radius-sm)] px-2 py-1 text-[11px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40"
+              style={{ background: 'var(--badge-bg)', color: 'var(--ink-secondary)' }}
+            >
+              下一个状态 →
+            </button>
+          </div>
 
           {editingTask && selectedProject && selectedDeliverable && <button type="button" tabIndex={0} className="sg-link my-1 flex items-center gap-1 text-xs"
             onClick={() => void saveThen(() => {

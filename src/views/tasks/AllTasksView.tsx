@@ -80,13 +80,15 @@ export function AllTasksView() {
   const [phase, setPhase] = useSessionState('tasks.phase', 'all');
   const [sort, saveSort] = useLocalPref<TaskOrder>('sandglass.taskTable.sort', 'default', isTaskOrder);
   const [status, setStatus] = useSessionState<typeof states[number]>('tasks.status', 'active');
+  const [query, setQuery] = useSessionState('tasks.query', '');
   const [personalOpen, setPersonalOpen] = useSessionState('tasks.personal', false);
   const [risk, setRisk] = useSessionState('tasks.risk', { high: false, overdue: false, deferred: false });
-  const filtered = status !== 'active' || projectId !== 'all' || phase !== 'all' || Object.values(risk).some(Boolean);
+  const filtered = status !== 'active' || projectId !== 'all' || phase !== 'all' || query.trim() !== '' || Object.values(risk).some(Boolean);
   function clearFilters() {
     setProject('all');
     setPhase('all');
     setStatus('active');
+    setQuery('');
     setRisk({ high: false, overdue: false, deferred: false });
     goToPage(1);
   }
@@ -108,6 +110,7 @@ export function AllTasksView() {
   const currentPhases = new Map(active.map(p => [p.id, p.milestones.find(m => !m.done)?.id]));
   const order = new Map(active.map((p, i) => [p.id, i]));
   const matches = (t: Task) => {
+    if (query.trim() && !t.title.toLowerCase().includes(query.trim().toLowerCase())) return false;
     if (t.done !== (status === 'done')) return false;
     if (status !== 'active' && t.boardStatus !== status) return false;
     if (projectId !== 'all' && projectId !== t.projectId) return false;
@@ -152,6 +155,13 @@ export function AllTasksView() {
     <PageAction><PageActionButton icon={Plus} label="新建任务" onClick={() => openTaskDialog()} /></PageAction>
     <PageStatus>{rows.length + personal.length} 项</PageStatus>
     <div className="flex shrink-0 flex-wrap items-center gap-2">
+      <input
+        value={query}
+        onChange={(e) => { setQuery(e.target.value); goToPage(1); }}
+        aria-label="搜索任务名称"
+        placeholder="搜索任务名称…"
+        className="h-8 w-[170px] rounded-[var(--radius-md)] bg-[var(--bg-field)] px-2.5 text-xs outline-none"
+      />
       <Select ariaLabel="筛选项目" value={projectId} onChange={(id) => { setProject(id); setPhase('all'); goToPage(1); }} className="max-w-[200px]"
         options={[{ value: 'all', label: '全部项目' }, ...active.map((p) => ({ value: p.id, label: p.title, dot: p.color }))]} />
       <Select ariaLabel="筛选阶段" value={phase} onChange={id => { setPhase(id); goToPage(1); }} className="max-w-[165px]" menuWidth={290}

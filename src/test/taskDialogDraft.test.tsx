@@ -222,3 +222,24 @@ it.each([false, true])('新建只安排日期不暗加截止和时段，来自�
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: '创建任务' })); });
   expect(get().tasks.find(t => t.title === '明天做')).toMatchObject({ scheduledDate: tomorrow, dueDate: null, scheduledStart: null, scheduledEnd: null });
 });
+
+it('任务弹窗的上一个/下一个状态快捷按钮逐级推进并遵守完成校验', async () => {
+  const get = useSandglassStore.getState;
+  const t = { ...task, subtasks: [] };
+  useSandglassStore.setState({ ...snapshot, tasks: [t], persist: async () => {} });
+  get().openTaskDialog({ taskId: t.id });
+  render(<TaskDialog />);
+  const prev = () => screen.getByRole('button', { name: '上一个状态' });
+  const next = () => screen.getByRole('button', { name: '下一个状态' });
+  expect(prev()).toBeDisabled();
+  await act(async () => { fireEvent.click(next()); });
+  expect(get().tasks[0]).toMatchObject({ boardStatus: 'doing', done: false });
+  await act(async () => { fireEvent.click(prev()); });
+  expect(get().tasks[0]).toMatchObject({ boardStatus: 'todo', done: false });
+  await act(async () => { fireEvent.click(next()); });
+  await act(async () => { fireEvent.click(next()); });
+  await act(async () => { fireEvent.click(next()); });
+  expect(get().tasks[0]).toMatchObject({ boardStatus: 'done', done: true });
+  expect(next()).toBeDisabled();
+  expect(prev()).toBeDisabled();
+});
