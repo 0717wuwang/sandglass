@@ -74,6 +74,11 @@ describe('从笔记生成任务', () => {
     setNote('- [ ] 核对图表', { projectId: null, refs: [] });
     const { task } = store.getState().convertNoteTodo(current(), 0)!;
     await store.getState().applyPersonalTodoAction({ kind: 'assign', taskId: task.id, projectId: project.id, milestoneId: null });
+    await act(async () => {
+      const s = store.getState();
+      await s.updateTask(task.id, { boardStatus: 'doing' });
+      await s.updateTask(task.id, { boardStatus: 'review' });
+    });
     expect(current().projectId).toBeNull();
     render(<NotesView />);
     fireEvent.click(btn('分屏'));
@@ -107,7 +112,12 @@ describe('从笔记生成任务', () => {
     expect(preview().getByText('附表')).toBeInTheDocument();
     expect(preview().queryByText('转成任务')).toBeNull();
     type(annotated + '\n  - [ ] 核对数据');
-    await act(() => store.getState().toggleTaskDone(receipt.task.id));
+    await act(async () => {
+      const s = store.getState();
+      await s.updateTask(receipt.task.id, { boardStatus: 'doing' });
+      await s.updateTask(receipt.task.id, { boardStatus: 'review' });
+      await s.toggleTaskDone(receipt.task.id);
+    });
     expect(preview().getByRole('checkbox', { name: '写结论' })).toHaveAttribute('aria-checked', 'true');
     expect(preview().getByRole('checkbox', { name: '核对数据' })).toHaveAttribute('aria-checked', 'false');
     expect(preview().getByText('附表')).toBeInTheDocument();
@@ -168,7 +178,12 @@ describe('从笔记生成任务', () => {
     expect(btn('转成任务')).toHaveFocus();
     fireEvent.click(btn('转成任务'));
     const next = store.getState().tasks.at(-1)!;
-    await act(() => store.getState().updateTask(next.id, { title: '新的结论', boardStatus: 'done' }));
+    await act(async () => {
+      const s = store.getState();
+      await s.updateTask(next.id, { title: '新的结论', boardStatus: 'doing' });
+      await s.updateTask(next.id, { boardStatus: 'review' });
+      await s.updateTask(next.id, { boardStatus: 'done' });
+    });
     expect(preview().getByRole('checkbox', { name: '新的结论' })).toHaveAttribute('aria-checked', 'true');
     await act(async () => { await store.getState().deleteTask(next.id); });
     expect(noteBody().state.doc.toString()).toBe(source);
@@ -343,7 +358,11 @@ describe('笔记即时编辑', () => {
     expect(store.getState().tasks).toEqual(seed.tasks);
     fireEvent.click(btn('转成任务'));
     const id = store.getState().tasks.at(-1)!.id;
-    await act(() => store.getState().updateTask(id, { title: '保留原始链接' }));
+    await act(async () => {
+      const s = store.getState();
+      await s.updateTask(id, { title: '保留原始链接', boardStatus: 'doing' });
+      await s.updateTask(id, { boardStatus: 'review' });
+    });
     fireEvent.click(pane.getByRole('checkbox', { name: '保留原始链接' }));
     expect(store.getState().tasks.find(t => t.id === id)?.done).toBe(true);
     expect(pane.getByRole('checkbox', { name: '保留原始链接' })).toHaveAttribute('aria-checked', 'true');

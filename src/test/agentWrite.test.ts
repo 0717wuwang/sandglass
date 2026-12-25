@@ -89,7 +89,7 @@ describe('工具清单', () => {
         await expect(result, t.name).rejects.not.toThrow(/未知/);
       }
     }
-    expect(AGENT_TOOLS).toHaveLength(25);
+    expect(AGENT_TOOLS).toHaveLength(27);
     expect(AGENT_INSTRUCTIONS).toContain('先读后写');
   });
 
@@ -172,20 +172,57 @@ describe('写：任务', () => {
     await st().rescheduleTasks([t.id], '2026-11-27');
     await expect(call('update_task', { task_id: t.id, due_date: '2026-11-27' })).resolves.toMatchObject({ deferCount: 2 });
   });
-  it('update_subtask：可勾选和取消子步骤，已完成任务也能修正', async () => {
+  it('update_subtask：完成前必须勾完子步骤，已完成任务也能修正', async () => {
     const t = openTask();
+    useSandglassStore.setState((s) => ({ tasks: s.tasks.map((x) => x.id === t.id ? { ...x, boardStatus: 'review', subtasks: [] } : x) }));
     const res = await call('add_subtasks', { task_id: t.id, steps: ['步一', '步二'] }) as { id: string };
     const detail = runAgentRead(st(), 'get_task', { task_id: res.id }, now) as { subtaskList: { id: string; title: string; done: boolean }[] };
     const step = detail.subtaskList.find((x) => x.title === '步一')!;
-    await call('complete_task', { task_id: res.id });
-    expect(st().tasks.find((x) => x.id === res.id)!.done).toBe(true);
+    await expect(call('complete_task', { task_id: res.id })).rejects.toThrow('步一、步二');
+    await call('update_subtask', { task_id: res.id, subtask_id: detail.subtaskList.find((x) => x.title === '步二')!.id, done: true });
+    await expect(call('complete_task', { task_id: res.id })).rejects.toThrow('步一');
     const updated = await call('update_subtask', { task_id: res.id, subtask_id: step.id, done: true });
     expect(updated.subtask).toEqual({ id: step.id, title: '步一', done: true });
-    expect(st().tasks.find((x) => x.id === res.id)!.subtasks.find((x) => x.id === step.id)!.done).toBe(true);
+    await call('complete_task', { task_id: res.id });
+    expect(st().tasks.find((x) => x.id === res.id)!.done).toBe(true);
     await call('update_subtask', { task_id: res.id, subtask_id: step.id, done: false });
     expect(st().tasks.find((x) => x.id === res.id)!.subtasks.find((x) => x.id === step.id)!.done).toBe(false);
     await expect(call('update_subtask', { task_id: res.id, subtask_id: step.id, done: 'yes' })).rejects.toThrow('true 或 false');
     await expect(call('update_subtask', { task_id: res.id, subtask_id: 'missing', done: true })).rejects.toThrow('找不到子步骤');
+  });
+
+  it('状态逐级推进：不能跳过待验收完成，claim_task 接取置进行中，reopen_task 重新开启', async () => {
+    const t = openTask();
+    useSandglassStore.setState((s) => ({ tasks: s.tasks.map((x) => x.id === t.id ? { ...x, boardStatus: 'todo', done: false, completedAt: null, subtasks: [] } : x) }));
+    await expect(call('update_task', { task_id: t.id, board_status: 'review' })).rejects.toThrow('逐级');
+    await expect(call('complete_task', { task_id: t.id })).rejects.toThrow('待验收');
+    await call('update_task', { task_id: t.id, board_status: 'doing' });
+    await expect(call('complete_task', { task_id: t.id })).rejects.toThrow('待验收');
+    await expect(call('reopen_task', { task_id: t.id })).rejects.toThrow('还没有完成');
+    await call('update_task', { task_id: t.id, board_status: 'review' });
+    await call('complete_task', { task_id: t.id });
+    expect(st().tasks.find((x) => x.id === t.id)).toMatchObject({ done: true, boardStatus: 'done' });
+    await expect(call('update_task', { task_id: t.id, title: '完成后不能直接改' })).rejects.toThrow('reopen_task');
+    const back = await call('reopen_task', { task_id: t.id });
+    expect(back).toMatchObject({ boardStatus: 'doing', done: false });
+    expect(st().tasks.find((x) => x.id === t.id)).toMatchObject({ done: false, boardStatus: 'doing', completedAt: null });
+    await call('update_task', { task_id: t.id, title: '重开后可以改' });
+    expect(st().tasks.find((x) => x.id === t.id)!.title).toBe('重开后可以改');
+    await call('update_task', { task_id: t.id, board_status: 'review' });
+    await call('complete_task', { task_id: t.id });
+    await expect(call('reopen_task', { task_id: t.id, board_status: 'done' })).rejects.toThrow('board_status');
+    const reopenedTodo = await call('reopen_task', { task_id: t.id, board_status: 'todo' });
+    expect(reopenedTodo).toMatchObject({ boardStatus: 'todo', done: false });
+
+    // claim_task：待开始/待验收都可以接取为进行中；已完成拒绝
+    useSandglassStore.setState((s) => ({ tasks: s.tasks.map((x) => x.id === t.id ? { ...x, boardStatus: 'todo', done: false, completedAt: null } : x) }));
+    await expect(call('claim_task', { task_id: t.id, start_focus: 'yes' })).rejects.toThrow('start_focus');
+    const claimed = await call('claim_task', { task_id: t.id });
+    expect(claimed).toMatchObject({ boardStatus: 'doing', focusStarted: false });
+    expect(st().tasks.find((x) => x.id === t.id)).toMatchObject({ boardStatus: 'doing' });
+    await call('update_task', { task_id: t.id, board_status: 'review' });
+    await call('complete_task', { task_id: t.id });
+    await expect(call('claim_task', { task_id: t.id })).rejects.toThrow('reopen_task');
   });
 });
 

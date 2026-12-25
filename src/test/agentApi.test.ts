@@ -92,6 +92,8 @@ describe('Agent 写接口（应用内）', () => {
 
   it('完成任务、补记计划外产出、写复盘', async () => {
     const open = useSandglassStore.getState().tasks.find((t) => !t.done && t.recurrence === 'none')!;
+    useSandglassStore.setState((s) => ({ tasks: s.tasks.map((t) => t.id === open.id ? { ...t, subtasks: [] } : t) }));
+    await handleAgentRequest('update_task', { task_id: open.id, board_status: 'review' });
     await handleAgentRequest('complete_task', { task_id: open.id });
     expect(useSandglassStore.getState().tasks.find((t) => t.id === open.id)!.done).toBe(true);
     expect(await handleAgentRequest('complete_task', { task_id: open.id })).toMatchObject({ alreadyDone: true });

@@ -16,6 +16,7 @@ import {
   Trash2,
   Columns3,
   ChevronDown,
+  RotateCcw,
 } from 'lucide-react';
 import {
   TASK_BOARD_LABEL,
@@ -40,6 +41,7 @@ import { taskDraftChanges } from '../domain/taskDraft';
 import { buildTask } from '../domain/taskPatch';
 import { defaultProjectForNewTask } from '../domain/projectStatus';
 import { isImeKey } from '../utils/ime';
+import { taskTransitionError } from '../domain/taskFlow';
 
 const BOARD_STATUSES: TaskBoardStatus[] = ['todo', 'doing', 'review', 'done'];
 const PRIORITIES: Array<{ key: TaskPriority; label: string; dot: string }> = [
@@ -64,6 +66,7 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
     projects,
     addTask,
     updateTask,
+    reopenTask,
     deleteTask,
     showToast,
     notes: allNotes,
@@ -253,6 +256,20 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
     return taskId;
   };
 
+  const handleReopen = async () => {
+    if (!editingTask?.done) return;
+    try {
+      await reopenTask(editingTask.id, 'doing');
+      setBoardStatus('doing');
+      if (initialTaskRef.current) {
+        initialTaskRef.current = { ...initialTaskRef.current, boardStatus: 'doing', done: false, completedAt: null };
+      }
+      showToast('已重新开启任务');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : String(err));
+    }
+  };
+
   useImperativeHandle(detailsRef, () => async (id: string) => {
     const store = useSandglassStore.getState();
     if (taskDialog.open && taskDialog.taskId === id) return;
@@ -330,6 +347,17 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
             {taskDialog.fromCard && <button type="button" tabIndex={0} className="sg-link text-xs" onClick={() => void saveThen()}>
               ← 回到{useSandglassStore.getState().backStack.slice(-1)[0]?.label}
             </button>}
+            {editingTask?.done && (
+              <button
+                type="button"
+                onClick={() => void handleReopen()}
+                className="sg-link flex items-center gap-1 text-xs"
+                title="把任务恢复为进行中，继续调整"
+              >
+                <RotateCcw size={12} />
+                重新开启
+              </button>
+            )}
             {editingTask && editingTask.deferCount >= 3 && (
               <span
                 className="font-mono-num rounded-[var(--radius-sm)] px-2 py-0.5 text-[11px] font-semibold"
@@ -733,20 +761,34 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
                 看板状态
               </span>
               <div className="flex gap-1.5">
-                {BOARD_STATUSES.map((st) => (
-                  <button
-                    key={st}
-                    type="button"
-                    onClick={() => setBoardStatus(st)}
-                    className="rounded-[var(--radius-sm)] px-2.5 py-1 font-medium transition-colors"
-                    style={{
-                      background: boardStatus === st ? 'var(--accent-soft)' : 'var(--badge-bg)',
-                      color: boardStatus === st ? 'var(--accent-ink)' : 'var(--ink-secondary)',
-                    }}
-                  >
-                    {TASK_BOARD_LABEL[st]}
-                  </button>
-                ))}
+                {BOARD_STATUSES.map((st) => {
+                  const blocked = editingTask
+                    ? (editingTask.done ? st !== 'done' : st !== editingTask.boardStatus && taskTransitionError({ ...editingTask, subtasks }, st) !== null)
+                    : st === 'done';
+                  const hint = blocked
+                    ? (editingTask?.done
+                        ? '任务已完成，请先点「重新开启」'
+                        : editingTask
+                          ? taskTransitionError({ ...editingTask, subtasks }, st) ?? undefined
+                          : '新建任务不能直接设为已完成')
+                    : undefined;
+                  return (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => setBoardStatus(st)}
+                      disabled={blocked}
+                      title={hint}
+                      className="rounded-[var(--radius-sm)] px-2.5 py-1 font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40"
+                      style={{
+                        background: boardStatus === st ? 'var(--accent-soft)' : 'var(--badge-bg)',
+                        color: boardStatus === st ? 'var(--accent-ink)' : 'var(--ink-secondary)',
+                      }}
+                    >
+                      {TASK_BOARD_LABEL[st]}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 

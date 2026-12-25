@@ -28,7 +28,7 @@ beforeEach(async () => {
   vi.setSystemTime(new Date(2026, 11, 6, 9));
   const seed = createSeedSnapshot();
   const project = { ...seed.projects[0], title: '论文' };
-  const task = { ...seed.tasks[0], id: 'paper', projectId: project.id, title: '写论文', isFocus: true, done: false, completedAt: null };
+  const task = { ...seed.tasks[0], id: 'paper', projectId: project.id, title: '写论文', isFocus: true, done: false, boardStatus: 'review' as const, subtasks: [], completedAt: null };
   store.setState({ ...seed, projects: [project, seed.projects[1]], tasks: [task], focusSessions: [], phase: 'ready',
     settings: { ...seed.settings, motion: 'reduce', homeMode: 'detail', pomodoroMinutes: 25 },
   });

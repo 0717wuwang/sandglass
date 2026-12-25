@@ -246,6 +246,7 @@ export interface TaskActions {
   toggleTaskFocus: (id: string) => Promise<void>;
   deferTask: (id: string, days?: number) => Promise<void>;
   updateTask: (id: string, patch: Partial<Task>) => Promise<void>;
+  reopenTask: (id: string, boardStatus?: Exclude<TaskBoardStatus, 'done'>) => Promise<void>;
   deleteTask: (id: string) => Promise<boolean>;
   addSubtask: (taskId: string, title: string | string[]) => Promise<void>;
   toggleSubtask: (taskId: string, subtaskId: string) => Promise<void>;

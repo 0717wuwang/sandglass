@@ -2,6 +2,7 @@ import { canPlan, planCalendar, planTaskIndex, sameSlot, type PlanSlot } from '.
 import { blockedWaitTargets, currentWaitFields, orphanWaiters, patchWaiters, releasedMessage } from '../domain/waiting';
 import { arrangeEndOfDay, deferCountAfter, rescheduleTaskList } from '../domain/reschedule';
 import { applyTaskPatch, buildTask, uid } from '../domain/taskPatch';
+import { taskTransitionError } from '../domain/taskFlow';
 import { noteLink, removeNoteRef, todoLine, todoTitle } from '../domain/noteLinks';
 import type { WindowOpBody } from '../domain/windowOps';
 import { timerIsActive, timerService } from '../platform/timerService';
@@ -72,15 +73,13 @@ export function createTaskActions(set: SetStore, get: GetStore, commitOp: Persis
     },
 
     addTask: async (input) => {
+      if (input.boardStatus === 'done') throw new Error('新建任务不能直接设为已完成，请从待开始、进行中或待验收开始');
       if (input.projectId) requireOpenProject(input.projectId);
       const fields = currentWaitFields(input.waitingOn, get().tasks, get().projects);
-      const complete = input.boardStatus === 'done' && input.recurrence && input.recurrence !== 'none';
-      const task = buildTask({ ...input, ...fields, boardStatus: complete ? 'todo' : input.boardStatus }, uid('task'), Date.now());
-      // 和先新建再完成共用下一期生成规则，同一批保存，重试不会再次生成。
-      const created = complete ? applyTaskPatch([task], task.id, { done: true }, task.createdAt).tasks : [task];
-      set((s) => ({ tasks: [...s.tasks, ...created] }));
+      const task = buildTask({ ...input, ...fields }, uid('task'), Date.now());
+      set((s) => ({ tasks: [...s.tasks, task] }));
       await get().persist();
-      return created.find(t => t.id === task.id)!;
+      return task;
     },
 
     applyPersonalTodoAction: async (action) => {
@@ -131,6 +130,13 @@ export function createTaskActions(set: SetStore, get: GetStore, commitOp: Persis
     toggleTaskDone: async (id) => {
       const target = get().tasks.find((t) => t.id === id);
       if (!target) return;
+      if (!target.done) {
+        const error = taskTransitionError(target, 'done');
+        if (error) {
+          get().showToast(error);
+          return;
+        }
+      }
       // 记目标状态而不是「切换」：菜单栏数据旧时，不会把已完成的任务改回未完成
       const committed = await commitOp({ kind: 'task.done', taskId: id, done: !target.done, nextTaskId: uid('task') });
       if (!committed?.newlyDone) return;
@@ -160,7 +166,11 @@ export function createTaskActions(set: SetStore, get: GetStore, commitOp: Persis
     moveTaskBoardStatus: async (id, boardStatus) => {
       const target = get().tasks.find((t) => t.id === id);
       if (!target || target.boardStatus === boardStatus) return;
-      await get().updateTask(id, { boardStatus });
+      try {
+        await get().updateTask(id, { boardStatus });
+      } catch (err) {
+        get().showToast(err instanceof Error ? err.message : String(err));
+      }
     },
 
     schedulePlan: (items, date, start) => {
@@ -231,6 +241,17 @@ export function createTaskActions(set: SetStore, get: GetStore, commitOp: Persis
     },
 
     updateTask: async (id, patch) => {
+      const target = get().tasks.find((t) => t.id === id);
+      if (!target) throw new Error('找不到任务');
+      if (patch.boardStatus !== undefined) {
+        const error = taskTransitionError(target, patch.boardStatus);
+        if (error) throw new Error(error);
+      }
+      if (patch.done !== undefined) {
+        const next = patch.done ? 'done' : target.boardStatus === 'done' ? 'doing' : target.boardStatus;
+        const error = taskTransitionError(target, next);
+        if (error) throw new Error(error);
+      }
       if (patch.projectId && get().tasks.find(t => t.id === id)?.projectId !== patch.projectId)
         requireOpenProject(patch.projectId);
       if (patch.waitingOn?.kind === 'task' && blockedWaitTargets(get().tasks, id).has(patch.waitingOn.id)) {
@@ -242,6 +263,18 @@ export function createTaskActions(set: SetStore, get: GetStore, commitOp: Persis
         lastRelease: source?.projectId ? { projectId: source.projectId, ids: released.map(t => t.id) } : s.lastRelease,
         celebrateTick: newlyDone ? s.celebrateTick + 1 : s.celebrateTick }));
       if (released.length) get().showToast(releasedMessage(tasks.find(t => t.id === id)!.title, '已完成', released)!);
+      await get().persist();
+    },
+
+    reopenTask: async (id, boardStatus = 'doing') => {
+      const target = get().tasks.find((t) => t.id === id);
+      if (!target) throw new Error('找不到任务');
+      if (!target.done) throw new Error('任务还没有完成，不需要重新开启');
+      if (boardStatus !== 'todo' && boardStatus !== 'doing' && boardStatus !== 'review') {
+        throw new Error('重新开启后的状态只能是待开始、进行中或待验收');
+      }
+      const { tasks } = applyTaskPatch(get().tasks, id, { boardStatus }, Date.now());
+      set({ tasks });
       await get().persist();
     },
 

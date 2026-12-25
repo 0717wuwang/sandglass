@@ -306,7 +306,7 @@ it('起止日期：日历上先点开始再点截止，两个日期一起交出�
 });
 
 it('用任务卡的移至菜单换列时沿用完成规则，归档项目没有此入口', async () => {
-  const task = await st().addTask({ title: '提交终稿', projectId: project.id });
+  const task = await st().addTask({ title: '提交终稿', projectId: project.id, boardStatus: 'review' });
   const board = render(<TaskBoard project={project} projectTasks={[task]} milestoneFilter="all" />);
   fireEvent.click(screen.getByRole('combobox', { name: '移动任务：提交终稿' }));
   await act(async () => { fireEvent.click(screen.getByRole('option', { name: '已完成' })); });
@@ -332,18 +332,21 @@ it('首页保留刚加的第六条，剩余步骤可见，完成后撤销回原�
   expect(screen.getByText('任务逾期 1 天')).toBeVisible();
   await act(async () => fireEvent.click(screen.getByRole('button', { name: '完成任务：核对样张' })));
   expect(st().toast).toContain('还有 1 个子步骤未完成');
+  expect(st().tasks.find(t => t.id === review.id)!.done).toBe(false);
+  await act(async () => { await st().updateTask(review.id, { subtasks: review.subtasks.map(s => ({ ...s, done: true })) }); });
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: '完成任务：核对样张' })));
   expect(st().toastAction?.label).toBe('撤销完成');
   await act(async () => st().toastAction!.run());
-  expect(st().tasks.find(t => t.id === review.id)).toMatchObject({ done: false, boardStatus: 'review', subtasks: review.subtasks });
+  expect(st().tasks.find(t => t.id === review.id)).toMatchObject({ done: false, boardStatus: 'review', subtasks: review.subtasks.map(s => ({ ...s, done: true })) });
 });
 
 it('撤销只重开原来那次完成，不重复创建下一期，也不会撤销随后再次完成的任务', async () => {
-  const t = await st().addTask({ title: '每周整理', recurrence: 'weekly', dueDate: '2026-12-07', projectId: project.id });
+  const t = await st().addTask({ title: '每周整理', recurrence: 'weekly', dueDate: '2026-12-07', projectId: project.id, boardStatus: 'review' });
   await st().toggleTaskDone(t.id);
   const action = st().toastAction!;
   expect(action.label).toBe('重开本项');
   await action.run();
-  expect(st().tasks.find(x => x.id === t.id)?.boardStatus).toBe('todo');
+  expect(st().tasks.find(x => x.id === t.id)?.boardStatus).toBe('review');
   vi.setSystemTime(new Date(2026, 11, 7, 10, 1));
   await st().toggleTaskDone(t.id);
   await action.run();

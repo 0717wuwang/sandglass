@@ -14,7 +14,9 @@ import {
   parseAddPhase,
   parseAddSubtasks,
   parseAddTask,
+  parseClaimTask,
   parseCompleteTask,
+  parseReopenTask,
   parseCreateProject,
   parseDeleteTask,
   parseFocus,
@@ -133,6 +135,19 @@ async function runAgentWrite(snap: SandglassSnapshot, method: string, args: Reco
       if (t.done) return { id: t.id, title: t.title, alreadyDone: true };
       await write.toggleTaskDone(t.id);
       return { id: t.id, title: t.title, done: true };
+    }
+    case 'claim_task': {
+      const { task, startFocus } = parseClaimTask(snap, args);
+      if (task.boardStatus !== 'doing') await write.updateTask(task.id, { boardStatus: 'doing' });
+      if (startFocus) await store().startFocus(task.id);
+      say(`接取了任务「${task.title}」`);
+      return { id: task.id, title: task.title, boardStatus: 'doing', focusStarted: startFocus };
+    }
+    case 'reopen_task': {
+      const { task, boardStatus } = parseReopenTask(snap, args);
+      await write.reopenTask(task.id, boardStatus);
+      say(`重新开启了任务「${task.title}」`);
+      return { id: task.id, title: task.title, boardStatus, done: false };
     }
     case 'delete_task': {
       const t = parseDeleteTask(snap, args);

@@ -62,11 +62,12 @@ describe('R2 重复任务只生成一次下一期', () => {
 
   it('从主窗口的勾选入口连点三次，也只有一个下一期', async () => {
     const seed = createSeedSnapshot(now);
-    useSandglassStore.setState({ ...seed, tasks: [weekly()], phase: 'ready', persist: async () => {} });
+    useSandglassStore.setState({ ...seed, tasks: [weekly({ boardStatus: 'review' })], phase: 'ready', persist: async () => {} });
     const { toggleTaskDone } = useSandglassStore.getState();
 
     await toggleTaskDone('t1');
     await toggleTaskDone('t1');
+    await useSandglassStore.getState().updateTask('t1', { boardStatus: 'review' });
     await toggleTaskDone('t1');
 
     const tasks = useSandglassStore.getState().tasks;
@@ -128,10 +129,11 @@ it.each(['daily', 'weekly', 'monthly'] as const)('新建已完成的 %s 任务�
   const seed = createSeedSnapshot(now);
   useSandglassStore.setState({ ...seed, tasks: [], phase: 'ready', persist: async () => {} });
   const input = weekly({ recurrence, projectId: seed.projects[0].id });
-  const created = await useSandglassStore.getState().addTask({ title: input.title, projectId: input.projectId, dueDate: input.dueDate, recurrence, boardStatus: 'done' });
+  const created = await useSandglassStore.getState().addTask({ title: input.title, projectId: input.projectId, dueDate: input.dueDate, recurrence, boardStatus: 'review' });
+  await useSandglassStore.getState().toggleTaskDone(created.id);
   const tasks = useSandglassStore.getState().tasks;
   expect(tasks).toHaveLength(2);
-  expect(created.spawnedNext).toBe(true);
+  expect(tasks.find((t) => t.id === created.id)!.spawnedNext).toBe(true);
   expect(nextOf(tasks, created.id)[0].dueDate).toEqual(nextOf(complete([input]))[0].dueDate);
   const loaded = normalizeSnapshot({ ...seed, tasks }).tasks;
   expect(complete(reopen(loaded, created.id), created.id)).toHaveLength(2);
@@ -142,7 +144,11 @@ it.each([true, false])('提前完成只有排期的周任务，下一期仍在�
   useSandglassStore.setState({ ...seed, tasks: [], phase: 'ready', persist: async () => {} });
   const get = useSandglassStore.getState;
   const task = await get().addTask({ title: '周五回顾', scheduledDate: '2026-12-04', scheduledStart: '14:30',
-    recurrence: 'weekly', boardStatus: immediate ? 'done' : 'todo' });
-  if (!immediate) await get().updateTask(task.id, { done: true });
+    recurrence: 'weekly', boardStatus: immediate ? 'review' : 'todo' });
+  if (!immediate) {
+    await get().updateTask(task.id, { boardStatus: 'doing' });
+    await get().updateTask(task.id, { boardStatus: 'review' });
+  }
+  await get().toggleTaskDone(task.id);
   expect(nextOf(get().tasks, task.id)[0]).toMatchObject({ scheduledDate: '2026-12-11', scheduledStart: '14:30', dueDate: null });
 });

@@ -120,7 +120,7 @@ export const AGENT_TOOLS: AgentTool[] = [
     name: 'update_task',
     write: true,
     description:
-      `改任务：只改给出的字段，传空字符串表示清空。截止日往后挪会记一次「顺延」；不急的任务宁可去掉截止日也别一直顺延。批量改日期前先把方案给用户确认${RUNNING}。`,
+      `改任务：只改给出的字段，传空字符串表示清空。任务状态只能逐级改动（待开始 → 进行中 → 待验收 → 已完成），不能直接改成已完成；已完成任务先 reopen_task 再改${RUNNING}。`,
     inputSchema: obj(
       {
         task_id: s('任务 id'),
@@ -144,8 +144,23 @@ export const AGENT_TOOLS: AgentTool[] = [
   {
     name: 'complete_task',
     write: true,
-    description: `把一个任务标为完成${RUNNING}。`,
+    description: `把任务标为完成：任务必须已处于待验收，且所有子步骤已勾选完成；否则先 update_subtask 勾完子步骤${RUNNING}。`,
     inputSchema: obj({ task_id: s('任务 id') }, ['task_id']),
+  },
+  {
+    name: 'claim_task',
+    write: true,
+    description: `接取任务：把任务调整为进行中；可同时开始一轮专注${RUNNING}。`,
+    inputSchema: obj({ task_id: s('任务 id'), start_focus: b('是否同时开始一轮专注') }, ['task_id']),
+  },
+  {
+    name: 'reopen_task',
+    write: true,
+    description: `重新开启一个已完成的任务，默认回到进行中；可指定待开始 / 进行中 / 待验收${RUNNING}。`,
+    inputSchema: obj({
+      task_id: s('任务 id'),
+      board_status: e(['todo', 'doing', 'review'], '重新开启后的状态，默认 doing'),
+    }, ['task_id']),
   },
   {
     name: 'delete_task',
@@ -342,5 +357,6 @@ export const AGENT_INSTRUCTIONS = [
   '6. 写汇报：先 get_report 取 Markdown，只用里面的事实，不编数字、不替用户承诺材料里没有的计划。',
   '7. 停手现场（update_project 的 resume_note）：一两句话，先说停在哪、结论是什么，再说下次回来的第一个具体动作。',
   '8. 删除任务、归档项目或修改跨项目共享的资料位置时，可能返回 pending；等用户在流沙处理确认框，不要重复提交。',
+  '9. 任务状态只能逐级推进（待开始 → 进行中 → 待验收 → 已完成）；接取任务用 claim_task 自动置进行中；完成前必须先勾完该任务的所有子步骤（update_subtask）；已完成任务要调整先用 reopen_task 重新开启。',
   '写操作需要流沙正在运行并打开了「本地 Agent 接口」；流沙没开时只能读最近一次保存的数据。',
 ].join('\n');

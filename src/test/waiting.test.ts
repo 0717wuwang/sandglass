@@ -51,10 +51,10 @@ it('完成目标后重开等待方，等待文字和跟进日也已释放', asyn
   const initial = useSandglassStore.getState();
   try {
     const store = useSandglassStore.getState;
-    useSandglassStore.setState({ projects, tasks: [task, { ...waiter, followUpDate: '2027-01-01' }], persist: async () => {} });
+    useSandglassStore.setState({ projects, tasks: [task, { ...waiter, followUpDate: '2027-01-01' }].map((t) => ({ ...t, boardStatus: 'review' as const, subtasks: [] })), persist: async () => {} });
     await store().updateTask(waiter.id, { done: true });
     await store().updateTask(task.id, { projectId: null, done: true });
-    await store().updateTask(waiter.id, { done: false });
+    await store().reopenTask(waiter.id, 'doing');
     expect(store().tasks.find(t => t.id === waiter.id)).toMatchObject({ waitingOn: null, waitingFor: null, followUpDate: null });
   } finally { useSandglassStore.setState(initial, true); }
 });

@@ -12,6 +12,7 @@ import { AgentInputError, date, findPhase, findProject, findTask, int, str } fro
 import { todayIso } from '../utils/date';
 import { EMOTIONS } from './dailyReview';
 import { externalUrl, LINK_HINT, type DeliverableInput } from './deliverables';
+import { taskTransitionError } from './taskFlow';
 
 type Args = Record<string, unknown>;
 
@@ -66,7 +67,30 @@ export function parseAddTask(s: SandglassSnapshot, a: Args) {
 }
 
 export function parseCompleteTask(s: SandglassSnapshot, a: Args) {
-  return editableTask(s, a);
+  const t = editableTask(s, a);
+  if (t.done) return t;
+  const error = taskTransitionError(t, 'done');
+  if (error) throw new AgentInputError(error);
+  return t;
+}
+
+export function parseClaimTask(s: SandglassSnapshot, a: Args) {
+  const t = editableTask(s, a);
+  if (t.done) throw new AgentInputError(`任务「${t.title}」已经完成，请先用 reopen_task 重新开启`);
+  if (a.start_focus !== undefined && typeof a.start_focus !== 'boolean') {
+    throw new AgentInputError('start_focus 要是 true 或 false');
+  }
+  return { task: t, startFocus: a.start_focus === true };
+}
+
+export function parseReopenTask(s: SandglassSnapshot, a: Args) {
+  const t = editableTask(s, a);
+  if (!t.done) throw new AgentInputError(`任务「${t.title}」还没有完成，不需要重新开启`);
+  const status = a.board_status === undefined || a.board_status === null || a.board_status === ''
+    ? 'doing'
+    : oneOf(a.board_status, 'board_status', ['todo', 'doing', 'review'] as const);
+  if (!status) throw new AgentInputError('board_status 只能是 todo / doing / review');
+  return { task: t, boardStatus: status };
 }
 
 export function parseDeleteTask(s: SandglassSnapshot, a: Args) {
@@ -76,7 +100,7 @@ export function parseDeleteTask(s: SandglassSnapshot, a: Args) {
 /** 改任务：只改给出的字段；截止日往后挪记一次顺延（与「整理逾期」同一规则）；空串 = 清空 */
 export function parseUpdateTask(s: SandglassSnapshot, a: Args) {
   const t = editableTask(s, a);
-  if (t.done) throw new AgentInputError(`任务「${t.title}」已经完成了`);
+  if (t.done) throw new AgentInputError(`任务「${t.title}」已经完成，请先用 reopen_task 重新开启后再修改`);
   const patch: Partial<Task> = {};
   if (given(a, 'title')) patch.title = str(a.title, 'title', { required: true, max: 200 })!;
   if (given(a, 'notes')) patch.notes = cleared(a.notes) ? '' : str(a.notes, 'notes', { max: 4000 })!;
@@ -115,8 +139,14 @@ export function parseUpdateTask(s: SandglassSnapshot, a: Args) {
     patch.estimatedMinutes = int(a.estimated_minutes, 'estimated_minutes', 0, 1440) ?? 0;
     patch.estimateSource = 'manual';
   }
-  if (given(a, 'board_status'))
-    patch.boardStatus = oneOf<TaskBoardStatus>(a.board_status, 'board_status', ['todo', 'doing', 'review'] as const);
+  if (given(a, 'board_status')) {
+    const next = oneOf<TaskBoardStatus>(a.board_status, 'board_status', ['todo', 'doing', 'review'] as const);
+    if (next) {
+      const error = taskTransitionError(t, next);
+      if (error) throw new AgentInputError(error);
+      patch.boardStatus = next;
+    }
+  }
   if (given(a, 'phase_id')) {
     const p = t.projectId ? s.projects.find((x) => x.id === t.projectId) : undefined;
     if (cleared(a.phase_id)) patch.milestoneId = null;

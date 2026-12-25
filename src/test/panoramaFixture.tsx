@@ -20,7 +20,7 @@ const a: Project = { ...seed.projects[0], id: 'a', title: '主项目', status: '
 const b: Project = { ...a, id: 'b', title: '上游', localPaths: [], deliverables: [
   { ...a.deliverables[0], id: 'upstream', status: 'review', title: '数据集', materialRefs: [] },
 ] };
-const task: Task = { ...seed.tasks[0], id: 't', title: '发布表格', projectId: a.id, done: false, boardStatus: 'doing',
+const task: Task = { ...seed.tasks[0], id: 't', title: '发布表格', projectId: a.id, done: false, boardStatus: 'review', subtasks: [],
   milestoneId: 'm1', deliverableId: 'd2', waitingFor: null, waitingOn: null, recurrence: 'none' };
 const blocked: Task = { ...task, id: 't2', title: '等另一组实验', waitingFor: '数据集',
   waitingOn: { kind: 'deliverable', projectId: b.id, id: 'upstream' } };

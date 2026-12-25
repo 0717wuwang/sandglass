@@ -64,7 +64,7 @@ it('列宽拖动预览，放下才保存；重开沿用列序，损坏偏好恢�
 
 it('同名阶段按项目分树，交付与任务归入阶段，直属任务保留在根层', () => {
   const date = '2026-12-11';
-  const phase = { ...p.milestones[0], id: 'phase', title: '验收', goal: '核对验收记录', done: false, date };
+  const phase = { ...p.milestones[0], id: 'phase', title: '验收', goal: '核对验收记录', done: false, startDate: '2026-12-04', date };
   const project = { ...p, milestones: [phase], deliverables: [{ ...p.deliverables[0], milestoneId: phase.id, title: '样稿', status: 'review' as const, targetDate: date }] };
   useSandglassStore.setState({ projects: [project, { ...project, id: 'other', title: '另一个项目' }], tasks: [
     { ...t, id: 'child', title: '校对', scheduledDate: date, milestoneId: 'phase' },

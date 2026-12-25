@@ -21,7 +21,7 @@ const now = new Date(2026, 11, 8, 12);
 const today = '2026-12-08';
 const seed = createSeedSnapshot(now);
 const project = { ...seed.projects[0], status: 'active' as const, milestones: [], deliverables: [], updatedAt: +now };
-const waiting = { ...seed.tasks[0], title: '等导师', done: false, projectId: project.id, scheduledDate: null, dueDate: '2026-12-07', isFocus: true, waitingFor: '导师审稿', followUpDate: '2026-12-10' };
+const waiting = { ...seed.tasks[0], title: '等导师', done: false, boardStatus: 'review' as const, subtasks: [], projectId: project.id, scheduledDate: null, dueDate: '2026-12-07', isFocus: true, waitingFor: '导师审稿', followUpDate: '2026-12-10' };
 const ready = { ...waiting, id: 'available', title: '写作', isFocus: false, waitingFor: null, followUpDate: null, dueDate: today };
 afterEach(() => { cleanup(); vi.useRealTimers(); useSandglassStore.setState(initial, true); });
 
@@ -102,7 +102,7 @@ it('误勾完成后重载并移回进行中，找回等待原因和日期；完�
   const reload = normalizeSnapshot({ ...seed, tasks: useSandglassStore.getState().tasks });
   expect(isTodayTodo(reload.tasks[0], today)).toBe(false);
   useSandglassStore.setState(reload);
-  await useSandglassStore.getState().moveTaskBoardStatus(task.id, 'doing');
+  await useSandglassStore.getState().reopenTask(task.id, 'doing');
   expect(useSandglassStore.getState().tasks[0]).toMatchObject({ done: false, waitingFor: '导师审稿', followUpDate: '2026-12-07' });
 });
 
