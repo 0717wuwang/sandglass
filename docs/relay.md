@@ -142,6 +142,26 @@ server {
 
 服务端限制请求体最多 1 MB；投影过大时先缩减项目/任务数量或分批发布。
 
+### HTTPS 与自签证书
+
+生产环境应让中继只监听 `RELAY_HOST=127.0.0.1`，由 Nginx 在 443 终止 TLS 后反代；不要在公网直接暴露明文 8787。没有域名或无法用 HTTP-01 申请正式证书时，可生成带公网 IP SAN 的自签 CA 和服务端证书，并把 CA 分发给团队成员安装到系统受信任根证书：
+
+```bash
+# 服务端
+openssl req -x509 -newkey rsa:4096 -nodes -days 3650 -keyout ca.key -out ca.crt -subj "/CN=Sandglass Relay CA"
+printf 'subjectAltName=IP:服务器公网IP\nbasicConstraints=CA:FALSE\nkeyUsage=digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\n' > san.cnf
+openssl req -newkey rsa:4096 -nodes -keyout server.key -out server.csr -subj "/CN=服务器公网IP"
+openssl x509 -req -in server.csr -CA ca.crt -CAkey ca.key -CAcreateserial -out server.crt -days 365 -extfile san.cnf
+```
+
+Nginx 指向 `server.crt` / `server.key`，客户端信任 `ca.crt`：
+
+- Windows：`certutil -addstore -user Root ca.crt`
+- macOS：`sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain ca.crt`
+- Linux：复制到 `/usr/local/share/ca-certificates/` 后执行 `sudo update-ca-certificates`
+
+随后 Sandglass 团队页地址填 `https://服务器公网IP`（或映射后的外部端口）。自签证书需在每台客户端先信任 CA，否则 WebView 会拒绝连接；有正式域名时优先用 Let's Encrypt 等公共 CA。
+
 ### 运维、备份与升级
 
 - 数据文件按工作区保存为 `${RELAY_DATA_DIR}/workspace-<工作区>.json`，写入采用临时文件 + 改名。
