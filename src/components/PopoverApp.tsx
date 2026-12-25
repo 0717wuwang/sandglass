@@ -82,8 +82,7 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
     () =>
       liveTasks(tasks, projects)
         .filter((t) => isTodayTodo(t, today))
-        .sort((a, b) => compareTodayTasks(a, b, today))
-        .slice(0, 4),
+        .sort((a, b) => compareTodayTasks(a, b, today)),
     [projects, tasks, today],
   );
 
