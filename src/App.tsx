@@ -61,6 +61,7 @@ const VIEW_LOADERS = {
   telemetry: () => import('./views/TelemetryView').then((m) => ({ default: m.TelemetryView })),
   projects: () => import('./views/ProjectsView').then((m) => ({ default: m.ProjectsView })),
   tasks: () => import('./views/tasks/AllTasksView').then((m) => ({ default: m.AllTasksView })),
+  team: () => import('./views/TeamView').then((m) => ({ default: m.TeamView })),
   calendar: () => import('./views/CalendarView').then((m) => ({ default: m.CalendarView })),
   notes: () => import('./views/NotesView').then((m) => ({ default: m.NotesView })),
   files: () => import('./views/FileMapView').then((m) => ({ default: m.FileMapView })),
@@ -71,6 +72,7 @@ const TodayView = lazy(VIEW_LOADERS.today);
 const TelemetryView = lazy(VIEW_LOADERS.telemetry);
 const ProjectsView = lazy(VIEW_LOADERS.projects);
 const AllTasksView = lazy(VIEW_LOADERS.tasks);
+const TeamView = lazy(VIEW_LOADERS.team);
 const CalendarView = lazy(VIEW_LOADERS.calendar);
 const NotesView = lazy(VIEW_LOADERS.notes);
 const FileMapView = lazy(VIEW_LOADERS.files);
@@ -488,6 +490,7 @@ export default function App() {
     today: ['今天', formatFriendlyDate(today)],
     projects: ['项目工作台', ''],
     tasks: ['任务', ''],
+    team: ['团队', ''],
     calendar: ['甘特时间轴', ''],
     telemetry: ['复盘', ''],
     notes: ['笔记', `${notes.length} 篇`],
@@ -863,6 +866,7 @@ export default function App() {
                 {view === 'telemetry' && <TelemetryView />}
                 {view === 'projects' && <ProjectsView />}
                 {view === 'tasks' && <AllTasksView />}
+                {view === 'team' && <TeamView />}
                 {view === 'calendar' && <CalendarView />}
                 {view === 'notes' && <NotesView />}
                 {view === 'files' && <FileMapView />}

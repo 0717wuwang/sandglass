@@ -18,6 +18,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build && npm run build:mcp",
     "build:mcp": "node scripts/build-mcp.mjs",
+    "relay": "node relay/server.mjs",
     "lint": "eslint .",
     "test": "vitest run",
     "build:guide": "node scripts/build-guide.mjs",

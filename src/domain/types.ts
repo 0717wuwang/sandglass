@@ -5,7 +5,7 @@ export type MotifKey = 'sandglass' | 'tide' | 'meridian' | 'forest';
 export type MotionMode = 'system' | 'full' | 'reduce';
 export type SoundMode = keyof typeof SOUND_LABEL;
 export type SoundTrack = Exclude<SoundMode, 'off'>;
-export type NavView = 'today' | 'projects' | 'tasks' | 'calendar' | 'telemetry' | 'notes' | 'files' | 'due' | 'settings';
+export type NavView = 'today' | 'projects' | 'tasks' | 'team' | 'calendar' | 'telemetry' | 'notes' | 'files' | 'due' | 'settings';
 
 export type ProjectStatus = 'planned' | 'active' | 'blocked' | 'done';
 export type TaskPriority = 'low' | 'medium' | 'high';
