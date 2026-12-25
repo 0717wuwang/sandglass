@@ -374,8 +374,8 @@ export function SettingsView() {
             onChange={(v) => void updateSettings({ dailyGoalHours: v })}
           />
         </Row>
-        <Row label="现在做什么显示可用时间" hint="关闭时首页「现在做什么」按 45 分钟建议，不显示时间档位和自定输入">
-          <Toggle label="现在做什么显示可用时间" checked={settings.showPlanBudget} onChange={(v) => void updateSettings({ showPlanBudget: v })} />
+        <Row label="首页显示现在做什么" hint="开启后在首页「今天要做」旁显示并默认展开；关闭时完全隐藏该面板">
+          <Toggle label="首页显示现在做什么" checked={settings.showPlanPanel} onChange={(v) => void updateSettings({ showPlanPanel: v })} />
         </Row>
         <Row label="小条时长单位" hint="自动：不到 1 小时写分钟，满 1 小时写几小时几分">
           <Segmented<AppSettings['orbUnit']>

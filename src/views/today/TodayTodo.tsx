@@ -15,6 +15,7 @@ import type { HomeModel } from './useHomeModel';
 /* ---------------- 今天要做：今日主推 + 逾期 + 今天截止 + 排在今天的任务（「每日待办」就是这张表，不是另一种东西） ---------------- */
 export function TodayTodo({ m, addedId }: { m: HomeModel; addedId?: string }) {
   const tasks = useSandglassStore((s) => s.tasks);
+  const showPlanPanel = useSandglassStore((s) => s.settings.showPlanPanel);
   const projects = useSandglassStore((s) => s.projects);
   const toggleTaskDone = useSandglassStore((s) => s.toggleTaskDone);
   const openTaskDialog = useSandglassStore((s) => s.openTaskDialog);
@@ -129,13 +130,13 @@ export function TodayTodo({ m, addedId }: { m: HomeModel; addedId?: string }) {
             整理逾期 {overdueCount} →
           </motion.button>
         )}
-        <button type="button" className="plan-trigger ml-auto" aria-expanded={planning}
+        {showPlanPanel && <button type="button" className="plan-trigger ml-auto" aria-expanded={planning}
           onClick={() => setPlanning(v => !v)}>
           <Clock3 size={14}/>现在做什么<ChevronDown size={13} className={planning ? 'rotate-180' : ''}/>
-        </button>
+        </button>}
       </div>
-      <div className={planning ? 'plan-layout' : undefined}>
-        {planning && <PlanPanel key={today} today={today} />}
+      <div className={showPlanPanel && planning ? 'plan-layout' : undefined}>
+        {showPlanPanel && planning && <PlanPanel key={today} today={today} />}
         <motion.div variants={tm.item} className="min-w-0">
           {list.length === 0 ? (
             <EmptyState icon={CalendarCheck}>

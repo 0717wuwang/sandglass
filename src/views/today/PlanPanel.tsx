@@ -126,7 +126,7 @@ export function PlanPanel({ today }: { today: string }) {
   const sessions = useSandglassStore(s => s.focusSessions);
   const timer = useSandglassStore(s => s.timer);
   const motif = useSandglassStore(s => s.settings.motif);
-  const showBudget = useSandglassStore(s => s.settings.showPlanBudget);
+
   const [now, setNow] = useState(clock);
   const [mode, setMode] = useState<PlanMode>('balance');
   const [preset, setPreset] = useState(45);
@@ -166,18 +166,16 @@ export function PlanPanel({ today }: { today: string }) {
     void live.startFocus(target.id, 'pomodoro', first.minutes, timer.revision);
   };
   return <section className="plan-panel" aria-label="跨项目安排">
-    {showBudget && <>
-      <div className="plan-budget" role="group" aria-label="可用时间">
-        <span className="inline-flex items-center gap-1"><Clock3 size={14}/>可用时间</span>
-        {presets.map(n => <button key={n} type="button" aria-pressed={custom === null && preset === n}
-          onClick={() => { reset(); setCustom(null); setPreset(n); }}>{n < 60 ? n + ' 分' : n / 60 + ' 小时'}</button>)}
-        {custom === null ? <button type="button" onClick={() => { reset(); setCustom(String(preset)); }}>自定</button>
-          : <input aria-label="自定分钟" inputMode="numeric" autoFocus onFocus={e => e.target.select()} value={custom}
-            onChange={e => { if (/^\d{0,3}$/.test(e.target.value)) { reset(); setCustom(e.target.value); } }}
-            onKeyDown={e => { if (e.key === 'Escape') setCustom(null); }}/>}
-      </div>
-      {custom !== null && <p role="status" className={valid ? 'pt-2' : 'pt-2 text-[var(--danger)]'}>自定时间为 5–180 分钟</p>}
-    </>}
+    <div className="plan-budget" role="group" aria-label="可用时间">
+      <span className="inline-flex items-center gap-1"><Clock3 size={14}/>可用时间</span>
+      {presets.map(n => <button key={n} type="button" aria-pressed={custom === null && preset === n}
+        onClick={() => { reset(); setCustom(null); setPreset(n); }}>{n < 60 ? n + ' 分' : n / 60 + ' 小时'}</button>)}
+      {custom === null ? <button type="button" onClick={() => { reset(); setCustom(String(preset)); }}>自定</button>
+        : <input aria-label="自定分钟" inputMode="numeric" autoFocus onFocus={e => e.target.select()} value={custom}
+          onChange={e => { if (/^\d{0,3}$/.test(e.target.value)) { reset(); setCustom(e.target.value); } }}
+          onKeyDown={e => { if (e.key === 'Escape') setCustom(null); }}/>}
+    </div>
+    {custom !== null && <p role="status" className={valid ? 'pt-2' : 'pt-2 text-[var(--danger)]'}>自定时间为 5–180 分钟</p>}
     {valid && (!first ? <p className="pt-3">今天没有合适的项目任务。可以给能推进的任务加星，或把临时待办归入项目。</p>
       : <>
         <div className="plan-heading">

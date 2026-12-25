@@ -42,7 +42,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   projectTemplates: DEFAULT_PROJECT_TEMPLATES.map(cloneProjectTemplate),
   nav: { order: [...DEFAULT_NAV.order], hidden: [] },
   weeklyReportMood: true,
-  showPlanBudget: false,
+  showPlanPanel: false,
   statusBar: {
     showFocusTimer: true,
     showTodayProgress: true,
