@@ -47,6 +47,7 @@ function normalizeProject(p: RawProject): Project {
   const reviewDate = followUpDate(pause?.reviewDate);
   return {
     id: p.id || `proj-${Math.random().toString(36).slice(2, 8)}`,
+    ...(typeof p.groupName === 'string' && p.groupName.trim() ? { groupName: p.groupName.trim() } : {}),
     title: p.title || '未命名项目',
     description: p.description ?? '',
     stakeholder: p.stakeholder ?? '',
@@ -107,6 +108,12 @@ function normalizeTask(t: Partial<Task>): Task {
     ...(t.estimateSource === 'manual' || t.estimateSource === 'default' ? { estimateSource: t.estimateSource } : {}),
     actualMinutes: t.actualMinutes ?? 0,
     deferCount: t.deferCount ?? 0,
+    ...(t.fromStep && typeof t.fromStep.taskId === 'string' && t.fromStep.taskId && t.fromStep.taskId !== t.id &&
+      Number.isSafeInteger(t.fromStep.index) && t.fromStep.index >= 0 ? { fromStep: {
+        taskId: t.fromStep.taskId, index: t.fromStep.index,
+        stepId: typeof t.fromStep.stepId === 'string' ? t.fromStep.stepId : undefined,
+        preceding: Array.isArray(t.fromStep.preceding) ? t.fromStep.preceding.filter(id => typeof id === 'string') : undefined,
+      } } : {}),
     subtasks: Array.isArray(t.subtasks) ? t.subtasks : [],
     recurrence: t.recurrence ?? 'none',
     ...(t.spawnedNext ? { spawnedNext: true } : {}),
@@ -166,6 +173,12 @@ export function normalizeSnapshot(snapshot: RawSnapshot): SandglassSnapshot {
   const projects = Array.isArray(snapshot.projects) ? snapshot.projects.map(normalizeProject) : [];
   const tasks = Array.isArray(snapshot.tasks) ? snapshot.tasks.map(normalizeTask) : [];
   const expired = staleTodoIds(tasks);
+  if (tasks.some(t => t.fromStep)) {
+    const ids = new Set(tasks.map(t => t.id));
+    for (const t of tasks) {
+      if (t.fromStep && (!ids.has(t.fromStep.taskId) || expired.has(t.fromStep.taskId))) delete t.fromStep;
+    }
+  }
   const notes = Array.isArray(snapshot.notes) ? snapshot.notes.map(normalizeNote) : [];
   // 以前补记计划外产出时按默认 20 / 15 分钟记的专注不是实测，标成补记（R4）
   const quickWinCreatedAt = new Map(tasks.filter((t) => t.isQuickWin).map((t) => [t.id, t.createdAt]));

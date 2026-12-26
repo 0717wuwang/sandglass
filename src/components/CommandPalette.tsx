@@ -15,6 +15,7 @@ import {
   FolderTree,
   Maximize2,
   Minimize2,
+  Monitor,
   Moon,
   NotebookPen,
   Play,
@@ -236,6 +237,7 @@ export function CommandPalette({ onTaskDetails }: { onTaskDetails?: (id: string)
       { id: 'nav-telemetry', group: '页面', label: '复盘', icon: <BarChart3 size={15} />, run: go('telemetry') },
       { id: 'nav-notes', group: '页面', label: '笔记', icon: <FileText size={15} />, run: go('notes') },
       { id: 'nav-files', group: '页面', label: '文件地图', icon: <FolderTree size={15} />, run: go('files') },
+      { id: 'nav-screen', group: '页面', label: '屏幕时间 · 应用与键鼠', icon: <Monitor size={15} />, run: go('screen') },
       { id: 'nav-due', group: '页面', label: '到期事项', icon: <CalendarClock size={15} />, run: go('due') },
       { id: 'nav-settings', group: '页面', label: '设置', icon: <Settings size={15} />, run: go('settings') },
     ];

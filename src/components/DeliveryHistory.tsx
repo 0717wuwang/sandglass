@@ -1,6 +1,6 @@
 import { MarkdownText } from './MarkdownText';
 import { useState } from 'react';
-import { ChevronLeft, ChevronRight, Copy } from 'lucide-react';
+import { ChevronLeft, ChevronRight, FileArchive, Copy } from 'lucide-react';
 import type { Deliverable, NoteItem, Project } from '../domain/types';
 import { deliverableMaterials, deliverableNotes, isNoteEvidence } from '../domain/deliverables';
 import { deliveryTime } from '../domain/delivery';
@@ -10,6 +10,8 @@ import { useSandglassStore } from '../store/useSandglassStore';
 import { DeliveryClose, DeliveryPreview, FileLabel } from './DeliveryMaterial';
 import { Segmented } from './Segmented';
 import { ReceiptFacts } from './ReceiptFacts';
+import { isTauriRuntime } from '../data/repository';
+import { DeliveryPackage } from './DeliveryPackage';
 import { DeliveryVerification } from './DeliveryVerification';
 
 export function DeliveryHistory({ project, card, notes, close, repeat, recordId, onTimeline }: {
@@ -18,6 +20,7 @@ export function DeliveryHistory({ project, card, notes, close, repeat, recordId,
 }) {
   const records = card.records ?? [];
   const [selected, select] = useState(recordId ?? records.at(-1)?.id);
+  const [packing, setPacking] = useState(false);
   const index = selected ? records.findIndex(r => r.id === selected) : records.length - 1;
   const record = records[index];
   const items = record?.materials ?? deliverableMaterials(project, card).filter(m => m.evidence);
@@ -30,6 +33,7 @@ export function DeliveryHistory({ project, card, notes, close, repeat, recordId,
   if (selected && !record) return <div className="flex items-center justify-between gap-3 p-5 text-sm">
     当次清单已移除<DeliveryClose close={close}/>
   </div>;
+  if (packing && record) return <DeliveryPackage key={record.id} record={record} projectId={project.id} cardId={card.id} back={() => setPacking(false)} />;
   return <>
     <div className="flex items-start justify-between gap-3 px-5 pb-3 pt-5">
       <div className="min-w-0">
@@ -72,6 +76,8 @@ export function DeliveryHistory({ project, card, notes, close, repeat, recordId,
       {!items.length && !evidence.length && !record?.note && <p className="text-[var(--ink-muted)]">本次未附材料或说明</p>}
     </div>
     <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[var(--hairline)] px-5 py-3 text-xs">
+      {record && isTauriRuntime() && record.materials.some(m => m.sha256 && (m.kind === 'file' || m.kind === 'path')) &&
+        <button type="button" className="sg-link flex items-center gap-1" onClick={() => setPacking(true)}><FileArchive size={13}/>打包交付</button>}
       {record && <button type="button" className="sg-link flex items-center gap-1" onClick={() => void copy()}><Copy size={13} />复制清单</button>}
       {project.status !== 'done' && <button type="button" className="px-btn-primary rounded-[var(--radius-btn)] bg-[var(--accent)] px-3 py-1.5" onClick={repeat}>再次交付</button>}
     </div>

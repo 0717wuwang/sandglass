@@ -15,6 +15,8 @@ import {
   Check,
   Trash2,
   Columns3,
+  ArrowUpRight,
+  CornerDownRight,
   ChevronDown,
 } from 'lucide-react';
 import {
@@ -37,7 +39,7 @@ import { phaseCode, phaseName } from '../domain/phase';
 import { RelatedNotes } from './RelatedNotes';
 import { notesLinkedTo } from '../domain/noteRefs';
 import { taskDraftChanges } from '../domain/taskDraft';
-import { buildTask } from '../domain/taskPatch';
+import { buildTask, stepPosition } from '../domain/taskPatch';
 import { defaultProjectForNewTask } from '../domain/projectStatus';
 import { isImeKey } from '../utils/ime';
 
@@ -120,6 +122,19 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
   const [followUpDate, setFollowUpDate] = useState('');
   const [isFocus, setIsFocus] = useState<boolean>(false);
   const [subtasks, setSubtasks] = useState<Subtask[]>([]);
+  const [splitting, setSplitting] = useState<string | null>(null);
+  const [stepDue, setStepDue] = useState('');
+  const source = editingTask?.fromStep && tasks.find(t => t.id === editingTask.fromStep!.taskId);
+  const stepRows = useMemo(() => {
+    const rows: (Task | Subtask)[] = [...subtasks];
+    if (editingTask) {
+      // 逆着转出顺序放回链接，因此连续转出相邻步骤也保留原位置。
+      const linked = tasks.filter(t => t.fromStep?.taskId === editingTask.id).reverse().sort((a, b) => b.createdAt - a.createdAt);
+      for (const task of linked) rows.splice(stepPosition(rows, task.fromStep!), 0, task);
+    }
+    return rows;
+  }, [tasks, editingTask, subtasks]);
+  const firstUnfinished = subtasks.find(s => !s.done)?.id;
   const [newSubText, setNewSubText] = useState('');
   const [showMore, setShowMore] = useState(false);
   const [activePopover, setActivePopover] = useState<'project' | 'milestone' | 'deliverable' | 'schedule' | null>(null);
@@ -127,6 +142,7 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
   useEffect(() => {
     if (!taskDialog.open) return;
     setActivePopover(null);
+    setSplitting(null);
     setNewSubText('');
     pendingSaveId.current = null;
 
@@ -273,12 +289,62 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
     if (useSandglassStore.getState().tasks.some((t) => t.id === id)) store.openTaskDialog({ taskId: id });
   });
 
+  const openRelated = (targetId: string) => void saveThen(id => {
+    const store = useSandglassStore.getState();
+    if (taskDialog.fromCard && store.backStack.at(-1)?.taskId === targetId) store.goBack();
+    else if (store.tasks.some(t => t.id === targetId)) store.openTaskDialog({ taskId: targetId, origin: taskOrigin(id) });
+  });
+
+  const promote = async (step: Subtask) => {
+    if (!editingTask || navigating.current || saving) return;
+    navigating.current = true;
+    try {
+      if (!await handleSave(true)) return;
+      setSaving(true);
+      const { task, undo } = await useSandglassStore.getState().promoteStep(editingTask.id, step.id, stepDue || null);
+      const sync = (restore: boolean) => {
+        const current = useSandglassStore.getState();
+        if (current.taskDialog.taskId !== editingTask.id) return;
+        const parent = current.tasks.find(t => t.id === editingTask.id);
+        if (!parent) return;
+        const original = initialTaskRef.current;
+        if (original?.id === parent.id) initialTaskRef.current = { ...original, subtasks: parent.subtasks };
+        if (!restore) return setSubtasks(parent.subtasks);
+        // 撤销时保留用户在转出后刚勾选或新加的步骤。
+        setSubtasks(old => {
+          const rows = old.filter(s => s.id !== step.id);
+          rows.splice(stepPosition(rows, task.fromStep), 0, step);
+          return rows;
+        });
+      };
+      sync(false);
+      setSplitting(null);
+      showToast('「' + task.title + '」已转为独立任务', { label: '撤销', run: () => {
+        const dialog = useSandglassStore.getState().taskDialog;
+        if (dialog.open && dialog.taskId === task.id) return showToast('正在编辑这项任务，已保留');
+        if (!undo()) return showToast('任务已变化，保留为独立任务');
+        sync(true);
+        showToast('已恢复子步骤');
+      } });
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : '未能转为任务，请重试');
+    } finally {
+      setSaving(false);
+      navigating.current = false;
+    }
+  };
+
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (isImeKey(e.nativeEvent)) return;
     // 下拉菜单开着时 Esc 只收起菜单，不关掉整个弹窗（否则草稿会丢）
     if (e.key === 'Escape' && activePopover) {
       e.stopPropagation();
       setActivePopover(null);
+      return;
+    }
+    if (e.key === 'Escape' && splitting) {
+      e.stopPropagation();
+      setSplitting(null);
       return;
     }
     if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
@@ -350,6 +416,9 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
           </button>
         </div>
 
+        {source && <button type="button" className="sg-link mx-6 mb-1 flex max-w-[calc(100%-3rem)] items-center gap-1 self-start text-xs" onClick={() => openRelated(source.id)}>
+          <CornerDownRight size={13} /><span className="line-clamp-2 break-all text-left">来自「{source.title}」</span>
+        </button>}
         {editingTask && waiters.length > 0 && <div className="flex flex-wrap gap-x-2 px-6 pb-1 text-[12px] text-[var(--ink-muted)]">
           有 {waiters.length} 项在等它
           {editingTask.dueDate && dueDate === editingTask.dueDate && !editingTask.done && (
@@ -833,20 +902,29 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
             </div>
 
             <div className="flex flex-col gap-1.5">
-              {subtasks.map((st) => (
+              {stepRows.map((st) => 'boardStatus' in st ? (
+                <button type="button" key={'task:' + st.id} onClick={() => openRelated(st.id)}
+                  className="flex items-center gap-2 rounded-[var(--radius-sm)] bg-[var(--accent-soft)] px-2 py-2 text-left text-xs text-[var(--accent-ink)] hover:bg-[var(--accent-soft-hover)]">
+                  <CornerDownRight size={14} className="shrink-0" /><span className="min-w-0 flex-1 break-all">{st.title}</span>
+                  <span className="shrink-0">{st.done ? '已完成' : st.dueDate ? st.dueDate.slice(5) + ' 截止' : TASK_BOARD_LABEL[st.boardStatus]}</span>
+                  <ArrowUpRight size={14} className="shrink-0" />
+                </button>
+              ) : (
+                <div key={st.id}>
                 <div
-                  key={st.id}
                   className="group flex items-center gap-2 rounded-[var(--radius-sm)] px-2 py-1.5 hover:bg-[var(--bg-hover)]"
                 >
                   <button
                     type="button"
-                    onClick={() =>
+                    aria-label={(st.done ? '重开步骤 ' : '完成步骤 ') + st.title}
+                    onClick={() => {
+                      if (st.id === splitting) setSplitting(null);
                       setSubtasks((prev) =>
                         prev.map((item) =>
                           item.id === st.id ? { ...item, done: !item.done } : item,
                         ),
-                      )
-                    }
+                      );
+                    }}
                     className="flex h-4 w-4 shrink-0 items-center justify-center rounded-[var(--radius-sm)] border"
                     style={{
                       borderColor: st.done ? 'var(--accent)' : 'var(--hairline-strong)',
@@ -857,20 +935,41 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
                     {st.done && <Check size={10} strokeWidth={3} />}
                   </button>
                   <span
-                    className={`flex-1 text-xs ${st.done ? 'line-through opacity-60' : ''}`}
+                    className={`min-w-0 flex-1 break-all text-xs ${st.done ? 'line-through opacity-60' : ''}`}
                     style={{ color: 'var(--ink-primary)' }}
                   >
                     {st.title}
                   </span>
+                  {!st.done && editingTask && selectedProject && selectedProject.status !== 'done' && (
+                    <button type="button" className="sg-link flex shrink-0 items-center gap-1 text-xs" title="转为任务"
+                      aria-expanded={splitting === st.id} aria-label={'将' + st.title + '转为任务'}
+                      onClick={() => { setStepDue(''); setSplitting(splitting === st.id ? null : st.id); }}>
+                      <ArrowUpRight size={14} /><span className={(splitting ?? firstUnfinished) === st.id ? '' : 'hidden group-hover:inline group-focus-within:inline'}>{splitting === st.id ? '收起' : '转为任务'}</span>
+                    </button>
+                  )}
                   <button
                     type="button"
-                    onClick={() => setSubtasks((prev) => prev.filter((item) => item.id !== st.id))}
+                    onClick={() => { if (splitting === st.id) setSplitting(null); setSubtasks(prev => prev.filter(item => item.id !== st.id)); }}
                     className="rounded p-1 opacity-0 transition-opacity hover:bg-[var(--danger-soft)] group-hover:opacity-100"
                     style={{ color: 'var(--danger)' }}
                     aria-label="移除子步骤"
                   >
                     <X size={12} />
                   </button>
+                </div>
+                {splitting === st.id && <div className="space-y-3 rounded-[var(--radius-md)] bg-[var(--bg-elevated)] p-3 text-xs">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span>新任务截止日</span>
+                    <DateField label="新任务截止日" value={stepDue} onChange={setStepDue} />
+                    {[['', '不设截止'], [today, '今天'], [tomorrow, '明天']].map(([date, label]) =>
+                      <button key={label} type="button" className={dateShortcut} aria-pressed={stepDue === date} onClick={() => setStepDue(date)}>{label}</button>)}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="min-w-0 flex-1 text-[var(--ink-muted)]">保存当前修改，原处保留任务链接</span>
+                    <button type="button" onClick={() => setSplitting(null)}>取消转出</button>
+                    <button type="button" className="px-btn-primary rounded-[var(--radius-btn)] bg-[var(--accent)] px-3 py-1.5 text-[var(--on-accent)]" onClick={() => void promote(st)}>转为任务</button>
+                  </div>
+                </div>}
                 </div>
               ))}
 

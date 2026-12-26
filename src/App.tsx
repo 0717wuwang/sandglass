@@ -49,6 +49,7 @@ import { useUpdateCheck } from './hooks/useUpdateCheck';
 import { UpdateBanner } from './components/UpdateBanner';
 import { GuideDialog } from './components/GuideDialog';
 import { useGuideStore } from './hooks/useGuide';
+import { startDevice } from './platform/screenTime';
 import { useToday } from './hooks/useToday';
 import { useLocalPref } from './hooks/useLocalPref';
 import { ResizeHandle } from './components/ResizeHandle';
@@ -64,6 +65,7 @@ const VIEW_LOADERS = {
   calendar: () => import('./views/CalendarView').then((m) => ({ default: m.CalendarView })),
   notes: () => import('./views/NotesView').then((m) => ({ default: m.NotesView })),
   files: () => import('./views/FileMapView').then((m) => ({ default: m.FileMapView })),
+  screen: () => import('./views/ScreenTimeView').then(m => ({ default: m.ScreenTimeView })),
   due: () => import('./views/DueView').then((m) => ({ default: m.DueView })),
   settings: () => import('./views/SettingsView').then((m) => ({ default: m.SettingsView })),
 } satisfies Record<NavView, () => Promise<{ default: React.ComponentType }>>;
@@ -74,6 +76,7 @@ const AllTasksView = lazy(VIEW_LOADERS.tasks);
 const CalendarView = lazy(VIEW_LOADERS.calendar);
 const NotesView = lazy(VIEW_LOADERS.notes);
 const FileMapView = lazy(VIEW_LOADERS.files);
+const ScreenTimeView = lazy(VIEW_LOADERS.screen);
 const DueView = lazy(VIEW_LOADERS.due);
 const SettingsView = lazy(VIEW_LOADERS.settings);
 // 主窗口启动时，首页代码与本地数据并行加载，而不是等数据读完再去下载页面
@@ -359,6 +362,9 @@ export default function App() {
   // 跨过午夜：「今天」相关的统计、状态栏文字和页面都要换到新的一天
   const today = useToday();
   // 交付到期与每日复盘的系统通知（排程交给 Rust，主窗口负责）
+  useEffect(() => {
+    if (!isPopoverWindow && phase === 'ready') return startDevice();
+  }, [isPopoverWindow, phase]);
   useReminderSync(!isPopoverWindow && phase === 'ready', today);
   // 每日自动备份（保留 7 天）
   useAutoBackup(!isPopoverWindow && phase === 'ready', today);
@@ -492,6 +498,7 @@ export default function App() {
     telemetry: ['复盘', ''],
     notes: ['笔记', `${notes.length} 篇`],
     files: ['文件地图', ''],
+    screen: ['屏幕时间', ''],
     due: ['到期事项', ''],
     settings: ['设置', ''],
   };
@@ -866,6 +873,7 @@ export default function App() {
                 {view === 'calendar' && <CalendarView />}
                 {view === 'notes' && <NotesView />}
                 {view === 'files' && <FileMapView />}
+                {view === 'screen' && <ScreenTimeView />}
                 {view === 'due' && <DueView />}
                 {view === 'settings' && <SettingsView />}
                 <ScrollRestore />

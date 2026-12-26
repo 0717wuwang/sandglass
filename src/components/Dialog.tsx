@@ -34,7 +34,9 @@ export function Dialog({ open, onClose, size = 'md', ariaLabel, containFocus, ch
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.14 }}
-          onClick={onClose}
+          onClick={e => {
+            if (!e.currentTarget.querySelector('[data-keep-backdrop]')) onClose();
+          }}
           className="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-[3px]"
           style={{ background: 'color-mix(in srgb, var(--bg-chamber) 32%, transparent)' }}
         >

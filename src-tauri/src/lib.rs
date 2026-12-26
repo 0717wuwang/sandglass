@@ -7,6 +7,7 @@ mod fonts;
 mod materials;
 mod orb;
 mod reminders;
+mod screen_time;
 mod timer;
 mod updater;
 
@@ -20,6 +21,7 @@ pub fn run() {
     let app = builder
         .manage(desktop::DesktopState::default())
         .manage(orb::OrbState::default())
+        .manage(screen_time::Activity::default())
         .manage(timer::TimerStore::default())
         .manage(reminders::ReminderStore::default())
         .manage(agent::AgentState::default())
@@ -71,6 +73,8 @@ pub fn run() {
             materials::delivery::probe_material,
             materials::delivery::capture_delivery,
             materials::delivery::cancel_delivery,
+            materials::delivery::package::package_delivery,
+            materials::delivery::package::clear_package_locations,
             materials::delivery::backup::transfer_copies,
             materials::delivery::backup::unused_copies,
             materials::delivery::backup::clean_copies,
@@ -84,6 +88,10 @@ pub fn run() {
             updater::install_update,
             updater::finish_windows_update,
             updater::restart_after_update,
+            screen_time::screen_read,
+            screen_time::screen_configure,
+            screen_time::screen_clear,
+            screen_time::screen_keymap_permission,
             timer::timer_get,
             timer::timer_start,
             timer::timer_toggle,
@@ -101,5 +109,10 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("failed to build Sandglass");
 
-    app.run(desktop::handle_run_event);
+    app.run(|app, event| {
+        if matches!(event, tauri::RunEvent::Exit) {
+            screen_time::finish(app);
+        }
+        desktop::handle_run_event(app, event);
+    });
 }

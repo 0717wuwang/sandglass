@@ -377,6 +377,39 @@ export function createProjectActions(set: SetStore, get: GetStore, overwriteWith
       return true;
     },
 
+    saveProjectGroup: (original, name, members) => {
+      const group = name.trim();
+      const projects = get().projects;
+      if (group && original !== group && projects.some(p => p.groupName === group)) {
+        get().showToast('已有同名分组，请换一个名字');
+        return false;
+      }
+      const chosen = new Set(members);
+      const changes = new Map<string, { before?: string; after?: string }>();
+      for (const p of projects) {
+        const belonged = !!original && p.groupName === original;
+        // 归档项目只跟随原组改名或解散，恢复时回到该组。
+        const included = p.status === 'done' ? belonged : chosen.has(p.id);
+        if (!included && !belonged) continue;
+        const after = included && group ? group : undefined;
+        if (after !== p.groupName) changes.set(p.id, { before: p.groupName, after });
+      }
+      if (!changes.size) return true;
+      function apply(undo: boolean) {
+        set(s => ({ projects: s.projects.map(p => {
+          const change = changes.get(p.id);
+          if (!change || (undo && p.groupName !== change.after)) return p;
+          return { ...p, groupName: undo ? change.before : change.after };
+        }) }));
+        void get().persist();
+      }
+      apply(false);
+      get().showToast(group ? '已保存分组「' + group + '」' : '已解散分组，项目全部保留', {
+        label: '撤销', run: () => { apply(true); get().showToast('已撤销分组修改'); },
+      });
+      return true;
+    },
+
     moveProject: async (activeId, overId) => {
       const list = [...get().projects];
       const from = list.findIndex((p) => p.id === activeId);
@@ -433,7 +466,8 @@ export function createProjectActions(set: SetStore, get: GetStore, overwriteWith
           return {
             projects: unlinkSchedule(remaining, { projectId: id }),
             tasks: s.tasks.filter(t => !deleteTasks || t.projectId !== id).map(t => {
-              const next = t.waitingOn?.projectId === id ? { ...t, waitingOn: null } : t;
+              let next = t.waitingOn?.projectId === id ? { ...t, waitingOn: null } : t;
+              if (t.fromStep && removed.has(t.fromStep.taskId)) next = { ...next, fromStep: undefined };
               return next.projectId === id ? { ...next, projectId: null, milestoneId: null, deliverableId: null } : next;
             }),
             notes: s.notes.filter(n => !deleteNotes || n.projectId !== id).map(n => {

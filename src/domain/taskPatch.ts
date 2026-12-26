@@ -132,6 +132,7 @@ export function applyTaskPatch(
         waitingFor: null,
         followUpDate: null,
         spawnedNext: false,
+        fromStep: undefined,
         completedAt: null,
         dueDate: nextDue,
         scheduledDate: nextDue && rolled && rolled > nextDue ? nextDue : rolled,
@@ -153,4 +154,11 @@ export function applyTaskPatch(
   return {
     tasks: updated, released: released.filter(t => !t.done), newlyDone,
   };
+}
+
+/** 当时排在前面的步骤中，只计仍留在原处的项。旧版没有前序记录，沿用原下标。 */
+export function stepPosition(rows: (Task | { id: string })[], link: NonNullable<Task['fromStep']>) {
+  if (!link.preceding) return link.index;
+  const preceding = new Set(link.preceding);
+  return rows.filter(r => preceding.has(('boardStatus' in r ? r.fromStep?.stepId : r.id) ?? '')).length;
 }

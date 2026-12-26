@@ -5,6 +5,7 @@ import { useToday } from '../../hooks/useToday';
 import { useSandglassStore } from '../../store/useSandglassStore';
 import { formatFriendlyDate, parseIsoDate, shiftIso, shiftMonthIso } from '../../utils/date';
 import { weekStartOf } from '../../utils/weeklyReport';
+import { DeviceSummary } from '../../components/DeviceSummary';
 import { ReviewDay } from './ReviewDay';
 import { ReviewMonth } from './ReviewMonth';
 import { ReviewWeek } from './ReviewWeek';
@@ -55,6 +56,7 @@ export function ReviewPeriod() {
           <button type="button" aria-label={STEP[scope][1]} className={nav} disabled={!p.next} onClick={() => p.next && openReview(scope, p.next)}><ChevronRight size={14} /></button>
         </div>
       </div>
+      <DeviceSummary place="review" date={date} scope={scope} />
       {scope === 'day' ? <ReviewDay key={date} date={date} isToday={date === today} />
         : scope === 'week' ? <ReviewWeek start={weekStartOf(date)} today={today} />
         : <ReviewMonth first={`${date.slice(0, 8)}01`} today={today} />}

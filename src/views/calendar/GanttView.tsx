@@ -17,6 +17,8 @@ import {
   ListTodo,
   Package,
 } from 'lucide-react';
+import { GroupButton, GroupLabel } from '../projects/ProjectGroup';
+import { groupSummary, projectGroups } from '../../domain/projectGroups';
 import { WorkSignals } from '../../components/WorkSignals';
 import { StatusMark } from '../../components/StatusMark';
 import { computeProjectDailyPulse, computeProjectHealth } from '../../domain/telemetry';
@@ -37,7 +39,7 @@ import { Select } from '../../components/Select';
 import { DELIVERABLE_OPTIONS } from '../../components/statusOptions';
 import { EmptyState } from '../../components/EmptyState';
 import { PageAction, PageActionButton, PageStatus } from '../../components/PageHeaderSlots';
-import { computeAttention } from '../../domain/attention';
+import { compareReasons, computeAttention } from '../../domain/attention';
 import { dateRangeLabel } from '../../domain/pageStatus';
 
 interface DragState {
@@ -70,6 +72,7 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
     updateMilestone,
     chooseDeliverableStatus,
     openProject,
+    openDeliverable,
     showToast,
     openPhaseSlip,
     editSchedule,
@@ -96,6 +99,12 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
   );
   const doneCount = allHealth.filter((h) => h.project.status === 'done').length;
   const healthList = showDone ? allHealth : allHealth.filter((h) => h.project.status !== 'done');
+  const groups = projectGroups(healthList);
+  const [foldedGroups, setFoldedGroups] = useSessionState<string[]>('calendar.groupFolds', []);
+  const ganttRows = groups.flatMap(group => {
+    if (!group.name && groups.length === 1) return group.rows;
+    return foldedGroups.includes(group.name) ? [group] : [group, ...group.rows];
+  });
   const ganttProjectStatus = attention.size ? `${attention.size} 个项目需要注意` : `${healthList.length} 个项目`;
   // 项目多了默认只看项目总条，阶段按需展开；手动展开 / 折叠过的以手动为准
   const collapseByDefault = healthList.length > 4;
@@ -107,7 +116,7 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
   useEffect(() => {
     if (!inspectedStage) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setInspectedStage(null);
+      if (e.key === 'Escape' && !(e.target instanceof Element && e.target.closest('[role="dialog"]'))) setInspectedStage(null);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -248,6 +257,7 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
           >
             <ChevronRight size={15} />
           </button>
+          {projects.some(p => p.status !== 'done') && <GroupButton />}
           {healthList.length > 1 && (
             <button
               type="button"
@@ -335,7 +345,42 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
 
               {/* Project + Milestone Rows */}
               <div className="relative">
-                {healthList.map((item) => {
+                {ganttRows.map(item => {
+                  if ('rows' in item) {
+                    const { name, rows } = item;
+                    if (!name) return <div key="group:" className="bg-[var(--bg-elevated)] px-4 py-2 text-xs text-[var(--ink-muted)]">独立项目</div>;
+                    const folded = foldedGroups.includes(name);
+                    const { range, minutes } = groupSummary(rows);
+                    const risks = rows.filter(h => attention.has(h.project.id))
+                      .sort((a, b) => compareReasons(attention.get(a.project.id)!, attention.get(b.project.id)!));
+                    return <div key={'group:' + name} className="grid items-center border-b border-[var(--hairline)] bg-[var(--bg-elevated)] px-4 py-1" style={{ gridTemplateColumns: labelCol }}>
+                      <GroupLabel name={name} count={rows.length} folded={folded} onToggle={() =>
+                        setFoldedGroups(old => folded ? old.filter(g => g !== name) : [...old, name])} />
+                      <div className="min-w-0 border-l border-[var(--hairline)] pl-3">
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--ink-muted)]">
+                          <span className="font-mono-num">{range}</span>
+                          <span>投入 {formatHoursShort(minutes)}</span>
+                          {risks.length > 0 && <button type="button" className="flex items-center gap-1 rounded-[var(--radius-sm)] px-2 py-1"
+                            style={{ color: 'var(--' + attention.get(risks[0].project.id)!.tone + ')', background: 'var(--badge-bg)' }}
+                            title={risks.map(h => h.project.title + ' · ' + attention.get(h.project.id)!.head).join('\n')}
+                            onClick={() => {
+                              const id = risks[0].project.id;
+                              const reason = attention.get(id)!;
+                              setFoldedGroups(old => old.filter(g => g !== name));
+                              if (reason.milestoneId) {
+                                setExpandedProjects(old => ({ ...old, [id]: true }));
+                                setInspectedStage({ projectId: id, milestoneId: reason.milestoneId });
+                              } else if (reason.deliverableId) openDeliverable(id, reason.deliverableId);
+                              else openProject(id);
+                            }}><CircleAlert size={13} />{risks.length} 项需注意</button>}
+                        </div>
+                        {folded && <div className="mt-1 space-y-0.5" aria-hidden>{rows.map(({ project: p }) => {
+                          const bar = p.deadline && calcBarGeometry(p.startDate, p.deadline);
+                          return bar && <div key={p.id} className="h-0.5" style={{ marginLeft: bar.leftPct + '%', width: bar.widthPct + '%', background: p.color }} />;
+                        })}</div>}
+                      </div>
+                    </div>;
+                  }
                   const p = item.project;
                   const reason = attention.get(p.id);
                   const toneColor = reason && `var(--${reason.tone})`;

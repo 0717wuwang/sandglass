@@ -5,7 +5,7 @@ export type MotifKey = 'sandglass' | 'tide' | 'meridian' | 'forest';
 export type MotionMode = 'system' | 'full' | 'reduce';
 export type SoundMode = keyof typeof SOUND_LABEL;
 export type SoundTrack = Exclude<SoundMode, 'off'>;
-export type NavView = 'today' | 'projects' | 'tasks' | 'calendar' | 'telemetry' | 'notes' | 'files' | 'due' | 'settings';
+export type NavView = 'today' | 'projects' | 'tasks' | 'calendar' | 'telemetry' | 'screen' | 'notes' | 'files' | 'due' | 'settings';
 
 export type ProjectStatus = 'planned' | 'active' | 'blocked' | 'done';
 export type TaskPriority = 'low' | 'medium' | 'high';
@@ -96,6 +96,8 @@ export interface Milestone {
 }
 
 export interface Project {
+  /** 可选的一层展示分组，与项目分类、排期关联无关。 */
+  groupName?: string;
   scheduleLinks?: ScheduleLink[];
   id: string;
   title: string;
@@ -166,6 +168,8 @@ export interface Task {
   actualMinutes: number;
   deferCount: number;
   subtasks: Subtask[];
+  /** 转出的独立任务单向记录来源，原任务反查，不重复存进度。 */
+  fromStep?: { taskId: string; index: number; stepId?: string; preceding?: string[] };
   recurrence: RecurrenceRule;
   /** 重复任务的这一期已经生成过下一期：重开再完成不再生成 */
   spawnedNext?: boolean;

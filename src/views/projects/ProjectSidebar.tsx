@@ -6,6 +6,7 @@ import { ResizeHandle } from '../../components/ResizeHandle';
 import { clampWidth, resolveSidebarDrag } from '../../utils/resizable';
 import { PROJECT_SIDEBAR, PROJECT_SIDEBAR_DEFAULT } from './projectListPrefs';
 import { SortableProjectRows, SwitcherRow } from './ProjectTabs';
+import { GroupButton } from './ProjectGroup';
 import { EmptyState } from '../../components/EmptyState';
 
 export type ProjectListLayout = 'tabs' | 'sidebar';
@@ -139,6 +140,7 @@ export function ProjectSidebar({
             <span className="flex-1 truncate text-xs font-medium">
               项目 <span className="font-mono-num">{open.length}</span>
             </span>
+            {open.length > 0 && <GroupButton compact />}
             <button type="button" onClick={onCreate} title="新建项目" aria-label="新建项目" className={iconBtn}>
               <Plus size={15} />
             </button>

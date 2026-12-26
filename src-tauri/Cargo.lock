@@ -2969,6 +2969,7 @@ checksum = "e022c9d066895efa1345f8e33e584b9f958da2fd4cd116792e15e07e4720a807"
 dependencies = [
  "bitflags 2.13.2",
  "dispatch2",
+ "libc",
  "objc2",
  "objc2-core-foundation",
  "objc2-io-surface",
@@ -3043,6 +3044,17 @@ dependencies = [
  "bitflags 2.13.2",
  "objc2",
  "objc2-core-foundation",
+]
+
+[[package]]
+name = "objc2-local-authentication"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e48e0b8b339e0d9d2ed4416b7f93f9d4daadff7d4dd797f89867cde11aeac607"
+dependencies = [
+ "block2",
+ "objc2",
+ "objc2-foundation",
 ]
 
 [[package]]
@@ -4033,9 +4045,11 @@ dependencies = [
 
 [[package]]
 name = "sandglass"
-version = "3.14.0"
+version = "3.18.0"
 dependencies = [
+ "block2",
  "calamine",
+ "chrono",
  "csv",
  "dunce",
  "getrandom 0.4.3",
@@ -4045,6 +4059,7 @@ dependencies = [
  "objc2-core-foundation",
  "objc2-core-graphics",
  "objc2-foundation",
+ "objc2-local-authentication",
  "png",
  "roxmltree",
  "serde",
@@ -4064,6 +4079,7 @@ dependencies = [
  "tauri-plugin-updater",
  "tempfile",
  "toml 1.2.3+spec-1.1.0",
+ "unicode-normalization",
  "uuid",
  "windows",
  "zip 9.9.0",

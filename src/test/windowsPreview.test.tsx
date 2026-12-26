@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import App from '../App';
 import { OrbView } from '../orb/OrbView';
+import { LegacyInput } from '../views/screenTime/Keyboard';
 import { orbFace } from '../orb/orbFace';
 import { IDLE_TIMER } from '../platform/timerService';
 import '../views/SettingsView'; // Preload the real lazy route before timing the UI assertion.
@@ -70,6 +71,25 @@ it('Windows 提示使用 Ctrl 和资源管理器，MCP 登记保留空格、单�
   const json = setupFor({ ...client, id: 'cursor' }, env)!;
   expect(JSON.parse(json.text).mcpServers.sandglass.args).toEqual([env.bridgePath, '--data-dir', env.dataDir]);
   expect(setupFor({ ...client, commandPath: null }, env)?.text).toContain(JSON.stringify(env.dataDir));
+});
+
+it('键鼠采用 Windows 104 / 87 键布局，区分主键区、导航区和数字区', () => {
+  const date = '2026-12-25';
+  const hours = Array(24).fill(0);
+  localStorage.setItem('sandglass.device.input.' + date, JSON.stringify({
+    keys: hours, clicks: hours, heat: { Digit0: 2, Numpad0: 7, MetaRight: 4, PageUp: 3 }, combos: { KeyC: 2 },
+  }));
+  render(<LegacyInput dates={[date]} />);
+  const board = screen.getByRole('group', { name: 'Windows 104 键' });
+  expect(board.querySelectorAll('[data-code]')).toHaveLength(104);
+  expect(screen.getByText('Ctrl + C')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /右 Win · 4 次/ })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /Page Up · 3 次/ })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /^0 · 2 次/ })).toHaveAttribute('data-code', 'Digit0');
+  fireEvent.click(screen.getByRole('button', { name: /数字区 0 · 7 次/ }));
+  expect(screen.getByText('第 1 位')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '87 键' }));
+  expect(screen.getByRole('group', { name: 'Windows 87 键' }).querySelectorAll('[data-code]')).toHaveLength(87);
 });
 
 it('按住计时数字首帧就移出小条仍能拖动，失去捕获后不误展开', () => {

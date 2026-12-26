@@ -513,6 +513,7 @@ export function createPersistence(set: SetStore, get: GetStore) {
     clearAllData: async () => {
       const removed = get().projects.flatMap(p => p.deliverables);
       let clearMap = false;
+      let clearScreen = false;
       const ok = await get().requestConfirm({
         title: '清空工作台数据？',
         message: '你添加的内容和演示数据都会被删除，包括项目、阶段、交付物、文件关联、任务、笔记、专注记录、复盘、历史评级、改动记录和到期事项（含缴费记录）。\n' +
@@ -523,6 +524,10 @@ export function createPersistence(set: SetStore, get: GetStore) {
           label: '同时清除文件地图记录',
           hint: '移除常用目录入口、别名和浏览布局。工作台备份不含这些记录，原文件夹不受影响。',
           onChange: checked => { clearMap = checked; },
+        }, {
+          label: '同时清除本机屏幕与键鼠统计',
+          hint: '删除全部统计历史，保留记录偏好。工作台备份不含统计数据。',
+          onChange: checked => { clearScreen = checked; },
         }],
         confirmLabel: '清空',
         cancelLabel: '取消',
@@ -558,6 +563,14 @@ export function createPersistence(set: SetStore, get: GetStore) {
       if (clearMap) {
         try { await clearFileMapRecords(); }
         catch { mapFailed = true; }
+      }
+      if (clearScreen) {
+        try { await (await import('../platform/screenTime')).clearDevice(); }
+        catch {
+          get().showToast('工作台已清空，附加记录未完全清除');
+          await offerCopyCleanup(get, removed);
+          return false;
+        }
       }
       get().showToast(mapFailed ? '工作台已清空，文件地图记录未完全清除' :
         clearMap ? '已清空工作台和文件地图记录' : '已清空工作台数据，文件地图记录已保留');

@@ -1,7 +1,7 @@
 import { canPlan, planCalendar, planTaskIndex, sameSlot, type PlanSlot } from '../domain/timePlan';
 import { blockedWaitTargets, currentWaitFields, orphanWaiters, patchWaiters, releasedMessage } from '../domain/waiting';
 import { arrangeEndOfDay, deferCountAfter, rescheduleTaskList } from '../domain/reschedule';
-import { applyTaskPatch, buildTask, uid } from '../domain/taskPatch';
+import { stepPosition, applyTaskPatch, buildTask, uid } from '../domain/taskPatch';
 import { noteLink, removeNoteRef, todoLine, todoTitle } from '../domain/noteLinks';
 import type { WindowOpBody } from '../domain/windowOps';
 import { timerIsActive, timerService } from '../platform/timerService';
@@ -24,6 +24,50 @@ export function createTaskActions(set: SetStore, get: GetStore, commitOp: Persis
     if (project.status === 'done') throw new Error('项目已归档，请重新启用或选择其他项目');
   }
   return {
+    promoteStep: async (id, stepId, dueDate) => {
+      const { tasks } = get();
+      const source = tasks.find(t => t.id === id);
+      const index = source?.subtasks.findIndex(s => s.id === stepId) ?? -1;
+      const step = source?.subtasks[index];
+      if (!source?.projectId || !step || step.done || !step.title.trim()) throw new Error('步骤已变化，请重新打开任务');
+      requireOpenProject(source.projectId);
+      const now = Date.now();
+      const task = {
+        ...buildTask({ title: step.title, projectId: source.projectId, milestoneId: source.milestoneId, dueDate }, uid('task'), now),
+        fromStep: { taskId: id, index, stepId, preceding: source.subtasks.slice(0, index).map(s => s.id) },
+      };
+      const updated = { ...source, subtasks: source.subtasks.filter(s => s !== step), updatedAt: now };
+      set({ tasks: [...tasks.map(t => t === source ? updated : t), task] });
+
+      function restore() {
+        const { tasks, timer, focusSessions, notes, projects } = get();
+        const parent = tasks.find(t => t.id === id);
+        if (!parent || !tasks.includes(task) || parent.subtasks.some(s => s.id === stepId) ||
+          timer.taskId === task.id || focusSessions.some(f => f.taskId === task.id) ||
+          projects.some(p => p.resumeTaskId === task.id) ||
+          tasks.some(t => t.fromStep?.taskId === task.id || (t.waitingOn?.kind === 'task' && t.waitingOn.id === task.id)) ||
+          notes.some(n => n.content.includes('#sg/task/' + task.id) || n.refs.some(r => r.kind === 'task' && r.id === task.id))) return false;
+        const subtasks = [...parent.subtasks];
+        subtasks.splice(stepPosition(subtasks, task.fromStep), 0, step!);
+        set({ tasks: tasks.filter(t => t !== task).map(t => t === parent ? { ...t, subtasks, updatedAt: Date.now() } : t) });
+        void get().persist();
+        return true;
+      }
+      try {
+        await get().persist();
+        await get().flushPersist(true);
+      } catch (error) {
+        restore();
+        throw error;
+      }
+      return { task, undo: () => {
+        // 编辑器的草稿尚未入库，不能仅凭任务对象未变就删除正在编辑的任务。
+        const dialog = get().taskDialog;
+        if (dialog.open && dialog.taskId === task.id) return false;
+        return restore();
+      } };
+    },
+
     convertNoteTodo: (note, offset) => {
       // 位置只对本次渲染的原文有效。同步写入两边，再统一保存，连点也只会建一次。
       const { notes, projects, tasks } = get();
@@ -265,7 +309,8 @@ export function createTaskActions(set: SetStore, get: GetStore, commitOp: Persis
       set((s) => {
         const deleted = s.tasks.find(t => t.id === id);
         return {
-          tasks: patchWaiters(s.tasks.filter(t => t.id !== id), orphanWaiters('task', id, s.tasks, deleted?.projectId ?? undefined)),
+          tasks: patchWaiters(s.tasks.filter(t => t.id !== id), orphanWaiters('task', id, s.tasks, deleted?.projectId ?? undefined))
+            .map(t => t.fromStep?.taskId === id ? { ...t, fromStep: undefined } : t),
           notes: s.notes.map((n) => removeNoteRef(n, { kind: 'task', id })),
         };
       });

@@ -236,6 +236,7 @@ export interface BackEntry extends NavigationOrigin {
 
 export interface TaskActions {
   convertNoteTodo: (note: NoteItem, offset: number) => NoteConversion | null;
+  promoteStep: (id: string, stepId: string, dueDate: string | null) => Promise<{ task: Task & { fromStep: NonNullable<Task['fromStep']> }; undo: () => boolean }>;
   undoNoteConversion: (conversion: NoteConversion) => boolean;
   addTask: (input: NewTaskInput) => Promise<Task>;
   applyPersonalTodoAction: (action: PersonalTodoAction) => Promise<string>;
@@ -299,6 +300,7 @@ export interface ProjectActions {
   savePhasePlan: (projectId: string, milestones: Milestone[], deadline: string | null, wrapUp?: { milestoneId: string; moveTo: string | null }) => Promise<number>;
   /** 切换项目状态：阻塞要带原因；已完成先确认，记下完成时间并移到「已归档」 */
   setProjectStatus: (id: string, status: ProjectStatus, reason?: string, patch?: Partial<Project>) => Promise<boolean>;
+  saveProjectGroup: (original: string | null, name: string, members: string[]) => boolean;
   /** 拖拽排序：把 activeId 移到 overId 的位置（项目标签、甘特图、首页轨道共用这一顺序） */
   moveProject: (activeId: string, overId: string) => Promise<void>;
   deleteProject: (id: string) => Promise<boolean>;

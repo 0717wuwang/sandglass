@@ -420,5 +420,6 @@ pub(super) fn save_as(
 }
 
 pub mod backup;
+pub mod package;
 #[cfg(test)]
 mod tests;

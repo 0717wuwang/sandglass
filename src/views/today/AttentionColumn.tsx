@@ -9,6 +9,8 @@ import { computeAttention, pauseLabel, type AttentionItem } from '../../domain/a
 import { onHomeTracks } from '../../domain/projectStatus';
 import { resumeTaskOf } from '../../domain/resume';
 import type { ProjectHealthItem, TodayStats } from '../../domain/telemetry';
+import { useDevice } from '../../platform/screenTime';
+import { DeviceSummary } from '../../components/DeviceSummary';
 import type { DueItem, Project, Task } from '../../domain/types';
 import { useSandglassStore } from '../../store/useSandglassStore';
 import { GradeButton } from '../../components/Grade';
@@ -157,9 +159,10 @@ export function AttentionColumn({ health, tasks, todayStats, lookaheadDays, vari
   const openProject = useSandglassStore((s) => s.openProject);
   const items = useMemo(() => computeAttention(health, tasks, todayStats.todayDate, lookaheadDays), [health, tasks, todayStats.todayDate, lookaheadDays]);
   const dueItems = useSandglassStore((s) => s.dueItems);
+  const showDue = useDevice(s => s.prefs.due);
   const due = useMemo(
-    () => dueItems.filter((i) => inRemindWindow(i, todayStats.todayDate)).sort((a, b) => a.dueDate.localeCompare(b.dueDate)),
-    [dueItems, todayStats.todayDate],
+    () => !showDue ? [] : dueItems.filter((i) => inRemindWindow(i, todayStats.todayDate)).sort((a, b) => a.dueDate.localeCompare(b.dueDate)),
+    [dueItems, todayStats.todayDate, showDue],
   );
   const openGantt = () => {
     replaceSessionState('calendar.viewMode', 'week', 'gantt');
@@ -248,6 +251,7 @@ export function AttentionColumn({ health, tasks, todayStats, lookaheadDays, vari
           </EmptyState>
         )}
       </motion.div>
+      <DeviceSummary place="home" date={todayStats.todayDate} scope="day" />
     </section>
   );
 }

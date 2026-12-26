@@ -74,6 +74,9 @@ it('危险确认框内循环切换焦点，背景和复选框的回车都不会�
   const cancel = screen.getByRole('button', { name: '取消' });
   const confirm = screen.getByRole('button', { name: '清空' });
   fireEvent.keyDown(cancel, { key: 'Tab', shiftKey: true });
+  const screenOption = screen.getByRole('checkbox', { name: '同时清除本机屏幕与键鼠统计' });
+  expect(screenOption).toHaveFocus();
+  fireEvent.keyDown(screenOption, { key: 'Tab', shiftKey: true });
   expect(option()).toHaveFocus();
   fireEvent.keyDown(option(), { key: 'Enter' });
   expect(store.getState().confirmDialog).toBeTruthy();
@@ -132,4 +135,14 @@ it('默认清空也释放缩略图，旧请求返回后不能再填充缓存', a
   await image('a');
   await image('b');
   expect(read).toHaveBeenCalledTimes(4);
+});
+
+it('清除设备统计须单独勾选，工作台保存后才执行', async () => {
+  const pending = open();
+  const device = screen.getByRole('checkbox', { name: '同时清除本机屏幕与键鼠统计' });
+  expect(device).not.toBeChecked();
+  fireEvent.click(device);
+  expect(await finish(pending)).toBe(true);
+  expect(invoke.mock.calls.some(([cmd]) => cmd === 'screen_clear')).toBe(true);
+  expect(localStorage.getItem(current)).toBe('saved');
 });

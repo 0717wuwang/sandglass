@@ -24,7 +24,7 @@ const priority: Record<AttentionKind, number> = {
   rework: 0, phase_overdue: 1, deliverable_overdue: 2, blocked: 3, deliverable_due: 4, review: 5, revisit: 6, stale: 7,
 };
 
-function compareReasons(a: AttentionReason, b: AttentionReason) {
+export function compareReasons(a: AttentionReason, b: AttentionReason) {
   return priority[a.kind] - priority[b.kind] || b.urgency - a.urgency;
 }
 

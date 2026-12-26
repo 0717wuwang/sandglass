@@ -1,6 +1,6 @@
 [package]
 name = "sandglass"
-version = "3.14.0"
+version = "3.18.0"
 description = "Sandglass — Local-first desktop execution, telemetry, and daily review workbench"
 authors = ["Sandglass"]
 edition = "2021"
@@ -13,6 +13,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
 calamine = "0.40"
 csv = "1.4"
 roxmltree = "0.21"
@@ -32,23 +33,26 @@ tauri-plugin-shell = "2"
 tauri-plugin-sql = { version = "2", features = ["sqlite"] }
 tauri-plugin-updater = "2.12"
 toml = "1.2"
+unicode-normalization = "0.1"
 uuid = { version = "1", features = ["v4"] }
 
 # 悬浮小条（2.7.7 U7）：收起 / 展开工作台的窗口动画用 AppKit；这几个包 Tauri 已经在用，只开需要的部分
 [target.'cfg(target_os = "macos")'.dependencies]
 libc = "0.2"
 objc2 = "0.6"
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSAnimation", "NSAnimationContext", "NSControl", "NSFont", "NSFontDescriptor", "NSFontManager", "NSResponder", "NSScreen", "NSWindow"] }
+block2 = "0.6"
+objc2-local-authentication = { version = "0.3", default-features = false, features = ["std", "LAContext", "block2"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSAnimation", "NSAnimationContext", "NSControl", "NSEvent", "NSFont", "NSFontDescriptor", "NSFontManager", "NSResponder", "NSScreen", "NSWindow", "NSWorkspace", "NSRunningApplication"] }
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSGeometry"] }
-objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFURL", "CFCGTypes"] }
-objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGBitmapContext", "CGColorSpace", "CGContext", "CGImage", "CGPDFDocument", "CGPDFPage", "CGAffineTransform"] }
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFURL", "CFCGTypes", "CFString", "CFNumber"] }
+objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGBitmapContext", "CGColorSpace", "CGContext", "CGImage", "CGPDFDocument", "CGPDFPage", "CGAffineTransform", "CGSession", "CGEventSource", "CGEventTypes", "CGDirectDisplay", "CGDisplayConfiguration", "libc"] }
 png = "0.18"
 
 [target.'cfg(windows)'.dependencies]
 dunce = "1"
 tauri-plugin-opener = "2"
 tauri-plugin-single-instance = "2"
-windows = { version = "0.62", features = ["Data_Pdf", "Storage_Streams", "Win32_Graphics_DirectWrite", "Win32_System_WinRT", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_Threading"] }
+windows = { version = "0.62", features = ["Data_Pdf", "Storage_Streams", "Win32_Graphics_DirectWrite", "Win32_System_WinRT", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_Threading", "Win32_Devices_HumanInterfaceDevice", "Win32_System_LibraryLoader", "Win32_UI_WindowsAndMessaging"] }
 
 [target.'cfg(windows)'.dev-dependencies]
 png = "0.18"

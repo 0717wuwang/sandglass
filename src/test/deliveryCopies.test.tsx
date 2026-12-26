@@ -141,3 +141,38 @@ it('确认框勾条件只在交付成功时落盘，取消不修改原卡', asyn
   await waitFor(() => expect(delivery().status).toBe('delivered'));
   expect(delivery().criteria[0].checkedOn).toBeTruthy();
 });
+
+it('仅打包选中批次，缺失项须跳过或匹配，换址与导出不改验收依据', async () => {
+  const materials = files.map(f => ({ ...stamp, id: f.id, kind: f.kind, name: f.label, value: f.path, sha256: hash }));
+  const records = ['old', 'new'].map(id => ({ id, title: id, confirmedAt: 12345678, note: '', notes: [], materials }));
+  const delivered = { ...card, status: 'delivered' as const, records };
+  useSandglassStore.setState({ projects: [{ ...project, deliverables: [delivered] }] });
+  const rows = [{ id: '工作稿', source: 'original', name: '封面.png' }, { id: '发布版', name: '封面 (2).png', error: 'missing' }];
+  invoke.mockImplementation(async (cmd, args) => {
+    if (cmd === 'delivery_stamp') return stamp;
+    if (cmd !== 'package_delivery') return;
+    if (args.action.kind === 'check') return rows;
+    if (args.action.kind === 'locate') throw 'changed';
+    return [];
+  });
+  get().openDeliveryCheck(project.id, card.id, true);
+  render(<DeliveryCheckDialog />);
+  click('上次交付');
+  click('打包交付');
+  await screen.findByText('封面 (2).png');
+  expect(screen.getByRole('button', { name: '导出 ZIP' })).toBeDisabled();
+  click('重新定位');
+  await screen.findByText(/文件内容与定稿不符/);
+  click('跳过');
+  fireEvent.click(screen.getByRole('checkbox', { name: /附带交付清单/ }));
+  fireEvent.click(screen.getByRole('dialog').parentElement!);
+  expect(get().deliveryCheck).not.toBeNull();
+  click('导出 ZIP');
+  await screen.findByText('已导出 ZIP · 1 份定稿');
+  expect(invoke.mock.calls.filter(([cmd]) => cmd === 'package_delivery').at(-1)?.[1]).toMatchObject({
+    receipt: 'old', projectId: project.id, cardId: card.id, action: { kind: 'export', manifest: false, files: [{ id: '工作稿', source: 'original' }] },
+  });
+  fireEvent.keyDown(window, { key: 'Escape' });
+  await screen.findByRole('button', { name: '打包交付' });
+  expect(delivery().records).toBe(records);
+});

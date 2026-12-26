@@ -50,3 +50,27 @@ export async function checkOriginal(target: MaterialTarget, material: DeliveryMa
 export const transferCopies = (restore: boolean) => invoke<string[] | null>('transfer_copies', { restore });
 export const unusedCopies = () => invoke<{ hash: string; size: number }[]>('unused_copies');
 export const cleanCopies = (hashes: string[]) => invoke<number>('clean_copies', { hashes });
+
+export type PackageSource = 'copy' | 'original' | 'located';
+export type PackageRow = { id: string; name: string; source: PackageSource | null; error: string | null };
+export type PackageAction = { kind: 'check' } | { kind: 'locate'; id: string }
+  | { kind: 'export'; files: { id: string; source: PackageSource }[]; manifest: boolean; title: string };
+
+export async function packageDelivery(
+  delivery: { projectId: string; cardId: string; receipt: string; session: string },
+  action: PackageAction, signal: AbortSignal,
+) {
+  if (signal.aborted) throw 'cancelled';
+  const job = uid('package');
+  const stop = () => { void invoke('cancel_delivery', { job }).catch(() => {}); };
+  signal.addEventListener('abort', stop);
+  try {
+    return await invoke<PackageRow[]>('package_delivery', { ...delivery, job, action });
+  } finally {
+    signal.removeEventListener('abort', stop);
+  }
+}
+
+export function clearPackageLocations(session: string) {
+  void invoke('clear_package_locations', { session }).catch(() => {});
+}
