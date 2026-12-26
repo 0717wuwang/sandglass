@@ -269,21 +269,32 @@ impl Mouse {
     }
 }
 
-// The SDK provides the standard format. Sandglass never allocates a keyboard
-// event array or reads a device state. The only result is a scalar count.
-#[link(name = "dinput8")]
-#[link(name = "dxguid")] // c_dfDIKeyboard references GUID_Key from the SDK.
-extern "C" {
-    #[link_name = "c_dfDIKeyboard"]
-    static KEYBOARD_FORMAT: di::DIDATAFORMAT;
+fn open_keyboard(hwnd: usize) -> Option<Device> {
+    const OPTIONAL: u32 = 0x8000_0000; // DIDFT_OPTIONAL
+    let mut fields: Vec<di::DIOBJECTDATAFORMAT> = (0u32..256)
+        .map(|i| di::DIOBJECTDATAFORMAT {
+            pguid: &di::GUID_Key,
+            dwOfs: i,
+            dwType: di::DIDFT_BUTTON | (i << 8) | OPTIONAL,
+            dwFlags: 0,
+        })
+        .collect();
+    let format = di::DIDATAFORMAT {
+        dwSize: size_of::<di::DIDATAFORMAT>() as u32,
+        dwObjSize: size_of::<di::DIOBJECTDATAFORMAT>() as u32,
+        dwFlags: di::DIDF_RELAXIS,
+        dwDataSize: 256,
+        dwNumObjs: fields.len() as u32,
+        rgodf: fields.as_mut_ptr(),
+    };
+    Device::open(hwnd, &di::GUID_SysKeyboard, format)
 }
 
 pub(super) struct KeyboardTotal(Device);
 
 impl KeyboardTotal {
     pub(super) fn open(hwnd: usize) -> Option<Self> {
-        // SAFETY: immutable data supplied by the Windows SDK for this process.
-        Device::open(hwnd, &di::GUID_SysKeyboard, unsafe { KEYBOARD_FORMAT }).map(Self)
+        open_keyboard(hwnd).map(Self)
     }
 
     pub(super) fn changes(&self) -> Option<u32> {
@@ -313,8 +324,7 @@ pub(super) struct KeyboardMap {
 
 impl KeyboardMap {
     pub(super) fn open(hwnd: usize) -> Option<Self> {
-        // SAFETY: immutable data supplied by the Windows SDK for this process.
-        Device::open(hwnd, &di::GUID_SysKeyboard, unsafe { KEYBOARD_FORMAT }).map(|device| Self {
+        open_keyboard(hwnd).map(|device| Self {
             device,
             ctrl_left: false,
             ctrl_right: false,
