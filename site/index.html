@@ -3,14 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>流沙 · Sandglass — 长期项目，一粒一粒推到交付</title>
-  <meta name="description" content="流沙 3.18 是本地优先的 macOS 与 Windows 多项目工作台。支持项目分组、子步骤转任务、定稿打包，以及可选的本机屏幕时间与实体键盘热力图。支持文件地图、Word、PPT 与表格预览、本地资料检查、专注计时、甘特时间轴、笔记和复盘。免费开源。">
-  <meta property="og:title" content="流沙 · Sandglass — 长期项目，一粒一粒推到交付">
-  <meta property="og:description" content="专注计时、阶段推进、交付验收与每日复盘，都在你的电脑上。免费开源。">
+  <title>流沙 · Sandglass — 本地优先的多项目工作台</title>
+  <meta name="description" content="流沙 3.21.1 是一款免费开源的多项目工作台，适用于 macOS 和 Windows。用甘特图调整关联排期，在文件地图预览资料，把截图贴进项目笔记，收工时对照专注和屏幕时间生成日报。数据保存在本机。">
+  <meta property="og:title" content="流沙 · Sandglass — 本地优先的多项目工作台">
+  <meta property="og:description" content="用流沙 3.21.1 同时推进多个项目。对照各项目的进度和截止日，选好今天的任务，从上次停下的地方接着做。">
   <meta property="og:image" content="https://sandglass.moclab.top/assets/readme/themes.webp">
   <link rel="icon" type="image/png" href="img/favicon.png">
   <link rel="stylesheet" href="style.css?v=3.0.0">
-  <link rel="stylesheet" href="home.css?v=3.18.0">
+  <link rel="stylesheet" href="home.css?v=3.21.1">
 </head>
 <body class="home">
   <header>
@@ -38,7 +38,7 @@
     <!-- ==================== 第一幕：时间流逝特写（Hero） ==================== -->
     <div class="wrap h-hero">
       <div>
-        <div class="h-eyebrow"><span class="h-eyebrow-dot" aria-hidden="true"></span>Sandglass 3.18 · 本地项目工作台</div>
+        <div class="h-eyebrow"><span class="h-eyebrow-dot" aria-hidden="true"></span>Sandglass 3.21.1 · 本地多项目工作台</div>
         <h1 class="h-title">长期项目，<br>一粒一粒推到交付</h1>
         <p class="h-lead">同时推进几个项目，手上只有 45 分钟？看看哪件事能让别人继续做，哪件事值得留出一整段时间。切回项目时，从上次停下的地方接着做。</p>
         <div class="h-cta">
@@ -48,7 +48,8 @@
             <a class="btn btn-primary" data-file="exe" role="link" aria-disabled="true" title="正在检查 Windows 安装包">Windows</a>
           </div>
           <div class="h-more">
-            <a class="btn btn-ghost" href="#prelude">看项目全景</a>
+            <a class="btn btn-ghost" href="#highlights">看新功能</a>
+            <a class="btn btn-ghost" href="#prelude">项目全景</a>
             <a class="btn btn-ghost" href="guide.html">使用指南</a>
           </div>
         </div>
@@ -56,7 +57,7 @@
           <span>免费开源</span>
           <span>零账号 · 本地 SQLite</span>
           <span>macOS 12+</span>
-          <span>Windows 11 / 10 22H2 x64</span>
+          <span>Windows 11 x64 / 10 22H2 x64（兼容测试）</span>
         </p>
       </div>
 
@@ -89,7 +90,63 @@
       </div>
     </div>
 
-    <section class="prelude" id="prelude" style="border-top:0">
+    <section id="highlights" aria-label="新功能速览">
+      <div class="wrap highlights-grid" data-reveal>
+        <div>
+          <div class="kicker">新功能速览</div>
+          <div class="cam-tabs" role="group" aria-label="选择要看的功能">
+            <button type="button" class="cam-tab" aria-pressed="true" data-feature="screen">屏幕时间</button>
+            <button type="button" class="cam-tab" aria-pressed="false" data-feature="report">分享长图</button>
+            <button type="button" class="cam-tab" aria-pressed="false" data-feature="capture">快速录入</button>
+            <button type="button" class="cam-tab" aria-pressed="false" data-feature="map">文件地图</button>
+            <button type="button" class="cam-tab" aria-pressed="false" data-feature="paste">笔记贴图</button>
+            <button type="button" class="cam-tab" aria-pressed="false" data-feature="delay">关联顺延</button>
+          </div>
+          <div class="feature-copy" aria-live="polite" aria-atomic="true">
+            <div id="feature-screen">
+              <h2>时间都花在哪儿了？</h2>
+              <p>按日、周、月查看常用应用，对照专注时段和上个周期的记录。屏幕时间、键鼠总量和按键热力图可以分别开启，默认都关闭。</p>
+              <a href="guide.html#s11">了解统计范围</a>
+            </div>
+            <div id="feature-report" hidden>
+              <h2>把这一天收进一张图</h2>
+              <p>把日报、周报或月报存成 PNG。最多选三个项目，按需加入键鼠总量。应用名和项目名默认隐藏，导出前可以换主题、看预览。</p>
+              <a id="report-example" href="img/shots/sample-sandglass.webp" target="_blank" rel="noopener">查看完整日报示例</a>
+            </div>
+            <div id="feature-capture" hidden>
+              <h2>一句话记下明天的事</h2>
+              <p>输入「改终稿 @论文投稿 明天 45m !高」，流沙会识别项目、日期、时长和优先级。保存前可以核对，也能原样记下。</p>
+              <a href="guide.html#s13">设置全局录入快捷键</a>
+            </div>
+            <div id="feature-map" hidden>
+              <h2>展开文件夹，悬停看稿</h2>
+              <p>把本地文件夹展开成一张地图。顺着「海报排版」找到两版设计稿，悬停就能预览。移入预览窗，还能翻页、缩放、切换文件。</p>
+              <a href="guide.html#s10">查看文件地图用法</a>
+            </div>
+            <div id="feature-paste" hidden>
+              <h2>把修改意见贴在图旁</h2>
+              <p>把海报截图直接粘进项目笔记，再写下两条修改意见。下次打开，图和清单都在。支持 PNG、JPEG 和 WebP。</p>
+              <a href="guide.html#s9">了解笔记贴图与预览</a>
+            </div>
+            <div id="feature-delay" hidden>
+              <h2>验收晚三天，谁跟着动？</h2>
+              <p>安装包验收从 25 日推到 28 日，关联的视频剪辑从 26 日改到 29 日，官网照常上线。先预览影响，勾选后再应用。</p>
+              <a href="guide.html#s6">了解关联顺延</a>
+            </div>
+          </div>
+        </div>
+        <a class="mac-frame feature-shot" href="img/shots/screen-sandglass.webp" target="_blank" rel="noopener">
+          <div class="mac-bar">
+            <span class="mac-dot"></span><span class="mac-dot"></span><span class="mac-dot"></span>
+            <span class="mac-bar-title">屏幕时间</span>
+            <span class="mac-bar-right">查看大图 ↗</span>
+          </div>
+          <img src="img/shots/screen-sandglass.webp" width="1600" height="1000" loading="lazy" decoding="async" alt="流沙屏幕时间界面">
+        </a>
+      </div>
+    </section>
+
+    <section class="prelude" id="prelude">
       <div class="wrap" data-reveal>
         <div class="prelude-head">
           <div>
@@ -107,7 +164,7 @@
           <div class="mac-bar" aria-hidden="true">
             <span class="mac-dot"></span><span class="mac-dot"></span><span class="mac-dot"></span>
             <span class="mac-bar-title" id="view-title">项目工作台 · 阶段全景</span>
-            <span class="mac-bar-right">Sandglass 3.18</span>
+            <span class="mac-bar-right">Sandglass 3.21.1</span>
           </div>
           <img id="view-shot" src="img/shots/panorama-sandglass.webp" width="1600" height="1000" alt="项目工作台 · 阶段全景">
         </div>
@@ -122,7 +179,7 @@
           <div>
             <div class="kicker">02 · 推进与项目</div>
             <h2>日常推进与项目落地</h2>
-            <p class="sub">从首页的专注计时、到期事项，到项目任务板、交付验收和阶段全景。往下滚或点左边的条目，右边的截图会推近到对应的位置。</p>
+            <p class="sub">在首页或快捷面板输入「跑实验 @论文 明天 45m !高」，预览后就能把任务排到明天。往下滚或点左侧条目，看看从专注到交付的每一步。</p>
           </div>
           <div class="cam-tabs" role="group" aria-label="按模块跳转">
             <button type="button" class="cam-tab" data-chapter="today" aria-pressed="true">首页推进</button>
@@ -141,7 +198,7 @@
               data-callout-desc="顺着上次的备注打开资料，选好任务再开始计时">
               <span class="beat-kicker"><span>01 / 首页 · 专注</span></span>
               <h3>从上次停下的地方接着做</h3>
-              <p>专注区保留了上次停手时写下的备注和项目资料。用番茄钟或正计时开始工作，投入会记到对应的任务上。</p>
+              <p>从上次的备注和资料接着做，计时记到对应任务上。开启空闲提醒后，中途离开再回来，可以保留或扣除这段时间，也能只记一次分心。</p>
             </button>
 
             <button type="button" class="beat"
@@ -181,7 +238,7 @@
               data-callout-desc="工作台顶部可以直接打开项目总览和项目关系图">
               <span class="beat-kicker"><span>05 / 工作台 · 项目</span></span>
               <h3>从一个项目看到其他项目</h3>
-              <p>从项目名旁切换工作现场。想比较几条线的进度就打开总览，遇到跨项目的等待就去关系图找原因。</p>
+              <p>项目列表和甘特图共用分组。打开总览比较各项目的进度，再从关系图里看谁在等哪份交付物。</p>
             </button>
 
             <button type="button" class="beat"
@@ -201,7 +258,7 @@
               data-callout-desc="点图片预览，勾选定稿，确认后保存这次交付清单">
               <span class="beat-kicker"><span>07 / 阶段与交付 · 列表</span></span>
               <h3>两份同名文件，选对交付的那份</h3>
-              <p>在文件地图展开本机目录，悬停看图纸和 Markdown，移进预览就能翻页、缩放、切文件。可留存副本，对比历次交付和验收条件。</p>
+              <p>并排对照同名文件，选定后可留存副本。在「查看定稿」里选好批次，点「打包交付」核对本地文件，导出 ZIP 时可附清单。</p>
             </button>
 
             <button type="button" class="beat"
@@ -259,7 +316,7 @@
           <div>
             <div class="kicker">03 · 甘特与复盘</div>
             <h2>时间轴、复盘、笔记与桌面快捷操作</h2>
-            <p class="sub">所有专注投入自动流向双层甘特、24 小时分布与自然周周报；关掉主窗口后常驻菜单栏或系统托盘。按 ⌘K 或 Ctrl+K 快搜，四套主题可搭配本机字体。</p>
+            <p class="sub">流沙运行时，可从菜单栏或系统托盘打开快捷面板。「快速录入全局快捷键」默认关闭，开启后在其他应用里按 ⌘ + Shift + 空格（Mac）或 Ctrl + Shift + 空格（Windows）也能调出面板。</p>
           </div>
           <div class="cam-tabs" role="group" aria-label="按模块跳转">
             <button type="button" class="cam-tab" data-chapter="gantt" aria-pressed="true">双层甘特</button>
@@ -313,7 +370,7 @@
               data-callout-desc="对齐各阶段的起止日，提前发现交付扎堆的那一周">
               <span class="beat-kicker"><span>01 / 甘特 · 计划</span></span>
               <h3>把不同项目排在同一条时间轴上</h3>
-              <p>对照项目和阶段的计划，找到几条线重叠的日子。需要调整节奏时，先看接下来还有哪些截止日。</p>
+              <p>展开分组，对照各项目的阶段和截止日。收起后仍能看到整组的日期跨度、总投入和需要注意的项目数。</p>
             </button>
 
             <button type="button" class="beat"
@@ -333,7 +390,7 @@
               data-callout-desc="从小时分布回看工作节奏">
               <span class="beat-kicker"><span>03 / 复盘 · 投入</span></span>
               <h3>找出一天里最容易专注的时段</h3>
-              <p>一天结束时，看看专注时间和完成记录，再写下卡点与明天的第一步。</p>
+              <p>按小时回看专注时段。开启屏幕时间和复盘里的设备摘要，还能看到专注时大约用了多久电脑。两项默认关闭，不影响评级。</p>
             </button>
 
             <button type="button" class="beat"
@@ -353,7 +410,7 @@
               data-callout-desc="输入 @ 关联阶段、交付物和任务">
               <span class="beat-kicker"><span>05 / 笔记 · 双向关联</span></span>
               <h3>把会议结论接到任务上</h3>
-              <p>笔记边写边排版，支持 Markdown 源码、分屏和阅读。把清单转成任务，完成后原文会自动打勾。</p>
+              <p>在 Markdown 笔记里粘贴截图，分屏预览图文。把项目笔记里的待办转成任务，完成后原文会自动打勾。</p>
             </button>
 
             <button type="button" class="beat"
@@ -370,10 +427,10 @@
               data-chapter="mac" data-shot="cmdk"
               data-x="540" data-y="93" data-w="509" data-h="402" data-scale="1.85" data-dim="0.44"
               data-callout-title="记得名字就能回到现场"
-              data-callout-desc="按 ⌘K 打开全局命令面板">
+              data-callout-desc="在流沙内按 ⌘K 或 Ctrl+K 打开命令面板">
               <span class="beat-kicker"><span>07 / 快捷操作 · ⌘K</span></span>
               <h3>记得名字就能回到现场</h3>
-              <p>在流沙里按 ⌘K，输入几个关键词，直接打开要继续的项目、任务或笔记。</p>
+              <p>在流沙里按 ⌘K（Mac）或 Ctrl+K（Windows），输入关键词查找项目、任务和笔记，也可以直接记一条临时待办。</p>
             </button>
 
             <button type="button" class="beat"
@@ -402,17 +459,17 @@
           <div class="diff-card">
             <div class="diff-vs">VS 待办清单</div>
             <h3>多一层「阶段与交付」</h3>
-            <p>不再把几十条待办平铺成一长列。任务归属到带起止日的阶段与具体交付物，首页只汇总今天真正该推的那几件。</p>
+            <p>把任务排进阶段，标明它支撑哪份交付物。未完成的子步骤可以转成独立任务，沿用原项目和阶段，单独设截止日。</p>
           </div>
           <div class="diff-card">
             <div class="diff-vs">VS 团队项目管理</div>
-            <h3>零配置、零账号、零云端</h3>
-            <p>为一个人同时扛多条线设计，不需要先搭字段、权限与数据库模板；所有数据留在你自己的 SQLite 里。</p>
+            <h3>一个人也能推进多个项目</h3>
+            <p>不用注册账号或搭建团队空间。把相关项目放在一组，各自的排期和进度保持独立。</p>
           </div>
           <div class="diff-card">
             <div class="diff-vs">VS 纯番茄钟与笔记</div>
-            <h3>投入直出甘特与周报</h3>
-            <p>专注时间记到具体任务与阶段，笔记双向关联到交付物，甘特投入点阵与 Markdown 周报自动生成，不用周末重翻记录。</p>
+            <h3>看得见投入，也看得见交付</h3>
+            <p>在甘特图上对照计划和实际投入。周报按项目汇总任务和交付进展，连同笔记与复盘摘录一起复制成 Markdown。</p>
           </div>
         </div>
 
@@ -437,10 +494,10 @@
         <div>
           <h2>下载与安装</h2>
           <ol class="steps">
-            <li><strong>Windows x64</strong>　Windows 11 和 Windows 10 22H2（兼容测试）共用一个 EXE，需要 WebView2。点「Windows」，按当前用户安装。安装器未做 Windows 发布者签名，请核对下载来源。</li>
+            <li><strong>Windows x64</strong>　Windows 11 和 Windows 10 22H2（兼容测试）共用一个 EXE，按当前用户安装。离线安装前请先装好最新版 WebView2。安装器未做 Windows 发布者签名，请核对下载来源。</li>
             <li><strong>macOS 12+</strong>　在「关于本机」查看芯片或处理器，选择 M 系列或 Intel 版本。打开 DMG，把流沙拖进「应用程序」。安装包尚未经过 Apple 公证，如系统拦截，在「应用程序」里右键流沙选「打开」，或在终端执行：
               <pre>xattr -dr com.apple.quarantine /Applications/Sandglass.app</pre></li>
-            <li>首次启动可先加载示例项目熟悉界面，之后在「设置」里一键清空换成自己的数据。</li>
+            <li>首次启动可先试用示例项目。之后在「设置 › 只移除演示数据」点「查看移除清单」。自己添加的内容和改过的示例都会保留。</li>
             <li>在「设置 › 关于与更新」检查新版。macOS 安装后可稍后重启，Windows 下载并验签后点「退出并安装」。</li>
           </ol>
         </div>
@@ -448,8 +505,8 @@
           <h3>数据只在你的电脑上</h3>
           <ul>
             <li>不用账号，不上传工作数据。检查和下载更新时连接 GitHub，自动检查可以关闭。</li>
-            <li>每天自动备份一份，保留 7 天，破坏性操作前再自动留档，一键恢复。</li>
-            <li>普通备份与 JSON 导出包含交付清单。手动留存的文件可在设置里单独备份、恢复。</li>
+            <li>每天首次打开时自动备份，保留最近 7 份。移除演示数据、清空或恢复工作台前会另存一份备份。</li>
+            <li>换机时，导出工作台 JSON，在设置里单独备份交付副本。笔记里有粘贴的图片，还需把数据目录下的 <code>note-images</code> 文件夹复制到新电脑的对应位置。<a href="guide.html#s17">查看迁移步骤</a></li>
           </ul>
           <p class="note">M 系列 Mac 选择 aarch64，Intel Mac 选择 x86_64。</p>
           <div class="downloads" role="group" aria-label="下载安装包">
@@ -472,6 +529,6 @@
 
   <script src="hero-engine.js?v=3.0.0"></script>
   <script src="theme.js?v=3.0.0"></script>
-  <script src="home.js?v=3.18.0"></script>
+  <script src="home.js?v=3.21.1"></script>
 </body>
 </html>

@@ -297,11 +297,49 @@
 }
 
 /* ================================================================
- * 项目视图预览
+ * 新功能与项目视图预览
  * ================================================================ */
 .home section[id] { scroll-margin-top: 60px; }
+.highlights-grid {
+  display: grid;
+  grid-template-columns: minmax(300px, 31%) minmax(0, 1fr);
+  gap: clamp(28px, 4vw, 56px);
+  align-items: center;
+}
+.highlights-grid .cam-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-radius: var(--radius);
+  margin: 14px 0 26px;
+}
+.highlights-grid .cam-tab {
+  border-radius: var(--btn-radius);
+  padding: 8px 0;
+  text-align: center;
+  font-size: 14px;
+}
+.feature-copy h2 { font-size: clamp(22px, 2.3vw, 29px); text-wrap: balance; }
+.feature-copy p { color: var(--muted); margin: 12px 0 16px; font-size: 15px; }
+@media (min-width: 880px) {
+  .feature-copy p { min-height: 6.8em; }
+}
+.feature-copy a { font-size: 14px; text-underline-offset: 4px; }
+.feature-copy a:hover { color: var(--accent); }
+.feature-shot { display: block; text-decoration: none; cursor: zoom-in; }
+.feature-shot img { width: 100%; aspect-ratio: 16 / 10; }
+.feature-shot:hover .mac-bar-right { text-decoration: underline; text-underline-offset: 3px; }
+.home .cam-tab:focus-visible, .feature-shot:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+@media (max-width: 879px) {
+  #highlights { padding-block: 36px; }
+  .highlights-grid { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .highlights-grid .cam-tabs { margin: 12px 0 20px; }
+  .feature-copy p { margin: 8px 0; }
+}
 .prelude {
-  padding: 20px 0 76px;
+  padding: 60px 0 76px;
 }
 .prelude-head {
   display: flex;
@@ -788,7 +826,14 @@
   .home header .switch { margin-left: auto; }
   .home header .switch button { padding-inline: 7px; }
   .home .cam-tab { padding-inline: 9px; }
+  .highlights-grid .cam-tab { padding-inline: 0; }
   .home .hero-stage-foot .switch button { padding-inline: 7px; }
+}
+@media (max-width: 360px) {
+  .home .brand { font-size: 14px; gap: 5px; }
+  .home .brand img { width: 22px; height: 22px; }
+  .home header .switch button { padding-inline: 6px; }
+  .h-title { font-size: 10.4vw; }
 }
 @media (max-width: 640px) {
   .h-hero { padding: 36px 0 32px; grid-template-columns: minmax(0, 1fr); }
