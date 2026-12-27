@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useLayoutEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { KeyboardOff, X } from 'lucide-react';
 import { ChartTooltip, TipRow } from '../../components/ChartTooltip';
 import { Segmented } from '../../components/Segmented';
@@ -384,7 +384,8 @@ export function KeyboardSection({
 
   const [selectedCode, setSelectedCode] = useState<string>();
   const datesKey = dates.join(',');
-  useEffect(() => {
+  // 在新键盘可点击前清掉上个时段的选择，避免覆盖第一次点击。
+  useLayoutEffect(() => {
     setSelectedCode(undefined);
   }, [datesKey, activeLayoutId]);
 

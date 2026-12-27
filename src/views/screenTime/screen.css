@@ -29,7 +29,7 @@
 }
 .device-empty, .device-hero { display:flex; align-items:center; justify-content:space-between; gap: 16px; }
 .device-empty { padding: clamp(24px, 5cqw, 56px); }
-.device-empty img, .device-hero img { width: 36%; max-width: 308px; }
+.device-scene { width: 36%; max-width: 308px; color:var(--accent); }
 .device-hero { grid-column: 1/-1; grid-row:1; padding-block: 18px; }
 .device-hero:has(~ .device-tape), .device-hero:has(+ .device-metrics) {
   border-bottom: none; border-radius: var(--radius-lg) var(--radius-lg) 0 0; box-shadow:none;
@@ -374,7 +374,7 @@
   .device-metrics button + button { border-left:none; border-top:1px solid var(--hairline); }
   .device-metrics b { margin:0; font-size:21px; }
   .device-metrics .device-sub { grid-column:1/-1; }
-  .device-hero img,.device-empty img { width:30%; }
+  .device-scene { width:30%; }
   .device-total { font-size:28px; }
   .device-total small { font-size:12px; margin-right:6px; }
 }
@@ -383,10 +383,13 @@
   .device-key:hover,.device-key:active { transform:none; }
 }
 
-.screen-report { display:grid; grid-template-columns: minmax(0,1fr) 282px; min-height:0; overflow:auto; }
+.screen-report { display:grid; grid-template-columns: minmax(0,1fr) 282px; height:min(640px, 86vh - 124px); min-height:0; overflow:auto; }
 .screen-report-preview { padding:20px; overflow:auto; background:var(--bg-elevated); }
-.screen-report-preview img { width:100%; box-shadow:var(--shadow-card); }
+.screen-report-preview button { display:block; width:100%; height:100%; cursor:zoom-in; }
+.screen-report-preview img { width:auto; height:100%; max-width:100%; object-fit:contain; margin:auto; }
+.screen-report-preview button[aria-pressed=true] { height:auto; cursor:zoom-out; }
+.screen-report-preview button[aria-pressed=true] img { width:100%; height:auto; }
 @media (max-width: 640px) {
-  .screen-report { display:block; }
-  .screen-report-preview img { max-width:320px; margin:auto; }
+  .screen-report { display:block; height:auto; }
+  .screen-report-preview { height:clamp(280px,50vh,520px); }
 }

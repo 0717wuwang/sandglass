@@ -8,6 +8,7 @@ const INPUT = 'sandglass.device.input.';
 export const macCounts = () => isTauriRuntime() && navigator.userAgent.includes('Macintosh');
 export const windowsCounts = () => isTauriRuntime() && navigator.userAgent.includes('Windows NT');
 export const systemCounts = () => macCounts() || windowsCounts();
+export const macInputPermissionHint = '请检查「系统设置 → 隐私与安全性 → 输入监控」。若更新后开关已打开仍检测失败，请用「−」移除流沙，再用「+」重新添加当前版本，重启流沙后点「重新检测」。';
 export const inputHint = (keymap = false) => !systemCounts() ? '浏览器预览无法读取电脑的键鼠统计。'
   : keymap ? '键位与常用快捷键按天汇总，敲击总量按小时统计。两者记录范围不同，次数可能有差异。'
   : macCounts() ? '敲击只读系统总数，可在记录设置中单独开启「键位与常用快捷键」。'

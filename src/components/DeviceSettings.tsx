@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { ExternalLink, Pause, Play, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react';
 import { isTauriRuntime } from '../data/repository';
-import { checkKeymapPermission, clearDevice, hasInput, inputHint, macCounts, setDevice, systemCounts, useDevice, type DevicePrefs } from '../platform/screenTime';
+import { checkKeymapPermission, clearDevice, hasInput, inputHint, macCounts, macInputPermissionHint, setDevice, systemCounts, useDevice, type DevicePrefs } from '../platform/screenTime';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { Row, Toggle } from './SettingsControls';
 
@@ -54,7 +54,7 @@ export function DeviceSettings() {
           '会读取其他应用中的按键，按天汇总键位和快捷键次数。无法保证排除所有密码框，输入敏感信息前请暂停统计。')}
         {mac && prefs.keymap && keymapGranted === false && <div className="mb-2 rounded-[var(--radius-md)] border border-[var(--hairline-strong)] bg-[var(--bg-elevated)] px-3 py-2 text-xs">
           <p className="leading-5 text-[var(--ink-secondary)]">
-            尚未授予 macOS「输入监控」权限。请在「系统设置 → 隐私与安全性 → 输入监控」中勾选流沙（授权后如仍未生效，重新打开流沙即可）。
+            {macInputPermissionHint}
           </p>
           <div className="mt-2 flex flex-wrap gap-4">
             <button type="button" className="sg-link inline-flex items-center gap-1"

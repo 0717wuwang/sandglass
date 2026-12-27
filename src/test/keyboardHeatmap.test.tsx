@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import {
   computeHeatLevel,
@@ -217,6 +217,30 @@ it('屏幕时间键鼠页同时保留实体按键热力图与全电脑敲击时�
   await screen.findByText(/仅流沙主窗口 · 27 次/);
 });
 
+it('周一当天记录异常不遮住上周和本月已有的键位汇总', async () => {
+  vi.setSystemTime(new Date(2026, 11, 28, 0, 5));
+  Object.defineProperty(window, '__TAURI_INTERNALS__', { configurable: true, value: { invoke } });
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Macintosh');
+  useDevice.setState({ prefs: { ...defaults, enabled: true, keys: true, keymap: true, screen: false } });
+  invoke.mockResolvedValue({
+    '2026-12-27': { keyHeat: { Space: 9 } },
+    '2026-12-28': { keys: [12], keymapUnavailable: true },
+  });
+  render(<ScreenTimeView />);
+  const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+  press('键鼠');
+  await screen.findByText('需要输入监控权限');
+  press('周');
+  await screen.findByText('需要输入监控权限');
+  press('上一时段');
+  await screen.findByText(/全电脑 · 9 次/);
+  expect(screen.queryByText(/当前键位统计暂不可用/)).toBeNull();
+  press('月');
+  await screen.findByText(/当前键位统计暂不可用/);
+  expect(screen.getByText(/全电脑 · 9 次/)).toBeInTheDocument();
+  expect(screen.getByRole('group', { name: 'Mac 紧凑键盘' })).toBeInTheDocument();
+});
+
 it('开启全电脑键位与常用快捷键后展示全电脑热力图，缺少 macOS 输入监控权限时显示引导入口', async () => {
   Object.defineProperty(window, '__TAURI_INTERNALS__', { configurable: true, value: { invoke } });
   vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Macintosh; Intel Mac OS X)');
@@ -253,7 +277,10 @@ it('开启全电脑键位与常用快捷键后展示全电脑热力图，缺少 
   render(<ScreenTimeView />);
   fireEvent.click(screen.getByRole('button', { name: '键鼠' }));
   await screen.findByText('需要输入监控权限');
-  fireEvent.click(screen.getByRole('button', { name: '打开输入监控设置' }));
+  expect(screen.getByText(/移除流沙.*重新添加/)).toBeInTheDocument();
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: '打开输入监控设置' }));
+  });
   expect(
     invoke.mock.calls.some(
       (c) => c[0] === 'screen_keymap_permission' && c[1]?.request === true && c[1]?.openSettings === true,

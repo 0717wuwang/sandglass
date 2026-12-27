@@ -4,11 +4,12 @@ import type { MotifKey } from '../../domain/types';
 const pine = 'M0 0h1v2h1v2h1v1H2v1h1v1h1v2H3v1h1v1h1v2H1v2H0v-2h-4v-2h1v-1h1V9h-1V7h1V6h1V5h-1V4h1V2h1z';
 const spark = 'M0 -2h1v2h2v1H1v2H0V1h-2V0h2z';
 
-export function MonthLandscape({ motif }: { motif: MotifKey }) {
+export function MonthLandscape({ motif, compact = false }: { motif: MotifKey; compact?: boolean }) {
   const stars = motif === 'meridian';
   const sea = motif === 'tide';
   return (
-    <svg aria-hidden className="sg-month-scene" viewBox="0 0 196 40" preserveAspectRatio="xMaxYMax slice" shapeRendering="crispEdges" fill="currentColor">
+    <svg aria-hidden className={compact ? 'device-scene' : 'sg-month-scene'} viewBox={compact ? '100 0 96 40' : '0 0 196 40'}
+      preserveAspectRatio="xMaxYMax slice" shapeRendering="crispEdges" fill="currentColor">
       <g fill="var(--mood-3)">
         <path opacity=".13" d="M128 2h12v1h3v2h2v2h2v4h1v8h-1v4h-2v2h-2v2h-3v1h-12v-1h-3v-2h-2v-2h-2v-4h-1v-8h1V7h2V5h2V3h3z" />
         <path d={stars

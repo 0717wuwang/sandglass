@@ -6,9 +6,11 @@ import { PageAction, PageStatus } from '../components/PageHeaderSlots';
 import { Segmented } from '../components/Segmented';
 import { isStressPreview, isTauriRuntime } from '../data/repository';
 import { useToday } from '../hooks/useToday';
-import { checkKeymapPermission, hasInput, inputHint, macCounts, setDevice, systemCounts, useDevice, windowsCounts } from '../platform/screenTime';
+import { checkKeymapPermission, hasInput, inputHint, macCounts, macInputPermissionHint, setDevice, systemCounts, useDevice, windowsCounts } from '../platform/screenTime';
 import { isWindows } from '../platform/system';
+import { useSandglassStore } from '../store/useSandglassStore';
 import { formatFriendlyDate, shiftIso, shiftMonthIso } from '../utils/date';
+import { MonthLandscape } from './review/MonthLandscape';
 import { FocusCompare, InputChart, Usage, type InputView, type PlotType } from './screenTime/Charts';
 import { KeyboardSection, LegacyInput, type KeyAggregateSource } from './screenTime/Keyboard';
 import { distance, duration, number, type Scope, type Totals } from './screenTime/model';
@@ -23,6 +25,11 @@ type Tab = 'overview' | 'apps' | 'inputs';
 const tabs = [{ key: 'overview', label: '概览' }, { key: 'apps', label: '应用' }, { key: 'inputs', label: '键鼠' }] as const;
 const periods = [{ key: 'day', label: '日' }, { key: 'week', label: '周' }, { key: 'month', label: '月' }] as const;
 const names = { day: '当日', week: '本周', month: '本月' };
+
+function DeviceScene() {
+  const motif = useSandglassStore(s => s.settings.motif);
+  return motif === 'sandglass' ? <img className="device-scene" src={dunes} alt=""/> : <MonthLandscape motif={motif} compact/>;
+}
 
 function Numbers({ data, captions, open, preview }: {
   data: Totals; captions: Stories['captions']; open?: (field: InputView['field']) => void; preview?: boolean;
@@ -90,12 +97,16 @@ export function ScreenTimeView() {
       };
     }
     if (!p.keymap || !systemCounts()) return undefined;
-    if (data?.keymapUnavailable) {
+    const heat = data?.keyHeat ?? {};
+    const combos = data?.combos ?? {};
+    // 实时状态只反映今天。周、月以及中断前的同日汇总仍可查看。
+    const hasRecords = Object.keys(heat).length > 0 || Object.keys(combos).length > 0;
+    if (data?.keymapUnavailable && !hasRecords) {
       return {
         status: 'unavailable',
         badge: macCounts() ? '需要输入监控权限' : '暂不可用',
         reason: macCounts()
-          ? '尚未授予 macOS「输入监控」权限，暂时无法读取全电脑键位热力图与常用快捷键。请在系统设置勾选流沙后点击重新检测（如未生效请重启流沙）。'
+          ? macInputPermissionHint
           : '键盘键位统计暂时不可用，正在重试。',
         action: macCounts() ? (
           <div className="flex flex-wrap items-center gap-3 text-xs">
@@ -111,9 +122,7 @@ export function ScreenTimeView() {
         ) : undefined,
       };
     }
-    const heat = data?.keyHeat ?? {};
-    const combos = data?.combos ?? {};
-    if (Object.keys(heat).length > 0 || Object.keys(combos).length > 0) {
+    if (hasRecords) {
       return {
         status: 'ready',
         scopeLabel: '全电脑',
@@ -142,7 +151,7 @@ export function ScreenTimeView() {
   }
   const empty = (title: string, text: string) => <section className="device-panel device-empty">
     <div><h2 className="sg-section-title">{title}</h2><p className="device-sub my-3">{text}</p>{setup}</div>
-    <img src={dunes} alt=""/>
+    <DeviceScene/>
   </section>;
   const recording = screen || inputs;
   const detail = tab === 'apps';
@@ -180,6 +189,8 @@ export function ScreenTimeView() {
         {data && stories && (tab === 'inputs' ? <>
           {inputs ? <>
             <Numbers data={data} captions={stories.captions} preview={stress}/>
+            {!stress && data.keymapUnavailable && keyboardSource?.status === 'ready' &&
+              <p role="status" className="device-sub">当前键位统计暂不可用，热力图仅显示所选时段已有的记录。</p>}
             <KeyboardSection
               dates={dates}
               platform={previewOverride?.platform}
@@ -201,7 +212,9 @@ export function ScreenTimeView() {
                 <button disabled={!screen} onClick={() => setTab('apps')} className="inline-flex items-center gap-1 text-[13px] font-semibold">
                   <Monitor size={15}/>{dates.includes(today) ? scope === 'day' ? '今日' : names[scope] : '所选时段'}屏幕时间 {screen && <ChevronRight size={14}/>}
                 </button>
-                {screen && data.seconds > 0 && <ScreenReport key={slot} dates={dates} scope={scope} data={data} comparison={comparison} preview={stress}/>}
+                {(data.seconds > 0 || data.keys > 0 || data.clicks > 0 || data.scroll > 0 || data.travel > 0) &&
+                  <ScreenReport key={slot} dates={dates} scope={scope} data={data} comparison={comparison} preview={stress}
+                    estimatedKeys={!stress && windowsCounts()}/>}
               </div>
               {screen ? <>
                 <div className="device-total num">{duration(data.seconds).split(' ').map((s, i) =>
@@ -214,7 +227,7 @@ export function ScreenTimeView() {
                 {scope !== 'day' && data.screenDays > 0 && <p className="device-sub">共 {data.screenDays} 天有记录 · 日均 {duration(Math.round(data.seconds / data.screenDays))}</p>}
               </> : <p className="device-sub mt-3">{p.screen ? '桌面端可查看前台应用用时' : '屏幕时间未开启'}</p>}
             </div>
-            <img src={dunes} alt=""/>
+            <DeviceScene/>
           </section>}
           {!detail && <Numbers data={data} captions={stories.captions} preview={stress} open={field => {
             setInput({ ...input, field });

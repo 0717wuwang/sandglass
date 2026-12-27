@@ -36,6 +36,38 @@ function desktop() {
   Object.defineProperty(window, '__TAURI_INTERNALS__', { configurable: true, value: { invoke } });
 }
 
+it('屏幕时间的空白页与概览都随工作台主题切换插画', async () => {
+  const { container } = render(<ScreenTimeView/>);
+  async function scenes(panel: string) {
+    const graphics = new Set<string>();
+    for (const motif of ['sandglass', 'tide', 'forest', 'meridian'] as const) {
+      await act(async () => useSandglassStore.setState({ settings: { ...start.settings, motif } }));
+      const art = container.querySelector(panel + ' > .device-scene');
+      expect(art).toBeTruthy();
+      graphics.add(art!.outerHTML);
+    }
+    expect(graphics.size).toBe(4);
+  }
+  await scenes('.device-empty');
+  mac();
+  invoke.mockResolvedValue({ [todayIso()]: day });
+  await act(async () => useDevice.setState({ prefs: { ...defaults, enabled: true } }));
+  await screen.findByRole('button', { name: '分享长图' });
+  await scenes('.device-hero');
+});
+
+it('只记录键鼠时也能分享有统计的时段', async () => {
+  mac();
+  useDevice.setState({ prefs: { ...defaults, enabled: true, screen: false, clicks: true } });
+  invoke.mockResolvedValue({ [todayIso()]: day });
+  render(<ScreenTimeView/>);
+  await screen.findByRole('button', { name: /鼠标点击 · 全电脑/ });
+  expect(screen.getByRole('button', { name: '分享长图' })).toBeEnabled();
+  fireEvent.click(screen.getByRole('button', { name: '上一时段' }));
+  await screen.findByText('这段时间暂无记录');
+  expect(screen.queryByRole('button', { name: '分享长图' })).toBeNull();
+});
+
 it('默认关闭时不启动原生采样，摘要隐藏。暂停、关闭和恢复分开传递', async () => {
   desktop();
   startDevice();
@@ -157,6 +189,17 @@ function mac() {
   vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Macintosh; Intel Mac OS X)');
   invoke.mockResolvedValue(true);
 }
+
+it('Mac 检测失败才提示移除旧授权，重新检测通过后隐藏', async () => {
+  mac();
+  useDevice.setState({ prefs: { ...defaults, enabled: true, keymap: true }, keymapGranted: undefined });
+  invoke.mockResolvedValueOnce(false);
+  render(<DeviceSettings/>);
+  const hint = await screen.findByText(/移除流沙.*重新添加/);
+  expect(hint).toHaveTextContent('输入监控');
+  fireEvent.click(screen.getByRole('button', { name: '重新检测' }));
+  await waitFor(() => expect(hint).not.toBeInTheDocument());
+});
 
 it('Mac 首项等待系统确认，取消不落盘，不关闭已有前台用时', async () => {
   mac();

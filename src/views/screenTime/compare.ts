@@ -38,7 +38,7 @@ export function compareScreen(scope: Scope, current: ScreenDay[], previous: Retu
     pairs++;
     delta += a - b;
   }
-  if (!pairs) return { text: '暂无可对比的同期记录', basis: '' };
+  if (!pairs) return { text: '暂无可对比的同期记录', basis: '', available: false };
   const basis = [];
   if (scope === 'month' && current.length !== previous.length) basis.push('前 ' + end + ' 天');
   if (pairs < end) basis.push('仅比较双方有记录的 ' + pairs + ' 天');

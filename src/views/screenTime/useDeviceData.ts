@@ -56,6 +56,6 @@ export function useScreenComparison(scope: Scope, first: string, days: DeviceDay
   return useMemo(() => {
     if (!days || !result || result.range !== range || result.revision !== revision) return;
     return result.history ? compareScreen(scope, days, result.history, new Date())
-      : { text: '未能读取上期记录', basis: '' };
+      : { text: '未能读取上期记录', basis: '', available: false };
   }, [days, range, result, scope, revision]);
 }
