@@ -10,6 +10,7 @@ import type { NavigationOrigin } from '../store/types';
 import { useNoteActions } from '../hooks/useNoteActions';
 import WritingArea from './WritingArea';
 import { noteWidgets } from './noteWidgets';
+import { imagePaste } from './noteImages';
 import { isImeKey } from '../utils/ime';
 import './markdownField.css';
 
@@ -149,7 +150,7 @@ export function NoteEditor({ note, project, edit, origin, mode }: {
         }}
       >
         <WritingArea ref={area} label="笔记正文" placeholder="直接写正文，支持 Markdown，输入 @ 关联任务、交付物或阶段…"
-          value={note.content} onChange={change} source={mode !== 'edit'} widgets={widgets} />
+          value={note.content} onChange={change} source={mode !== 'edit'} widgets={widgets} extension={imagePaste} />
       </div>
       {notice}
       {mention && createPortal(

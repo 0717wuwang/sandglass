@@ -180,7 +180,8 @@ export function AllTasksView() {
       <div ref={table} className="isolate w-max min-w-full">
         <TaskTableHeader layout={layout} table={table} order={sort} changeOrder={changeSort} />
         {projectPage.map(renderRow)}
-        {!rows.length && <p className="p-4 text-xs text-[var(--ink-muted)]">{personal.length ? '没有符合条件的项目任务' : '没有符合条件的任务'}
+        {!rows.length && <p className="p-4 text-xs text-[var(--ink-muted)]">
+          {!filtered && !tasks.length ? '还没有任务' : personal.length ? '没有符合条件的项目任务' : '没有符合条件的任务'}
           {filtered && <button type="button" className="sg-link ml-3" onClick={clearFilters}>清空筛选</button>}
         </p>}
         {!!personal.length && <button type="button" aria-expanded={!!personalPage.length} onClick={(event) => {

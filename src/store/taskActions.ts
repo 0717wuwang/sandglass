@@ -132,7 +132,7 @@ export function createTaskActions(set: SetStore, get: GetStore, commitOp: Persis
         const title = action.title.trim();
         if (!title) throw new Error('请填写待办标题');
         const taskId = uid('task');
-        if (!(await commitOp({ kind: 'todo.add', taskId, title }))) throw new Error('没记上，请重试');
+        if (!(await commitOp({ kind: 'todo.add', taskId, title, capture: action.capture }))) throw new Error('没记上，请重试');
         return taskId;
       }
 

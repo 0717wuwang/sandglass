@@ -1,5 +1,7 @@
 import { fileManager, isWindows, keys, trayName } from '../platform/system';
 import { CopyBackupRow } from '../components/CopyBackupRow';
+import { CaptureShortcutRow } from '../components/CaptureShortcutRow';
+import { IdleReminderRow } from '../components/FocusIdlePrompt';
 import { FontSettings } from '../components/FontSettings';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Row, Toggle } from '../components/SettingsControls';
@@ -230,7 +232,7 @@ export function SettingsView() {
     try { payload = backupPayload(await snapshotForBackup(useSandglassStore.getState)); }
     catch (error) { showToast('未能保存最新改动，已取消导出。' + String(error)); return; }
     const saved = await desktopBridge.saveTextFile(`sandglass-backup-${todayIso()}.json`, payload);
-    if (saved) showToast(`已导出完整备份：${saved}`);
+    if (saved) showToast(`已导出工作台 JSON 备份：${saved}`);
   };
 
   const handleExportIcs = async () => {
@@ -335,6 +337,7 @@ export function SettingsView() {
             onChange={(v) => void updateSettings({ dailyGoalHours: v })}
           />
         </Row>
+        {desktopBridge.isDesktop() && <IdleReminderRow />}
         <Row label="小条时长单位" hint="自动：不到 1 小时写分钟，满 1 小时写几小时几分">
           <Segmented<AppSettings['orbUnit']>
             value={settings.orbUnit}
@@ -472,6 +475,7 @@ export function SettingsView() {
 
       {/* ==================== 桌面与数据 ==================== */}
       <Section title="桌面与数据" hint="所有数据只保存在本机。">
+        {desktopBridge.isDesktop() && <CaptureShortcutRow />}
         <Row label={isWindows ? '关闭窗口后驻留系统托盘' : '关闭窗口后驻留状态栏'} hint="计时会在后台继续">
           <Toggle
             checked={settings.closeToTray}
@@ -486,7 +490,7 @@ export function SettingsView() {
             onChange={(v) => void desktopBridge.setAutoLaunch(v).then((res) => updateSettings({ autoLaunch: res }))}
           />
         </Row>
-        <Row label="备份与迁移" hint="JSON 含项目、任务、专注记录、笔记、设置和交付清单，文件副本需单独备份">
+        <Row label="备份与迁移" hint="JSON 与本地备份包含笔记正文和图片引用，笔记图片、交付物副本需单独备份">
           <div className="flex flex-wrap items-center gap-1">
             <button type="button" onClick={() => void handleExportJson()} className={quietBtn}>
               <Download size={13} />
@@ -516,7 +520,7 @@ export function SettingsView() {
           </span>
         </Row>
         {desktopBridge.isDesktop() && (
-          <Row label="数据目录">
+          <Row label="数据目录" hint="首次粘贴笔记图片后会生成 note-images。换机请复制整个文件夹，保留原文件名，合并时保留已有图片。">
             <button type="button" onClick={() => void desktopBridge.openDataDirectory()} className={quietBtn}>
               <FolderOpen size={13} />
               在{fileManager}中打开
@@ -572,7 +576,7 @@ export function SettingsView() {
             恢复演示
           </button>
         </Row>
-        <Row label="清空工作台" hint="删除全部项目、任务、笔记、到期事项与记录。保留设置和本地原文件">
+        <Row label="清空工作台" hint="删除全部项目、任务、笔记、到期事项与记录。保留设置、本地原文件和笔记图片">
           <button
             type="button"
             onClick={() => void clearAllData()}

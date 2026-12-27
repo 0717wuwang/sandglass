@@ -2,7 +2,10 @@ import { writingField } from './writing';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../App';
-import '../views/SettingsView'; // Preload the real lazy route before timing the UI assertion.
+// 先加载真实的懒加载模块，避免把首次编译耗时算进界面切换的断言。
+import '../views/SettingsView';
+import '../views/NotesView';
+import '../views/TelemetryView';
 import { todayIso } from '../utils/date';
 import { desktopBridge } from '../platform/desktop';
 import { sandglassRepository } from '../data/repository';

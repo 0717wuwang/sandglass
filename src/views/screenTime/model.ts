@@ -27,6 +27,7 @@ const counter = (): Counter => Object.create(null);
 const bin = (label: string) => ({ label, seconds: 0, keys: 0, clicks: 0, scroll: 0, travel: 0, apps: counter() });
 export function summarize(days: DeviceDay[], sessions: FocusSession[]) {
   const apps = counter();
+  const projectFocus = counter();
   const keyHeat = counter();
   const combos = counter();
   const hourly = days.length === 1;
@@ -40,7 +41,9 @@ export function summarize(days: DeviceDay[], sessions: FocusSession[]) {
       const length = f.endedAt - f.startedAt;
       if (length <= 0) continue;
       const fraction = (Math.min(f.endedAt, end) - Math.max(f.startedAt, +start)) / length;
-      focus += Math.round(f.durationMinutes * 60 * fraction);
+      const elapsed = Math.round(f.durationMinutes * 60 * fraction);
+      focus += elapsed;
+      if (f.projectId && elapsed) add(projectFocus, f.projectId, elapsed);
     }
     if (Object.keys(day.apps).length) screenDays++;
     for (const [slot, counts] of Object.entries(day.apps)) {
@@ -65,7 +68,7 @@ export function summarize(days: DeviceDay[], sessions: FocusSession[]) {
     for (const [code, n] of Object.entries(day.combos ?? {})) add(combos, code, n);
   }
   return {
-    bins, apps: Object.entries(apps).sort((a, b) => b[1] - a[1]), screenDays, focus,
+    bins, apps: Object.entries(apps).sort((a, b) => b[1] - a[1]), screenDays, focus, projectFocus,
     keyHours: days.map(({ date, keys }) => ({ date, keys })),
     keyHeat, combos,
     overlap: Math.min(focus, overlap), seconds: sum(bins.map(b => b.seconds)),

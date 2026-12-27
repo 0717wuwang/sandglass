@@ -3,6 +3,7 @@ import { parseNoteLink, todoLine } from '../domain/noteLinks';
 import { resolveNoteRef } from '../domain/noteRefs';
 import type { NoteRef, Project, Task } from '../domain/types';
 import type { MarkdownWidgets } from './WritingArea';
+import { imageHash, ImageWidget } from './noteImages';
 
 interface Commands {
   open: (ref: NoteRef, id: string) => void;
@@ -39,6 +40,11 @@ class NoteButton extends WidgetType {
 export function noteWidgets(project: Project | undefined, tasks: Task[], commands: Commands): MarkdownWidgets {
   const byId = new Map(tasks.map(t => [t.id, t]));
   return {
+    image(text) {
+      const match = /^!\[(.*?)\]\(([^)]+)\)$/.exec(text);
+      const hash = imageHash(match?.[2]);
+      if (match && hash) return new ImageWidget(hash, match[1]);
+    },
     link(text, pos) {
       const match = /\]\((#sg\/[^\s)]+)( "sg:todo")?\)$/.exec(text);
       const ref = parseNoteLink(match?.[1]);

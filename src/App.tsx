@@ -47,9 +47,12 @@ import { useAutoBackup } from './hooks/useAutoBackup';
 import { useReminderSync } from './hooks/useReminderSync';
 import { useUpdateCheck } from './hooks/useUpdateCheck';
 import { UpdateBanner } from './components/UpdateBanner';
+import { FocusIdlePrompt } from './components/FocusIdlePrompt';
+import { restoreIdleReminder } from './platform/idleReminder';
 import { GuideDialog } from './components/GuideDialog';
 import { useGuideStore } from './hooks/useGuide';
 import { startDevice } from './platform/screenTime';
+import { restoreCaptureShortcut } from './platform/captureShortcut';
 import { useToday } from './hooks/useToday';
 import { useLocalPref } from './hooks/useLocalPref';
 import { ResizeHandle } from './components/ResizeHandle';
@@ -361,6 +364,12 @@ export default function App() {
   const immersive = view === 'today' && settings.homeMode === 'calm';
   // 跨过午夜：「今天」相关的统计、状态栏文字和页面都要换到新的一天
   const today = useToday();
+  useEffect(() => {
+    if (!isPopoverWindow && phase === 'ready') {
+      restoreCaptureShortcut();
+      restoreIdleReminder();
+    }
+  }, [isPopoverWindow, phase]);
   // 交付到期与每日复盘的系统通知（排程交给 Rust，主窗口负责）
   useEffect(() => {
     if (!isPopoverWindow && phase === 'ready') return startDevice();
@@ -933,6 +942,7 @@ export default function App() {
       <CompletionConfetti tick={celebrateTick} motif={settings.motif} motion={settings.motion} />
 
       <GuideDialog />
+      <FocusIdlePrompt />
       <UpdateBanner />
       {toastNode}
     </MotionConfig>

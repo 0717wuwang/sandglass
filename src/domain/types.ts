@@ -138,8 +138,16 @@ export interface Subtask {
 /** 临时待办只有「今天」一栏；旧数据里的「以后」读取时并回今天（2.7.6 U6） */
 export type PersonalTodoLane = 'today';
 
+export interface CaptureFields {
+  original: string;
+  projectId?: string;
+  scheduledDate: string;
+  estimatedMinutes?: number;
+  priority?: TaskPriority;
+}
+
 export type PersonalTodoAction =
-  | { kind: 'add'; title: string }
+  | { kind: 'add'; title: string; capture?: CaptureFields }
   | { kind: 'complete'; taskId: string }
   | { kind: 'assign'; taskId: string; projectId: string; milestoneId: string | null };
 
@@ -385,6 +393,7 @@ export interface TimerSnapshot {
   startedAt: number | null;
   distractions: number;
   distractionReasons: string[];
+  idleSeconds?: number;
   revision: number;
 }
 
@@ -398,6 +407,7 @@ export interface CompletedFocus {
   startedAt: number;
   endedAt: number;
   elapsedSeconds: number;
+  idleSeconds?: number;
   distractions: number;
   distractionReasons: string[];
   auto: boolean;

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { closestCenter, DndContext, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -54,6 +54,7 @@ export function SwitcherRow({
         title={sortable ? '点击打开；按住上下拖动调整顺序' : '点击打开'}
         className="sg-menu-item relative w-full text-left"
         data-active={selected || undefined}
+        aria-current={selected || undefined}
         style={{
           cursor: sort.isDragging ? 'grabbing' : undefined,
           background: sort.isDragging ? 'var(--bg-surface)' : undefined,
@@ -187,6 +188,9 @@ export function ProjectSwitcherMenu({
   onCreate: () => void;
 }) {
   const [show, setShow] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const search = useRef<HTMLInputElement>(null);
+  const results = useRef<HTMLDivElement>(null);
   const [statusFilter, setStatusFilter] = useState<SwitcherFilter>('all');
   const [query, setQuery] = useState('');
   const q = query.trim().toLowerCase();
@@ -198,6 +202,7 @@ export function ProjectSwitcherMenu({
   const close = () => {
     setShow(false);
     setQuery('');
+    trigger.current?.focus({ preventScroll: true });
   };
   const pick = (id: string) => {
     onSelect(id);
@@ -224,6 +229,7 @@ export function ProjectSwitcherMenu({
       }}
     >
       <button
+        ref={trigger}
         type="button"
         onClick={() => (show ? close() : setShow(true))}
         aria-expanded={show}
@@ -254,13 +260,16 @@ export function ProjectSwitcherMenu({
               <div className="flex items-center gap-1.5 px-2.5 pt-2.5">
                 <Search size={13} aria-hidden="true" className="shrink-0" style={{ color: 'var(--ink-muted)' }} />
                 <input
+                  ref={search}
                   autoFocus
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   onKeyDown={(e) => {
-                    if (isImeKey(e.nativeEvent)) return;
-                    const first = (q ? visibleOpen[0] : projectGroups(visibleOpen)[0]?.rows[0]) ?? visibleArchived[0];
-                    if (e.key === 'Enter' && first) pick(first.project.id);
+                    if (e.key !== 'Enter' || isImeKey(e.nativeEvent)) return;
+                    e.preventDefault();
+                    // 折叠的分组没有项目行，回车只打开列表里看得见的第一项。
+                    const first = results.current?.querySelector<HTMLElement>('[data-prow]')?.dataset.prow;
+                    if (first) pick(first);
                   }}
                   placeholder="搜索项目、当前阶段或分组"
                   aria-label="搜索项目"
@@ -293,9 +302,16 @@ export function ProjectSwitcherMenu({
                   );
                 })}
               </div>
-              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-1.5 pb-1.5" style={{ borderTop: '1px solid var(--hairline)' }}>
+              <div ref={results} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-1.5 pb-1.5" style={{ borderTop: '1px solid var(--hairline)' }}>
                 {visibleOpen.length === 0 && visibleArchived.length === 0 && (
-                  <p className="px-2 py-3 text-xs text-[var(--ink-muted)]">{q ? '没有名称里带这个词的项目' : '没有符合此状态的项目'}</p>
+                  <p className="px-2 py-3 text-xs text-[var(--ink-muted)]">
+                    没有符合条件的项目
+                    <button type="button" className="sg-link ml-3" onClick={() => {
+                      setQuery('');
+                      setStatusFilter('all');
+                      search.current?.focus();
+                    }}>清空筛选</button>
+                  </p>
                 )}
                 {visibleOpen.length > 0 && (
                   <div className="sg-menu-group flex items-center justify-between pt-2">

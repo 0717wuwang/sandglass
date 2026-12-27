@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
+import { useQuickCapture } from '../../hooks/useQuickCapture';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ChevronDown, Moon } from 'lucide-react';
 import { useSandglassStore } from '../../store/useSandglassStore';
@@ -11,7 +12,7 @@ import { TodayTodo } from './TodayTodo';
 
 /* 和菜单栏面板的快速记录同名 */
 const CAPTURE = [
-  { kind: 'todo', label: '记待办', name: '记一条临时待办', placeholder: '记一条临时待办，回车保存；之后可以归入项目' },
+  { kind: 'todo', label: '记待办', name: '记一条临时待办', placeholder: '记待办，或试试「改稿 @论文 明天 45m」' },
   { kind: 'win', label: '补记已完成', name: '补记一条计划外产出', placeholder: '补记一条计划外产出，回车入账' },
 ] as const;
 
@@ -19,7 +20,6 @@ const CAPTURE = [
 export function SideColumn({ m }: { m: HomeModel }) {
   const { motion: tm, copy, todayStats, focusProject } = m;
   const logQuickWin = useSandglassStore((s) => s.logQuickWin);
-  const applyPersonalTodoAction = useSandglassStore((s) => s.applyPersonalTodoAction);
   const beginEndDay = useSandglassStore((s) => s.beginEndDay);
   const jumpTo = useSandglassStore((s) => s.jumpTo);
   const tasks = useSandglassStore((s) => s.tasks);
@@ -27,13 +27,13 @@ export function SideColumn({ m }: { m: HomeModel }) {
   const today = useToday();
   const pending = endDayPending(tasks, projects, today).length;
   const [kind, setKind] = useState<(typeof CAPTURE)[number]['kind']>('todo');
-  const [text, setText] = useState('');
+  const quick = useQuickCapture(kind === 'todo', projects, today);
+  const { text, input } = quick;
   const [minutes, setMinutes] = useState('');
   const [showDone, setShowDone] = useState(false);
   const [allDone, setAllDone] = useState(false);
   const [addedId, setAddedId] = useState<string>();
   const openTaskDialog = useSandglassStore(s => s.openTaskDialog);
-  const input = useRef<HTMLInputElement>(null);
   const mode = CAPTURE.find((c) => c.kind === kind)!;
 
   return (
@@ -45,13 +45,13 @@ export function SideColumn({ m }: { m: HomeModel }) {
         onSubmit={(e) => {
           e.preventDefault();
           const title = text.trim();
-          if (!title) return;
-          if (kind === 'win') void logQuickWin(title, focusProject?.id ?? null, Number(minutes) || null);
-          else void applyPersonalTodoAction({ kind: 'add', title }).then(setAddedId).catch(() => {
-            setText(current => current || title);
-            useSandglassStore.getState().showToast('临时待办保存失败，请重试');
-          });
-          setText('');
+          if (!title || quick.composing || quick.saving) return;
+          if (kind === 'todo') {
+            void quick.saveTodo().then(setAddedId);
+            return;
+          }
+          void logQuickWin(title, focusProject?.id ?? null, Number(minutes) || null);
+          quick.change('');
           setMinutes('');
           // 补记完回到最常用的「记待办」
           setKind('todo');
@@ -81,9 +81,7 @@ export function SideColumn({ m }: { m: HomeModel }) {
           ))}
         </div>
         <input
-          ref={input}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
+          {...quick.inputProps}
           aria-label={mode.name}
           placeholder={mode.placeholder}
           className="sg-field-hint min-w-0 flex-1 bg-transparent text-xs outline-none"
@@ -93,6 +91,7 @@ export function SideColumn({ m }: { m: HomeModel }) {
         {/* 有两个输入框时，表单里要有提交按钮，回车才会提交 */}
         <button type="submit" className="sr-only">记下</button>
       </motion.form>
+      {quick.preview}
 
       <motion.div variants={tm.item} className="mt-2.5">
         <button

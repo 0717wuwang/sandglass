@@ -37,6 +37,8 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             desktop::setup_tray(app)?;
+            // 快捷键服务不可用时仍可从托盘录入。
+            let _ = app.handle().plugin(tauri_plugin_global_shortcut::Builder::new().build());
             #[cfg(windows)]
             {
                 use tauri::Manager;
@@ -64,6 +66,7 @@ pub fn run() {
             desktop::set_close_to_tray,
             desktop::show_main_window_cmd,
             desktop::hide_popover_cmd,
+            desktop::set_capture_shortcut,
             orb::orb_collapse_cmd,
             orb::orb_hide_cmd,
             desktop::open_data_directory,
@@ -81,6 +84,8 @@ pub fn run() {
             materials::map::file_map_roots,
             materials::inspect_material,
             materials::material_content,
+            materials::note_images::save_note_image,
+            materials::note_images::read_note_image,
             materials::release_video,
             desktop::set_tray_labels,
             updater::set_popover_draft,
@@ -99,6 +104,8 @@ pub fn run() {
             timer::timer_finish,
             timer::timer_reset,
             timer::timer_log_distraction,
+            timer::idle::timer_watch_idle,
+            timer::idle::timer_review_idle,
             timer::timer_take_completion,
             timer::timer_unconfirmed,
             timer::timer_confirm,

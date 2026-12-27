@@ -517,7 +517,7 @@ export function createPersistence(set: SetStore, get: GetStore) {
       const ok = await get().requestConfirm({
         title: '清空工作台数据？',
         message: '你添加的内容和演示数据都会被删除，包括项目、阶段、交付物、文件关联、任务、笔记、专注记录、复盘、历史评级、改动记录和到期事项（含缴费记录）。\n' +
-          '保留设置和本地原文件。' + (backupService.available()
+          '保留设置和本地原文件。笔记图片仍留在数据目录的 note-images 中。' + (backupService.available()
             ? '清空前会自动备份工作台，可在「设置 › 本地备份」恢复。' + copyImpact(get, removed)
             : '此操作无法撤销，建议先导出备份。'),
         options: [{

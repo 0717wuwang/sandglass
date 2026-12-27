@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useQuickCapture } from '../hooks/useQuickCapture';
 import { motion } from 'framer-motion';
 import { Check, Pause, Play, Volume2, VolumeX, ArrowUpRight, CalendarClock, FolderOpen, ListTodo } from 'lucide-react';
 import { listen } from '@tauri-apps/api/event';
@@ -36,31 +37,36 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
     toggleTaskDone,
     toggleFocusRunning,
     setFocusTarget,
-    applyPersonalTodoAction,
     logQuickWin,
     toggleSound,
     setView,
   } = useSandglassStore();
 
-  const [capture, setCapture] = useState('');
+  const today = todayIso();
   const [captureKind, setCaptureKind] = useState<'todo' | 'win'>('todo');
   const [winMinutes, setWinMinutes] = useState('');
   const [tab, setTab] = useState<'next' | 'todo' | 'due'>('next');
-  const captureInput = useRef<HTMLInputElement>(null);
+  const quick = useQuickCapture(captureKind === 'todo', projects, today);
+  const { input: captureInput, text: capture } = quick;
   const dirty = !!(capture.trim() || (captureKind === 'win' && winMinutes.trim()));
-  useLayoutEffect(() => { desktopBridge.reportPopoverDraft(dirty); }, [dirty]);
+  const hasDraft = useRef(dirty);
+  useLayoutEffect(() => {
+    hasDraft.current = dirty;
+    desktopBridge.reportPopoverDraft(dirty);
+  }, [dirty]);
   const todos = useMemo(() => personalTodos(tasks, todayIso()), [tasks]);
   // 到期事项只看不改：点一行打开主窗口的到期事项页（F8）
   const dueList = useMemo(() => dueItems.filter((i) => !i.endedAt).sort((a, b) => a.dueDate.localeCompare(b.dueDate)), [dueItems]);
   const dueNow = dueList.filter((i) => inRemindWindow(i, todayIso())).length;
 
-  // 右键菜单栏图标「记一条临时待办」：打开面板后直接聚焦输入框
+  // 快捷键和托盘都能唤起。已有补记草稿时保留模式和时长。
   useEffect(() => {
     if (!desktopBridge.isDesktop()) return;
     let off: (() => void) | undefined;
     let closed = false;
     void listen('sandglass:popover-capture', () => {
-      setCaptureKind('todo');
+      if (closed) return;
+      if (!hasDraft.current) setCaptureKind('todo');
       setTab('todo');
       window.setTimeout(() => captureInput.current?.focus(), 30);
     }).then((fn) => {
@@ -71,13 +77,12 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
       closed = true;
       off?.();
     };
-  }, []);
+  }, [captureInput]);
 
   const appearance = useAppearance();
   const todayStats = useTodayStats();
   const projectMap = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
 
-  const today = todayIso();
   const activeTop = useMemo(
     () =>
       liveTasks(tasks, projects)
@@ -104,15 +109,14 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
   const submitCapture = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = capture.trim();
-    if (!trimmed) return;
+    if (!trimmed || quick.composing || quick.saving) return;
     if (captureKind === 'win') {
       await logQuickWin(trimmed, null, Number(winMinutes) || null);
       setWinMinutes('');
-    } else {
-      await applyPersonalTodoAction({ kind: 'add', title: trimmed });
-      setTab('todo');
+      quick.change('');
+    } else if (await quick.saveTodo()) {
+      setTab(quick.structured ? 'next' : 'todo');
     }
-    setCapture('');
   };
 
   const openMain = (route: 'today' | 'telemetry' | 'due') => {
@@ -375,9 +379,7 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
         </div>
         <div className="flex items-center gap-1.5 pl-1.5">
           <input
-            ref={captureInput}
-            value={capture}
-            onChange={(e) => setCapture(e.target.value)}
+            {...quick.inputProps}
             placeholder={captureKind === 'win' ? '记录刚完成的计划外事项…' : '记一条临时待办，回车保存…'}
             className="min-w-0 flex-1 bg-transparent text-[13px] outline-none"
             style={{ color: 'var(--ink-primary)' }}
@@ -385,13 +387,14 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
           {captureKind === 'win' && <QuickWinMinutes value={winMinutes} onChange={setWinMinutes} />}
           <button
             type="submit"
-            disabled={!capture.trim()}
+            disabled={!capture.trim() || quick.saving || quick.composing}
             className="h-7 rounded-[var(--radius-sm)] px-2.5 text-xs font-medium hover:bg-[var(--bg-hover)] disabled:opacity-40"
             style={{ color: 'var(--accent-ink)' }}
           >
             {captureKind === 'win' ? '记录 ↵' : '添加 ↵'}
           </button>
         </div>
+        {quick.preview}
       </form>
 
       {/* Footer */}

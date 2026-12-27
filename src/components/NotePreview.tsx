@@ -1,4 +1,5 @@
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useEffect, useRef } from 'react';
+import { imageHash, mountNoteImage } from './noteImages';
 import { useNoteActions } from '../hooks/useNoteActions';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -23,6 +24,14 @@ interface PreviewContext {
 const Preview = createContext<PreviewContext>(null!);
 
 const components: Components = {
+  img: function NoteImage({ src, alt }) {
+    const host = useRef<HTMLSpanElement>(null);
+    const hash = imageHash(src);
+    useEffect(() => {
+      if (host.current && hash) return mountNoteImage(host.current, hash, alt ?? '');
+    }, [hash, alt]);
+    return hash ? <span ref={host} /> : <>{alt || '外部图片'}</>;
+  },
   a: function InlineLink({ node, href, children, ...props }) {
     const { project, tasks, open } = useContext(Preview);
     const ref = parseNoteLink(href);

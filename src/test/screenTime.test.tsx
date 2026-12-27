@@ -114,7 +114,12 @@ it('复盘摘要承接日期，前台应用明细支持筛选并返回同期复�
   desktop();
   await setDevice({ enabled: true, review: true });
   invoke.mockResolvedValue({ [day.date]: day });
+  const startedAt = +new Date(2026, 11, 26, 9);
+  const session = { startedAt, endedAt: startedAt + 60000, durationMinutes: 1 } as FocusSession;
+  useSandglassStore.setState({ focusSessions: [session, { ...session, source: 'manual', endedAt: startedAt + 120000 }] });
   const view = render(<DeviceSummary place="review" date={day.date} scope="week"/>);
+  await screen.findByText(/专注 2 分.*约重合 1 分/);
+  expect(screen.getByText(/屏幕数据不参与评级/)).toBeInTheDocument();
   fireEvent.click(await screen.findByRole('button', { name: /屏幕 1 分/ }));
   expect(useDevice.getState().range).toEqual({ date: day.date, scope: 'week' });
   view.unmount();

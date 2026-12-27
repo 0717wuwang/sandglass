@@ -5,6 +5,8 @@
 //! - 主窗口与 Popover 只发命令、听 `sandglass:timer` 事件，不再各自维护计时状态。
 //! - 一轮结束时先写待确认文件，再交给窗口记账；启动时可按轮次 id 补记。
 
+pub mod idle;
+
 use serde::{Deserialize, Serialize};
 use std::{fs, io};
 use std::io::Write;
@@ -56,6 +58,10 @@ pub struct TimerSnapshot {
     pub started_at: Option<u64>,
     pub distractions: u32,
     pub distraction_reasons: Vec<String>,
+    #[serde(skip)]
+    watch: idle::Watch,
+    #[serde(default)]
+    pub idle_seconds: u64,
     pub revision: u64,
 }
 
@@ -74,6 +80,8 @@ impl Default for TimerSnapshot {
             started_at: None,
             distractions: 0,
             distraction_reasons: Vec::new(),
+            watch: idle::Watch::default(),
+            idle_seconds: 0,
             revision: 0,
         }
     }
@@ -102,6 +110,7 @@ impl TimerSnapshot {
     }
 
     fn reset_round(&mut self) {
+        self.clear_idle();
         self.task_at_start = None;
         self.target_selected = false;
         self.finished_free = false;
@@ -124,6 +133,7 @@ impl TimerSnapshot {
             FocusMode::Stopwatch => raw_elapsed,
         };
         let started_at = self.started_at.unwrap_or(now.saturating_sub(elapsed_ms));
+        self.collect_idle();
         let completed = CompletedFocus {
             id: format!("fs-{started_at}"),
             task_id: self.task_id.clone(),
@@ -132,6 +142,7 @@ impl TimerSnapshot {
             started_at,
             ended_at: now.saturating_sub(raw_elapsed - elapsed_ms),
             elapsed_seconds: elapsed_ms / 1000,
+            idle_seconds: self.idle_seconds.min(elapsed_ms / 1000),
             distractions: self.distractions,
             distraction_reasons: self.distraction_reasons.clone(),
             auto,
@@ -153,6 +164,8 @@ pub struct CompletedFocus {
     pub started_at: u64,
     pub ended_at: u64,
     pub elapsed_seconds: u64,
+    #[serde(default)]
+    pub idle_seconds: u64,
     pub distractions: u32,
     pub distraction_reasons: Vec<String>,
     pub auto: bool,
@@ -237,6 +250,7 @@ impl TimerStore {
             state.resumed_at = Some(now);
         } else {
             state.accumulated_ms = state.elapsed_ms(now);
+            state.collect_idle();
             state.resumed_at = None;
         }
         state.running = running;
@@ -521,9 +535,14 @@ pub fn set_tray_context(app: AppHandle, store: State<'_, TimerStore>, context: T
 pub fn spawn_ticker(app: AppHandle) {
     std::thread::spawn(move || {
         let mut last_alarm = None;
+        let mut ticks = 0;
         loop {
             std::thread::sleep(Duration::from_millis(500));
             let store = app.state::<TimerStore>();
+            ticks = (ticks + 1) % 10;
+            if ticks == 0 {
+                idle::tick(&app, &store);
+            }
             let state = snapshot(&store);
             if state.is_due(now_ms()) {
                 // 闹钟按时响一次，即使待确认文件暂时写不进、下次滴答还要重试。

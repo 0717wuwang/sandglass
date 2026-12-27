@@ -6,7 +6,7 @@
  * 同一条操作可能被套用多次（保存失败后重试、两个窗口各套一次），所以套两次和套一次结果必须相同：
  * 记目标状态而不是「切换」，新建的东西带固定 id、已存在就跳过。
  */
-import type { AppSettings, CompletedFocus, FocusSession, Project, SoundMode, Task } from './types';
+import type { AppSettings, CaptureFields, CompletedFocus, FocusSession, Project, SoundMode, Task } from './types';
 import { isSoundTrack } from './types';
 import { currentWaitFields } from './waiting';
 import { applyTaskPatch, buildTask } from './taskPatch';
@@ -14,7 +14,7 @@ import { applyTaskPatch, buildTask } from './taskPatch';
 export type WindowOpBody =
   | { kind: 'task.done'; taskId: string; done: boolean; nextTaskId?: string;
       reopen?: { completedAt: number; status: Exclude<Task['boardStatus'], 'done'> } }
-  | { kind: 'todo.add'; taskId: string; title: string; waitingOn?: Task['waitingOn']; waitingFor?: string | null }
+  | { kind: 'todo.add'; taskId: string; title: string; capture?: CaptureFields; waitingOn?: Task['waitingOn']; waitingFor?: string | null }
   | { kind: 'todo.assign'; taskId: string; projectId: string; milestoneId: string | null; today: string }
   | { kind: 'win.log'; taskId: string; sessionId: string; title: string; projectId: string | null; minutes: number | null; today: string }
   | { kind: 'sound'; mode: SoundMode }
@@ -47,7 +47,18 @@ export function applyWindowOp(data: WindowOpData, op: WindowOp): Changed {
     }
     case 'todo.add': {
       if (tasks.some((t) => t.id === op.taskId)) return same;
-      return { ...same, tasks: [buildTask({ title: op.title, waitingOn: op.waitingOn, waitingFor: op.waitingFor, ...currentWaitFields(op.waitingOn, tasks, data.projects), personalTodoLane: 'today' }, op.taskId, op.at), ...tasks] };
+      const fields = op.capture;
+      // 排期需要普通任务。队列回放时项目已失效，原文仍留在临时待办。
+      const task = fields && (!fields.projectId || data.projects.some(p => p.id === fields.projectId && p.status !== 'done'))
+        ? buildTask({
+            title: op.title, projectId: fields.projectId, scheduledDate: fields.scheduledDate,
+            estimatedMinutes: fields.estimatedMinutes, priority: fields.priority,
+          }, op.taskId, op.at)
+        : buildTask({
+            title: fields?.original ?? op.title, waitingOn: op.waitingOn, waitingFor: op.waitingFor,
+            ...currentWaitFields(op.waitingOn, tasks, data.projects), personalTodoLane: 'today',
+          }, op.taskId, op.at);
+      return { ...same, tasks: [task, ...tasks] };
     }
     case 'todo.assign': {
       const task = tasks.find((t) => t.id === op.taskId);

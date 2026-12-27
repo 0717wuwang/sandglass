@@ -3,6 +3,7 @@ import { canStartTaskFocus, pickFocusTask } from '../domain/projectStatus';
 import { promptOnRoundStart } from './projectHandoff';
 import type { CompletedFocus, Project, Task, TimerSnapshot } from '../domain/types';
 import { timerIsActive, timerService } from '../platform/timerService';
+import { reviewRunningIdle, useIdleReminder } from '../platform/idleReminder';
 import type { FocusActions, GetStore, SetStore } from './types';
 import type { Persistence } from './persistence';
 
@@ -141,6 +142,42 @@ export function createFocusActions(set: SetStore, get: GetStore, recordFocus: Pe
     logDistraction: async (reason) => {
       set({ timer: await timerService().logDistraction(reason) });
       get().showToast(`已记录分心：${reason}`);
+    },
+
+    reviewIdle: async (startedAt, seconds, finished, choice) => {
+      if (!useIdleReminder.getState().enabled || seconds <= 0) return;
+      if (!finished) {
+        applyTimer(await reviewRunningIdle(startedAt, seconds, choice));
+        return;
+      }
+      // 可能由快捷面板先领到这一轮。等原记录和待确认文件同步完，再调整已入账的分钟。
+      if (choice !== 'keep') await get().flushPersist(true);
+      const { timer, focusFeedback: round, focusSessions, tasks } = get();
+      if (!round || timerIsActive(timer) || round.startedAt !== startedAt || round.idleSeconds !== seconds ||
+          !useIdleReminder.getState().enabled) return;
+      const session = focusSessions.find(f => f.id === round.id && !f.source && f.startedAt === startedAt);
+      if (!session || session.durationMinutes !== Math.round(round.elapsedSeconds / 60)) return;
+      const feedback = { ...round, idleSeconds: 0 };
+      if (choice === 'keep') {
+        set({ focusFeedback: feedback });
+        return;
+      }
+      if (choice === 'deduct') feedback.elapsedSeconds = Math.max(0, round.elapsedSeconds - seconds);
+      else {
+        feedback.distractions += 1;
+        feedback.distractionReasons = [...feedback.distractionReasons, '暂时离开'];
+      }
+      const minutes = feedback.elapsedSeconds < 60 ? 0 : Math.round(feedback.elapsedSeconds / 60);
+      const delta = session.durationMinutes - minutes;
+      const updated = { ...session, durationMinutes: minutes, distractions: feedback.distractions, distractionReasons: feedback.distractionReasons };
+      set({
+        focusFeedback: minutes ? feedback : null,
+        focusSessions: minutes ? focusSessions.map(f => f === session ? updated : f) : focusSessions.filter(f => f !== session),
+        tasks: delta && session.taskId ? tasks.map(t => t.id === session.taskId
+          ? { ...t, actualMinutes: Math.max(0, t.actualMinutes - delta), updatedAt: Date.now() } : t) : tasks,
+      });
+      await get().persist();
+      get().showToast(choice === 'distract' ? '已记一次分心，时长保留' : minutes ? `本轮已计入 ${minutes} 分钟` : '本轮不足 1 分钟，未计入统计');
     },
 
     finishFocusSession: async (markTaskDone = false, toggle) => {

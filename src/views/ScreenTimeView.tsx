@@ -14,7 +14,8 @@ import { KeyboardSection, LegacyInput, type KeyAggregateSource } from './screenT
 import { distance, duration, number, type Scope, type Totals } from './screenTime/model';
 import { periodStories, type Stories } from './screenTime/stories';
 import { previewKeyAggregate, previewKeyboardOverride } from './screenTime/previewData';
-import { useDeviceData } from './screenTime/useDeviceData';
+import { ScreenReport } from './screenTime/ScreenReport';
+import { useDeviceData, useScreenComparison } from './screenTime/useDeviceData';
 import dunes from './screenTime/dunes.svg';
 import './screenTime/screen.css';
 
@@ -73,7 +74,7 @@ export function ScreenTimeView() {
   useEffect(() => { useDevice.setState({ range: undefined }); }, []);
   const date = anchor ?? today;
   const stress = isStressPreview();
-  const { dates, data, failed } = useDeviceData(scope, date);
+  const { dates, days, data, failed } = useDeviceData(scope, date);
   const stories = useMemo(() => data && periodStories(data, scope, dates[0]), [data, scope, dates]);
   const previewOverride = useMemo(() => (stress ? previewKeyboardOverride() : undefined), [stress]);
   const keyboardSource = useMemo<KeyAggregateSource | undefined>(() => {
@@ -145,6 +146,7 @@ export function ScreenTimeView() {
   </section>;
   const recording = screen || inputs;
   const detail = tab === 'apps';
+  const comparison = useScreenComparison(scope, dates[0], days, enabled && screen && tab === 'overview');
   const slot = scope + date;
   return <div className="device">
     <PageStatus>{stress ? '模拟预览' : !enabled ? '未开启' : (nativeError || error || failed || data?.mouseUnavailable || data?.keyboardUnavailable || data?.keymapUnavailable) ? '记录异常' : p.paused ? '已暂停' : recording ? '记录中' : '未选择记录项'}</PageStatus>
@@ -195,12 +197,19 @@ export function ScreenTimeView() {
         : <div className={'device-grid ' + (detail ? 'detail' : 'overview')}>
           {!detail && <section className="device-panel device-hero">
             <div>
-              <button disabled={!screen} onClick={() => setTab('apps')} className="inline-flex items-center gap-1 text-[13px] font-semibold">
-                <Monitor size={15}/>{dates.includes(today) ? scope === 'day' ? '今日' : names[scope] : '所选时段'}屏幕时间 {screen && <ChevronRight size={14}/>}
-              </button>
+              <div className="flex flex-wrap items-center gap-4">
+                <button disabled={!screen} onClick={() => setTab('apps')} className="inline-flex items-center gap-1 text-[13px] font-semibold">
+                  <Monitor size={15}/>{dates.includes(today) ? scope === 'day' ? '今日' : names[scope] : '所选时段'}屏幕时间 {screen && <ChevronRight size={14}/>}
+                </button>
+                {screen && data.seconds > 0 && <ScreenReport key={slot} dates={dates} scope={scope} data={data} comparison={comparison} preview={stress}/>}
+              </div>
               {screen ? <>
                 <div className="device-total num">{duration(data.seconds).split(' ').map((s, i) =>
                   i % 2 ? <small key={i}>{s}</small> : <span key={i}>{s}</span>)}</div>
+                {comparison && data.seconds > 0 && <p className="device-sub mb-1">
+                  <span className="font-medium text-[var(--accent-ink)]">{comparison.text}</span>
+                  {comparison.basis && ' · ' + comparison.basis}
+                </p>}
                 <p className="device-sub">{stories.captions.seconds}</p>
                 {scope !== 'day' && data.screenDays > 0 && <p className="device-sub">共 {data.screenDays} 天有记录 · 日均 {duration(Math.round(data.seconds / data.screenDays))}</p>}
               </> : <p className="device-sub mt-3">{p.screen ? '桌面端可查看前台应用用时' : '屏幕时间未开启'}</p>}

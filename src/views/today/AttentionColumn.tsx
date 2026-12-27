@@ -247,7 +247,12 @@ export function AttentionColumn({ health, tasks, todayStats, lookaheadDays, vari
           </div>
         ) : (
           <EmptyState icon={FolderKanban} className="py-4">
-            还没有推进中的项目。到「项目工作台」新建一个长期项目，或把「规划中」的项目切到「推进中」，它就会出现在这里。
+            {health.some(({ project }) => project.status === 'planned')
+              ? '把规划中的项目切到「推进中」，就能在这里查看提醒。'
+              : '新建项目后，阶段和交付提醒会出现在这里。'}
+            <button type="button" className="sg-link mt-2 flex items-center gap-1" onClick={() => jumpTo('projects')}>
+              项目工作台 <ArrowRight size={13} aria-hidden />
+            </button>
           </EmptyState>
         )}
       </motion.div>

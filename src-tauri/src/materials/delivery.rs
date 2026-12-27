@@ -60,7 +60,7 @@ fn check_key(hash: &str) -> Result<(), Failure> {
     Ok(())
 }
 
-fn checked_dir(dir: &Path) -> Result<(), Failure> {
+pub(super) fn checked_dir(dir: &Path) -> Result<(), Failure> {
     let meta = fs::symlink_metadata(dir)?;
     if !meta.is_dir() || is_link(&meta) {
         return Err(Failure::Outside);

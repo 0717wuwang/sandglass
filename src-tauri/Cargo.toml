@@ -1,6 +1,6 @@
 [package]
 name = "sandglass"
-version = "3.18.0"
+version = "3.21.0"
 description = "Sandglass — Local-first desktop execution, telemetry, and daily review workbench"
 authors = ["Sandglass"]
 edition = "2021"
@@ -19,6 +19,7 @@ csv = "1.4"
 roxmltree = "0.21"
 zip = { version = "9.1", default-features = false, features = ["deflate"] }
 getrandom = "0.4"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
 sha2 = "0.10"
@@ -28,6 +29,7 @@ tauri = { version = "2", features = ["tray-icon", "macos-private-api", "image-pn
 tauri-plugin-autostart = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-fs = "2"
+tauri-plugin-global-shortcut = "2"
 tauri-plugin-notification = "2"
 tauri-plugin-shell = "2"
 tauri-plugin-sql = { version = "2", features = ["sqlite"] }
@@ -52,7 +54,7 @@ png = "0.18"
 dunce = "1"
 tauri-plugin-opener = "2"
 tauri-plugin-single-instance = "2"
-windows = { version = "0.62", features = ["Data_Pdf", "Storage_Streams", "Win32_Graphics_DirectWrite", "Win32_System_WinRT", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_Threading", "Win32_Devices_HumanInterfaceDevice", "Win32_System_LibraryLoader", "Win32_UI_WindowsAndMessaging"] }
+windows = { version = "0.62", features = ["Data_Pdf", "Storage_Streams", "Win32_Graphics_DirectWrite", "Win32_System_WinRT", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_Threading", "Win32_Devices_HumanInterfaceDevice", "Win32_System_LibraryLoader", "Win32_System_SystemInformation", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
 
 [target.'cfg(windows)'.dev-dependencies]
 png = "0.18"

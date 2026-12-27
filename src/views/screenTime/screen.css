@@ -382,3 +382,11 @@
   .device-key,.device-bars button,.device-top-key,.device-ring circle { transition:none; }
   .device-key:hover,.device-key:active { transform:none; }
 }
+
+.screen-report { display:grid; grid-template-columns: minmax(0,1fr) 282px; min-height:0; overflow:auto; }
+.screen-report-preview { padding:20px; overflow:auto; background:var(--bg-elevated); }
+.screen-report-preview img { width:100%; box-shadow:var(--shadow-card); }
+@media (max-width: 640px) {
+  .screen-report { display:block; }
+  .screen-report-preview img { max-width:320px; margin:auto; }
+}

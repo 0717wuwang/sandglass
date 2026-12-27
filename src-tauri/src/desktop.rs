@@ -36,6 +36,53 @@ pub fn show_main_window(app: &AppHandle) {
     let _ = app.emit_to("main", crate::orb::MAIN_SHOWN_EVENT, ());
 }
 
+fn open_capture(app: &AppHandle) {
+    if crate::updater::handing_off() {
+        return;
+    }
+    if let Some(rect) = app
+        .tray_by_id("main-tray")
+        .and_then(|tray| tray.rect().ok().flatten())
+    {
+        show_popover(app, rect);
+    } else if let Some(panel) = app.get_webview_window("popover") {
+        // Windows 图标收在托盘溢出区时可能取不到位置。
+        let _ = panel.center();
+        let _ = panel.show();
+        let _ = panel.set_focus();
+        let _ = app.emit("sandglass:popover-opened", ());
+    } else {
+        return show_main_window(app);
+    }
+    let _ = app.emit_to("popover", "sandglass:popover-capture", ());
+}
+
+const CAPTURE_SHORTCUT: &str = "CmdOrCtrl+Shift+Space";
+
+#[tauri::command]
+pub fn set_capture_shortcut(window: tauri::WebviewWindow, enabled: bool) -> Result<(), String> {
+    use tauri_plugin_global_shortcut::{GlobalShortcut, ShortcutState};
+    if window.label() != "main" {
+        return Err("请在主窗口设置快捷键".into());
+    }
+    let shortcuts = window
+        .try_state::<GlobalShortcut<Wry>>()
+        .ok_or("快捷键不可用")?;
+    if shortcuts.is_registered(CAPTURE_SHORTCUT) == enabled {
+        return Ok(());
+    }
+    if enabled {
+        shortcuts.on_shortcut(CAPTURE_SHORTCUT, |app, _, event| {
+            if event.state == ShortcutState::Pressed {
+                open_capture(app);
+            }
+        })
+    } else {
+        shortcuts.unregister(CAPTURE_SHORTCUT)
+    }
+    .map_err(|e| e.to_string())
+}
+
 fn toggle_popover(app: &AppHandle, rect: Rect) {
     match app.get_webview_window("popover") {
         Some(popover) if popover.is_visible().unwrap_or(false) => {
@@ -238,19 +285,7 @@ pub fn setup_tray(app: &mut App) -> tauri::Result<()> {
         .on_menu_event(|app, event| match event.id().as_ref() {
             _ if crate::updater::handing_off() => {}
             "show" => show_main_window(app),
-            "capture" => {
-                // 菜单事件没有图标位置，向托盘要一次；拿不到就退回主窗口
-                let rect = app
-                    .tray_by_id("main-tray")
-                    .and_then(|tray| tray.rect().ok().flatten());
-                match rect {
-                    Some(rect) => {
-                        show_popover(app, rect);
-                        let _ = app.emit_to("popover", "sandglass:popover-capture", ());
-                    }
-                    None => show_main_window(app),
-                }
-            }
+            "capture" => open_capture(app),
             "hyperfocus" => {
                 show_main_window(app);
                 let _ = app.emit("sandglass:navigate", "hyperfocus");
@@ -418,6 +453,20 @@ pub fn handle_window_event(window: &tauri::Window, event: &WindowEvent) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn capture_shortcut_matches_platform_label() {
+        use tauri_plugin_global_shortcut::{Code, Modifiers, Shortcut};
+        let primary = if cfg!(target_os = "macos") {
+            Modifiers::SUPER
+        } else {
+            Modifiers::CONTROL
+        };
+        assert_eq!(
+            CAPTURE_SHORTCUT.parse::<Shortcut>().unwrap(),
+            Shortcut::new(Some(primary | Modifiers::SHIFT), Code::Space)
+        );
+    }
 
     #[test]
     fn panel_fits_top_bottom_and_small_secondary_work_areas() {

@@ -56,10 +56,9 @@ export function ProjectSidebar({
   if (selectedArchived && !showArchived) setShowArchived(true);
 
   useEffect(() => {
-    if (!selectedId || collapsed) return;
-    const row = listRef.current?.querySelector<HTMLElement>(`[data-prow="${CSS.escape(selectedId)}"]`);
+    const row = listRef.current?.querySelector<HTMLElement>('[aria-current="true"]');
     row?.scrollIntoView({ block: 'nearest' });
-  }, [selectedId, collapsed]);
+  }, [selectedId, shownCollapsed, selectedArchived]);
 
   const handle = (
     <ResizeHandle
@@ -103,7 +102,7 @@ export function ProjectSidebar({
           <button type="button" onClick={() => onCollapsedChange(false)} title="展开项目侧栏" aria-label="展开项目侧栏" className={iconBtn}>
             <PanelLeftOpen size={15} />
           </button>
-          <div className="flex min-h-0 flex-1 flex-col items-center gap-0.5 overflow-y-auto overscroll-contain pt-1">
+          <div ref={listRef} className="flex min-h-0 flex-1 flex-col items-center gap-0.5 overflow-y-auto overscroll-contain pt-1">
             {railItems.map((h) => {
               const selected = h.project.id === selectedId;
               return (

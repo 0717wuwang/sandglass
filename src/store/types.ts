@@ -354,6 +354,7 @@ export interface FocusActions {
   /** 设为专注目标：空闲时只切换目标；进行中会保存当前一轮并为新目标开始计时 */
   setFocusTarget: (taskId: string) => Promise<void>;
   logDistraction: (reason: string) => Promise<void>;
+  reviewIdle: (startedAt: number, seconds: number, finished: boolean, choice: import('../platform/idleReminder').IdleChoice) => Promise<void>;
   finishFocusSession: (markTaskDone?: boolean, toggle?: TaskActions['toggleTaskDone']) => Promise<void>;
   completeFocusedTask: (taskId: string) => Promise<void>;
   resetFocusTimer: () => Promise<void>;

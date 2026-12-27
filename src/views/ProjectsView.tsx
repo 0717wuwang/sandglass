@@ -156,7 +156,7 @@ export function ProjectsView() {
     <>
       {!activeProject || !activeHealth ? (
         <EmptyState icon={FolderKanban} center className="py-20">
-          还没有项目。一个长期目标（一篇论文、一次交付、一门课）就是一条项目轨道。
+          从一个长期目标开始，比如写一篇论文或完成一门课。
           <button
             type="button"
             onClick={() => setShowCreateProject(true)}
@@ -244,7 +244,7 @@ export function ProjectsView() {
           )}
         </PageTitle>
       )}
-      {activeProject?.status !== 'done' && <PageAction>
+      {activeProject && activeProject.status !== 'done' && <PageAction>
         <PageActionButton icon={Plus} label="新建任务" onClick={() => openTaskDialog()} />
       </PageAction>}
       {sidebarMode ? (

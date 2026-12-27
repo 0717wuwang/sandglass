@@ -3,6 +3,7 @@ pub mod delivery;
 mod directory;
 pub mod map;
 mod media;
+pub mod note_images;
 mod office;
 #[cfg(target_os = "macos")]
 mod pdf;
