@@ -1,6 +1,7 @@
 import { copyImpact, offerCopyCleanup } from './deliveryCopies';
 import { EMPTY_WORK_CONTEXT } from './projectHandoff';
 import { reverseSchedule } from './schedule';
+import { relocatedProjects } from '../domain/localMaterials';
 import type { ScheduleData } from '../domain/schedule';
 import { activitySetter } from './activity';
 import { normalizeSnapshot, sandglassRepository } from '../data/repository';
@@ -270,6 +271,31 @@ export function createPersistence(set: SetStore, get: GetStore) {
   }
 
   const actions: PersistenceActions = {
+    relocateMaterials: moves => withOutbox(async () => {
+      if (!moves.length) return;
+      if (isPopoverWriter()) throw new Error('请在主窗口重新定位资料');
+      const before = get().projects;
+      const next = relocatedProjects(before, moves);
+      try {
+        await backupService.safety('relocate', await snapshotForBackup(get));
+      } catch {
+        throw new Error('无法保存操作前备份，已取消更新');
+      }
+      if (get().projects !== before) throw new Error('项目已变化，请重新检查');
+      set({ projects: next });
+      try {
+        await get().persist();
+        await get().flushPersist(true);
+      } catch (error) {
+        const restore = new Map(next.map((p, i) => [p.localPaths, before[i]]));
+        set(s => ({ projects: s.projects.map(p => {
+          const old = restore.get(p.localPaths);
+          if (!old || old.localPaths === p.localPaths) return p;
+          return next.includes(p) ? old : { ...p, localPaths: old.localPaths };
+        }) }));
+        throw error;
+      }
+    }),
     saveSchedule: async (edit, done, drag) => {
       const undo = await commitSchedule(edit, drag);
       if (!done) return;

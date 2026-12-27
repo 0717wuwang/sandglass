@@ -17,8 +17,8 @@ export function duration(seconds: number) {
   const m = Math.floor(seconds / 60);
   return (m >= 60 ? Math.floor(m / 60) + ' 小时' : '') + (m % 60 ? (m >= 60 ? ' ' : '') + m % 60 + ' 分' : '');
 }
-export function dateList(scope: Scope, date: string) {
-  if (scope === 'week') return getWeekDates(date);
+export function dateList(scope: Scope, date: string, endDay = 0) {
+  if (scope === 'week') return getWeekDates(date, endDay);
   if (scope === 'month') return getMonthGrid(date).filter(d => d.inMonth).map(d => d.date);
   return [date];
 }

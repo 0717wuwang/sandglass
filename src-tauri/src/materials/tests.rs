@@ -15,6 +15,46 @@ impl Drop for Scratch {
 }
 
 #[test]
+fn relocation_matches_only_the_requested_relative_file_or_folder() {
+    let d = Scratch::new();
+    let folder = d.0.join("报告");
+    fs::create_dir(&folder).unwrap();
+    fs::write(folder.join("图.jpg"), b"test").unwrap();
+    assert!(matches!(
+        match_location(&d.0, ""),
+        LocationMatch::Found { folder: true, .. }
+    ));
+    assert!(matches!(
+        match_location(&d.0, "报告/图.jpg"),
+        LocationMatch::Found { folder: false, .. }
+    ));
+    assert!(matches!(
+        match_location(&d.0, "报告"),
+        LocationMatch::Found { folder: true, .. }
+    ));
+    assert!(matches!(
+        match_location(&d.0, "图.jpg"),
+        LocationMatch::Missing
+    ));
+    assert!(matches!(
+        match_location(&d.0, "../图.jpg"),
+        LocationMatch::Unavailable
+    ));
+    assert!(matches!(
+        match_location(&d.0, folder.to_str().unwrap()),
+        LocationMatch::Unavailable
+    ));
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(&folder, d.0.join("链接")).unwrap();
+        assert!(matches!(
+            match_location(&d.0, "链接/图.jpg"),
+            LocationMatch::Unavailable
+        ));
+    }
+}
+
+#[test]
 fn only_current_binding_of_the_selected_project_is_accepted() {
     let d = Scratch::new();
     let path = d.0.join("资料 %20.db");

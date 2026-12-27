@@ -163,6 +163,7 @@ function staleTodoIds(tasks: Task[], now = Date.now()) {
 
 export function normalizeSnapshot(snapshot: RawSnapshot): SandglassSnapshot {
   const rawSettings: Partial<AppSettings> = snapshot.settings ?? {};
+  const endDay = rawSettings.weeklyReportEndDay;
   const motif: string | undefined = rawSettings.motif;
   const migrateCatalog = (rawSettings.projectCatalogVersion ?? 0) < PROJECT_CATALOG_VERSION;
   const theme = motif === 'ink' ? 'forest' : MOTIF_LIST.find(m => m.key === motif)?.key ?? DEFAULT_SETTINGS.motif;
@@ -215,6 +216,8 @@ export function normalizeSnapshot(snapshot: RawSnapshot): SandglassSnapshot {
     settings: {
       ...DEFAULT_SETTINGS,
       ...rawSettings,
+      weeklyReportEndDay: typeof endDay === 'number' && Number.isInteger(endDay) && endDay >= 0 && endDay <= 6
+        ? endDay : DEFAULT_SETTINGS.weeklyReportEndDay,
       // 3.0 试用版的墨稿由松林替代。未知主题回到默认，避免旧快照导致启动失败。
       motif: theme,
       soundMode,

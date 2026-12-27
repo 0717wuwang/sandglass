@@ -234,7 +234,7 @@ export function getTask(s: SandglassSnapshot, taskId: string, now = new Date()) 
   return {
     ...taskBrief(t, projects, today),
     notes: t.notes || null,
-    subtaskList: t.subtasks.map((x) => ({ title: x.title, done: x.done })),
+    subtaskList: t.subtasks.map(({ id, title, done }) => ({ id, title, done })),
     phaseDates: ms ? { start: ms.startDate, end: ms.date, overdueDays: phaseOverdueDays(ms, today) || undefined } : undefined,
     deliverable: deliverable ? { id: deliverable.id, title: deliverable.title, status: deliverable.status } : null,
     actualMinutes: t.actualMinutes || undefined,
@@ -407,7 +407,7 @@ export function getNote(s: SandglassSnapshot, noteId: string) {
 export function getReport(s: SandglassSnapshot, a: Record<string, unknown>, now = new Date()) {
   const today = todayIso(now);
   if (a.kind === 'week') {
-    const start = weekStartOf(date(a.week_start, 'week_start') ?? today);
+    const start = weekStartOf(date(a.week_start, 'week_start') ?? today, s.settings.weeklyReportEndDay);
     const r = computeWeeklyReport(s, start, today);
     return { kind: 'week', weekStart: r.weekStart, markdown: weeklyReportMarkdown(r, { mood: s.settings.weeklyReportMood }) };
   }

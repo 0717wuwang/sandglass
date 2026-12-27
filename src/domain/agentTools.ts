@@ -90,7 +90,7 @@ export const AGENT_TOOLS: AgentTool[] = [
     name: 'get_report',
     write: false,
     description:
-      '取流沙按数据生成的汇报 Markdown：kind=week 是某一周的周报（默认本周），kind=project 是项目汇报（给 phase_id 就是阶段汇报）。用户要「写成能发给导师 / 客户的文字」时先取这个，只用里面的事实改写。',
+      '取流沙按数据生成的汇报 Markdown：kind=week 按复盘里设置的截止日生成周报（默认本周），kind=project 是项目汇报（给 phase_id 就是阶段汇报）。用户要「写成能发给导师 / 客户的文字」时先取这个，只用里面的事实改写。',
     inputSchema: obj(
       { kind: e(['week', 'project'], '周报或项目 / 阶段汇报'), week_start: s('那一周里的任意一天 YYYY-MM-DD'), project_id: s('项目 id 或名称'), phase_id: s('阶段 id 或名称'), include_links: b('项目或阶段汇报附上网页链接，默认只列名称') },
       ['kind'],
@@ -144,8 +144,23 @@ export const AGENT_TOOLS: AgentTool[] = [
   {
     name: 'complete_task',
     write: true,
-    description: `把一个任务标为完成${RUNNING}。`,
+    description: `把主任务标为完成，保留子步骤原状态。有未完成的步骤时会返回提示，确认做完后可用 update_subtask 补勾${RUNNING}。`,
     inputSchema: obj({ task_id: s('任务 id') }, ['task_id']),
+  },
+  {
+    name: 'claim_task',
+    write: true,
+    description: `接取任务：把任务调整为进行中；可在计时器空闲时同时开始一轮专注，已有计时会保留${RUNNING}。`,
+    inputSchema: obj({ task_id: s('任务 id'), start_focus: b('是否同时开始一轮专注') }, ['task_id']),
+  },
+  {
+    name: 'reopen_task',
+    write: true,
+    description: `重新开启一个已完成的任务，默认回到进行中；可指定待开始 / 进行中 / 待验收${RUNNING}。`,
+    inputSchema: obj({
+      task_id: s('任务 id'),
+      board_status: e(['todo', 'doing', 'review'], '重新开启后的状态，默认 doing'),
+    }, ['task_id']),
   },
   {
     name: 'delete_task',
@@ -159,6 +174,13 @@ export const AGENT_TOOLS: AgentTool[] = [
     description:
       `给任务追加子步骤（1–8 条，和已有的重名会跳过）。拆任务时拆成 3–5 步：第一步 10 分钟内就能动手、不用先做决定或等别人；每步动词开头、做完有看得见的产出${RUNNING}。`,
     inputSchema: obj({ task_id: s('任务 id'), steps: { type: 'array', items: { type: 'string' }, description: '子步骤，按执行顺序' } }, ['task_id', 'steps']),
+  },
+  {
+    name: 'update_subtask',
+    write: true,
+    description: `勾选或取消勾选一个子步骤，已完成的任务也可修正，不改变主任务状态${RUNNING}。`,
+    inputSchema: obj({ task_id: s('任务 id'), subtask_id: s('get_task 返回的 subtaskList 中的 id'), done: b('是否已完成') },
+      ['task_id', 'subtask_id', 'done']),
   },
   {
     name: 'log_unplanned',
@@ -332,5 +354,6 @@ export const AGENT_INSTRUCTIONS = [
   '6. 写汇报：先 get_report 取 Markdown，只用里面的事实，不编数字、不替用户承诺材料里没有的计划。',
   '7. 停手现场（update_project 的 resume_note）：一两句话，先说停在哪、结论是什么，再说下次回来的第一个具体动作。',
   '8. 删除任务、归档项目或修改跨项目共享的资料位置时，可能返回 pending；等用户在流沙处理确认框，不要重复提交。',
+  '9. 接取任务用 claim_task。完成前用 get_task 核对子步骤，按实际进度用 update_subtask 更新。已完成的任务也可以修正子步骤，确实要恢复主任务时才用 reopen_task。',
   '写操作需要流沙正在运行并打开了「本地 Agent 接口」；流沙没开时只能读最近一次保存的数据。',
 ].join('\n');

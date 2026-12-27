@@ -15,7 +15,7 @@ import { isManualSession, phaseTaskCounts } from '../domain/telemetry';
 import { EMOTIONS, MOOD_LABELS, reviewWritten } from '../domain/dailyReview';
 import { formatHoursShort, getWeekDates, isoDateOfTs, isoWeekNumber, parseIsoDate, shiftIso, todayIso } from './date';
 
-/** 周报按自然周（周一到周日）统计 */
+/** 周报从指定起始日连续统计七天 */
 export interface WeeklyReportInput {
   projects: Project[];
   tasks: Task[];
@@ -72,8 +72,8 @@ export interface WeeklyReport {
 const inWeek = (day: string, start: string, end: string) => day >= start && day <= end;
 const reviewHasText = (r: DailyReview) => [r.winNote, r.blockerNote, r.nextStepNote].some((s) => s.trim());
 
-/** 给定日期所在周的周一 */
-export const weekStartOf = (iso: string) => getWeekDates(iso)[0];
+/** 报告周期包含截止日，默认周一到周日。 */
+export const weekStartOf = (iso: string, endDay = 0) => getWeekDates(iso, endDay)[0];
 
 export function computeWeeklyReport(input: WeeklyReportInput, weekStart: string, today = todayIso()): WeeklyReport {
   const { projects, tasks, focusSessions, notes, dailyReviews, dayGrades } = input;
@@ -184,7 +184,7 @@ export function computeWeeklyReport(input: WeeklyReportInput, weekStart: string,
   return {
     weekStart,
     weekEnd,
-    weekNumber: isoWeekNumber(parseIsoDate(weekStart)),
+    weekNumber: isoWeekNumber(parseIsoDate(weekEnd)),
     focusMinutes: weekSessions.reduce((acc, s) => acc + s.durationMinutes, 0),
     manualMinutes: weekSessions.reduce((acc, s) => acc + (isManualSession(s) ? s.durationMinutes : 0), 0),
     prevFocusMinutes,

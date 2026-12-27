@@ -14,21 +14,24 @@ import {
   parseAddPhase,
   parseAddSubtasks,
   parseAddTask,
+  parseClaimTask,
   parseCompleteTask,
   parseCreateProject,
   parseDeleteTask,
   parseFocus,
   parseLogUnplanned,
+  parseReopenTask,
   parseUpdateDeliverable,
   parseUpdatePhase,
   parseUpdateProject,
+  parseUpdateSubtask,
   parseUpdateTask,
   parseWriteNote,
   parseWriteReview,
 } from '../domain/agentWrite';
 import { waitersOf } from '../domain/waiting';
 import { phaseName } from '../domain/phase';
-import type { SandglassSnapshot } from '../domain/types';
+import type { SandglassSnapshot, TimerSnapshot } from '../domain/types';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { isTauriRuntime } from '../data/repository';
 import { activity, agentLabel } from '../domain/activity';
@@ -111,6 +114,17 @@ function assertAgentAccess(context?: AgentRequestContext) {
   }
 }
 
+async function recordAgentTimer(snap: SandglassSnapshot, agent: string, before: TimerSnapshot, after: TimerSnapshot, taskId: string | null) {
+  if (before.revision === after.revision) return;
+  const label = (v: TimerSnapshot) => v.running ? '计时中' : timerIsActive(v) ? '已暂停' : '已结束';
+  const task = snap.tasks.find(x => x.id === taskId);
+  const row = activity({ agent, object: 'focus', objectId: task?.id ?? 'focus', title: task?.title ?? '自由专注',
+    projectId: task?.projectId ?? null, phaseId: task?.milestoneId ?? null, action: 'edit',
+    changes: [{ field: '专注', before: label(before), after: label(after) }] });
+  useSandglassStore.setState(s => ({ pendingActivity: [row, ...s.pendingActivity] }));
+  await store().persist();
+}
+
 async function runAgentWrite(snap: SandglassSnapshot, method: string, args: Record<string, unknown>, agent: string) {
   const write = store().agentActions(agent);
   switch (method) {
@@ -129,9 +143,43 @@ async function runAgentWrite(snap: SandglassSnapshot, method: string, args: Reco
     }
     case 'complete_task': {
       const t = parseCompleteTask(snap, args);
-      if (t.done) return { id: t.id, title: t.title, alreadyDone: true };
-      await write.toggleTaskDone(t.id);
-      return { id: t.id, title: t.title, done: true };
+      if (!t.done) await write.toggleTaskDone(t.id);
+      const remaining = t.subtasks.filter(step => !step.done);
+      return { id: t.id, title: t.title, done: true, alreadyDone: t.done || undefined,
+        warning: remaining.length ? `主任务已完成，还有 ${remaining.length} 个未完成的子步骤：${remaining.map(step => step.title).join('、')}` : undefined };
+    }
+    case 'claim_task': {
+      const { task, startFocus } = parseClaimTask(snap, args);
+      if (task.boardStatus !== 'doing') await write.updateTask(task.id, { boardStatus: 'doing' });
+      const timer = store().timer;
+      const busy = timerIsActive(timer);
+      if (startFocus && !busy) {
+        await store().startFocus(task.id, undefined, undefined, timer.revision);
+      }
+      const current = store().timer;
+      const focusStarted = startFocus && !busy && current.running && current.taskId === task.id;
+      if (focusStarted) await recordAgentTimer(snap, agent, timer, current, task.id);
+      const warning = startFocus && !focusStarted
+        ? busy ? '已保留原有计时，没有启动新一轮专注' : '未能启动专注，请检查计时器和任务状态'
+        : undefined;
+      say(`接取了任务「${task.title}」${warning ? ' · ' + warning : ''}`);
+      return { id: task.id, title: task.title, boardStatus: 'doing', focusStarted, warning };
+    }
+    case 'reopen_task': {
+      const { task, boardStatus } = parseReopenTask(snap, args);
+      await write.updateTask(task.id, { boardStatus });
+      say(`重新开启了任务「${task.title}」`);
+      return { id: task.id, title: task.title, boardStatus, done: false };
+    }
+    case 'update_subtask': {
+      const { task, step, done } = parseUpdateSubtask(snap, args);
+      if (step.done !== done) {
+        await write.toggleSubtask(task.id, step.id);
+        say(`${done ? '完成' : '重开'}了子步骤「${step.title}」`);
+      }
+      const steps = store().tasks.find(t => t.id === task.id)!.subtasks;
+      return { id: task.id, subtask: { id: step.id, title: step.title, done },
+        progress: `${steps.filter(s => s.done).length}/${steps.length}` };
     }
     case 'delete_task': {
       const t = parseDeleteTask(snap, args);
@@ -255,15 +303,7 @@ async function runAgentWrite(snap: SandglassSnapshot, method: string, args: Reco
         await store().finishFocusSession(f.markDone, write.toggleTaskDone);
       }
       const t = store().timer;
-      const label = (v: typeof t) => v.running ? '计时中' : timerIsActive(v) ? '已暂停' : '已结束';
-      if (timer.revision !== t.revision) {
-        const task = snap.tasks.find(x => x.id === (f.action === 'start' ? t.taskId : timer.taskId));
-        const row = activity({ agent, object: 'focus', objectId: task?.id ?? 'focus', title: task?.title ?? '自由专注',
-          projectId: task?.projectId ?? null, phaseId: task?.milestoneId ?? null, action: 'edit',
-          changes: [{ field: '专注', before: label(timer), after: label(t) }] });
-        useSandglassStore.setState(s => ({ pendingActivity: [row, ...s.pendingActivity] }));
-        await store().persist();
-      }
+      await recordAgentTimer(snap, agent, timer, t, f.action === 'start' ? t.taskId : timer.taskId);
       return { action: f.action, state: t.running ? 'running' : timerIsActive(t) ? 'paused' : 'idle', taskId: t.taskId };
     }
   }

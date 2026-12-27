@@ -11,7 +11,9 @@ export function DeviceSummary(props: Props) {
 }
 
 function Summary({ scope, date, place }: Props) {
-  const { data } = useDeviceData(scope, date);
+  const endDay = useSandglassStore(s => s.settings.weeklyReportEndDay);
+  const reportEndDay = scope === 'week' && place === 'review' ? endDay : 0;
+  const { data } = useDeviceData(scope, date, reportEndDay);
   if (!data) return null;
   const items = [
     data.seconds ? '屏幕 ' + duration(data.seconds) : '',
@@ -23,6 +25,7 @@ function Summary({ scope, date, place }: Props) {
   if (!items.length) return null;
   const compare = place === 'review' && data.seconds > 0 && data.focus > 0;
   return <button className={'flex w-full items-center gap-2 rounded-[var(--radius-lg)] border border-[var(--hairline)] bg-[var(--bg-surface)] px-4 py-3 text-left text-xs text-[var(--ink-secondary)] hover:bg-[var(--bg-elevated)] ' + (place === 'home' ? 'mt-4' : '')}
+    title={reportEndDay ? '打开屏幕时间，按周一至周日查看' : undefined}
     onClick={() => {
       useDevice.setState({ range: { scope, date } });
       useSandglassStore.getState().jumpTo('screen');

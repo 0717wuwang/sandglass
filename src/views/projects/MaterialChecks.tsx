@@ -10,6 +10,7 @@ import type { LocalResource, Project } from '../../domain/types';
 import { checkBinding, remember, type Check } from '../../platform/materialChecks';
 import { useSandglassStore } from '../../store/useSandglassStore';
 import { relocateLocalResource } from './shared';
+import { RelocateMaterials } from './RelocateMaterials';
 
 type Entry = { project: Project; item: LocalResource; result: Check };
 
@@ -60,12 +61,14 @@ export function MaterialChecks({ projectId, onClose }: { projectId: string; onCl
   const [limit, setLimit] = useState(40);
   const [attempt, setAttempt] = useState(0);
   const [rows, setRows] = useState<Entry[]>([]);
+  const [relocating, setRelocating] = useState(false);
   const [notice, setNotice] = useState('');
   const [pending, setPending] = useState(true);
   const close = useRef<HTMLButtonElement>(null);
   const refresh = () => setAttempt(n => n + 1);
-  useEffect(() => { close.current?.focus({ preventScroll: true }); }, []);
+  useEffect(() => { close.current?.focus({ preventScroll: true }); }, [relocating]);
   useEffect(() => {
+    if (relocating) return;
     const controller = new AbortController();
     const { signal } = controller;
     let running = false;
@@ -109,10 +112,12 @@ export function MaterialChecks({ projectId, onClose }: { projectId: string; onCl
     }
     window.addEventListener('focus', resume);
     return () => { controller.abort(); window.clearTimeout(timer); window.removeEventListener('focus', resume); };
-  }, [scope, projectId, projects, attempt]);
+  }, [scope, projectId, projects, attempt, relocating]);
 
   const issues = rows.filter(r => r.result.status !== 'ok');
   const shown = issuesOnly ? issues : rows;
+  const missing = issues.filter(r => r.result.status === 'missing' || r.result.status === 'unavailable');
+  if (relocating) return createPortal(<RelocateMaterials entries={missing} onBack={() => setRelocating(false)} />, document.body);
   return createPortal(<Dialog open containFocus size="lg" ariaLabel="检查本地资料" onClose={onClose}>
     <div className="flex items-center justify-between gap-2 px-5 pt-4">
       <h3 className="text-base font-semibold">检查本地资料</h3>
@@ -121,6 +126,9 @@ export function MaterialChecks({ projectId, onClose }: { projectId: string; onCl
     <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3">
       <Segmented label="检查范围" value={scope} onChange={setScope}
         options={[{ key: 'project', label: '本项目' }, { key: 'all', label: '全部项目' }]} />
+      {!pending && !notice && missing.length > 0 && <button type="button" className="sg-link ml-auto text-xs" onClick={() => setRelocating(true)}>
+        批量重新定位
+      </button>}
       <button type="button" className="sg-link inline-flex items-center gap-1 text-xs" disabled={pending} onClick={refresh}>
         <RefreshCw size={13} className={pending ? 'motion-safe:animate-spin' : ''} />重新检查</button>
     </div>

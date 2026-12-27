@@ -336,20 +336,8 @@ export function createTaskActions(set: SetStore, get: GetStore, commitOp: Persis
     },
 
     toggleSubtask: async (taskId, subtaskId) => {
-      set((s) => ({
-        tasks: s.tasks.map((t) =>
-          t.id === taskId
-            ? {
-                ...t,
-                subtasks: t.subtasks.map((st) =>
-                  st.id === subtaskId ? { ...st, done: !st.done } : st,
-                ),
-                updatedAt: Date.now(),
-              }
-            : t,
-        ),
-      }));
-      await get().persist();
+      const step = get().tasks.find(t => t.id === taskId)?.subtasks.find(s => s.id === subtaskId);
+      if (step) await commitOp({ kind: 'task.subtask', taskId, subtaskId, done: !step.done });
     },
 
     breakdownTaskQuick: async (taskId) => {

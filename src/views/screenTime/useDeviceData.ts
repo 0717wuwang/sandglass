@@ -7,12 +7,12 @@ import { dateList, summarize, type Scope } from './model';
 import { compareScreen, previousDates, screenHistory } from './compare';
 import { previewDeviceDays } from './previewData';
 
-export function useDeviceData(scope: Scope, date: string) {
+export function useDeviceData(scope: Scope, date: string, endDay = 0) {
   const prefs = useDevice(s => s.prefs);
   const revision = useDevice(s => s.revision);
   const sessions = useSandglassStore(s => s.focusSessions);
   const stress = isStressPreview();
-  const dates = useMemo(() => dateList(scope, date), [scope, date]);
+  const dates = useMemo(() => dateList(scope, date, endDay), [scope, date, endDay]);
   const [result, setResult] = useState<{ id: string[]; prefs: typeof prefs; revision: number; days?: DeviceDay[] }>();
   useEffect(() => {
     if (stress || !prefs.enabled) return;

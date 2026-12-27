@@ -82,6 +82,7 @@ pub fn run() {
             materials::delivery::backup::unused_copies,
             materials::delivery::backup::clean_copies,
             materials::map::file_map_roots,
+            materials::match_material_paths,
             materials::inspect_material,
             materials::material_content,
             materials::note_images::save_note_image,

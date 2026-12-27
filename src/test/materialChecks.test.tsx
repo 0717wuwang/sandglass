@@ -2,8 +2,10 @@ import { readFileSync } from 'node:fs';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createSeedSnapshot } from '../data/seed';
+import { relativeBindings, relocationRoots } from '../domain/localMaterials';
 import type { Project } from '../domain/types';
 import { desktopBridge } from '../platform/desktop';
+import { backupService } from '../platform/backupService';
 import { checkBinding, compareProbe, type Probe } from '../platform/materialChecks';
 import { useSandglassStore as store } from '../store/useSandglassStore';
 import { MaterialChecks } from '../views/projects/MaterialChecks';
@@ -148,6 +150,112 @@ it('重新定位先列出受影响的项目与交付物，取消不写，确认�
   await waitFor(() => expect(store.getState().projects[0].localPaths[0]).toEqual({ ...item, path: '/new.xlsx' }));
   expect(store.getState().projects[0].deliverables).toBe(project.deliverables);
   expect(store.getState().projects[1]).toBe(other);
+});
+
+it('旧盘根目录可直接映射，网络路径只在选定共享目录下匹配', () => {
+  const entries = ['e:\\', 'E:\\数据.xlsx', '\\\\nas\\资料\\甲.xlsx', '\\\\nas\\资料库\\乙.xlsx'].map(
+    (path, i) => ({ project, item: { ...item, id: String(i), path, kind: i ? 'file' as const : 'folder' as const } }));
+  expect(relocationRoots(entries)).toEqual([['E:/', 2], ['//nas/资料库', 1], ['//nas/资料', 1]]);
+  expect(relativeBindings(entries, 'E:/').map(row => row.relative)).toEqual(['', '数据.xlsx']);
+  expect(relativeBindings(entries, '//nas/资料').map(row => row.relative)).toEqual(['甲.xlsx']);
+});
+
+it('换机按原目录匹配，同名但目录不同的文件不混用。先预览，备份后一次更新，保留交付记录', async () => {
+  const old = { ...project, localPaths: [
+    { ...item, path: 'E:\\资料\\甲\\数据.xlsx' },
+    { ...item, id: 'lost', path: 'E:\\资料\\乙\\数据.xlsx' },
+    { ...item, id: 'folder', kind: 'folder' as const, path: 'E:\\资料\\丙' },
+    { ...item, id: 'taken', path: 'E:\\资料\\文件' },
+    { ...item, id: 'outside', path: 'E:\\资料库\\文件' },
+    { ...item, id: 'existing', path: '/新/文件' },
+  ] };
+  store.setState({ projects: [old, other] });
+  invoke.mockImplementation(async (cmd, args) => {
+    if (cmd === 'probe_material') {
+      if (args.target.root.startsWith('/新/')) return initial;
+      throw 'missing';
+    }
+    expect(cmd).toBe('match_material_paths');
+    expect(args.root).toBe('/新');
+    return args.relatives.map((path: string) => path.startsWith('乙') ? { status: 'missing' } :
+      { status: 'found', path: '/新/' + path, folder: path === '丙' });
+  });
+  const backup = vi.spyOn(backupService, 'safety').mockResolvedValue();
+  vi.spyOn(desktopBridge, 'pickLocalPath').mockResolvedValue('/新');
+  render(<MaterialChecks projectId={old.id} onClose={vi.fn()} />);
+  await click('批量重新定位');
+  fireEvent.click(screen.getByRole('combobox', { name: '原目录' }));
+  fireEvent.click(screen.getByRole('option', { name: /^E:\/资料\s/ }));
+  await act(async () => { fireEvent.click(screen.getByText('选择新目录并预览')); });
+  await waitFor(() => {
+    expect(screen.getByText('没有找到')).toBeVisible();
+    expect(screen.getByText('项目内已有此位置')).toBeVisible();
+  });
+  expect(store.getState().projects[0]).toBe(old);
+  expect(backup).not.toHaveBeenCalled();
+  await act(async () => { fireEvent.click(screen.getByText('更新 2 项')); });
+  await waitFor(() => expect(store.getState().projects[0].localPaths[0].path).toBe('/新/甲/数据.xlsx'));
+  expect(backup).toHaveBeenCalledWith('relocate', expect.objectContaining({ projects: [old, other] }));
+  expect(store.getState().projects[0].localPaths.slice(1).map(m => m.path)).toEqual([
+    'E:\\资料\\乙\\数据.xlsx', '/新/丙', ...old.localPaths.slice(3).map(m => m.path),
+  ]);
+  expect(store.getState().projects[0].deliverables).toBe(project.deliverables);
+  expect(store.getState().projects[1]).toBe(other);
+  expect(store.getState().persist).toHaveBeenCalledTimes(1);
+});
+
+it('重新定位核对两个项目的引用，备份失败、保存失败和过期预览都不改原路径', async () => {
+  const backup = vi.spyOn(backupService, 'safety').mockRejectedValueOnce(new Error('空间不足')).mockResolvedValue();
+  const moves = [
+    { project, item, path: '/新/论文.xlsx' },
+    { project: other, item: other.localPaths[0], path: '/新/投稿.xlsx' },
+  ];
+  const apply = () => store.getState().relocateMaterials(moves);
+  await expect(apply()).rejects.toThrow('备份');
+  expect(store.getState().projects).toEqual([project, other]);
+  expect(store.getState().persist).not.toHaveBeenCalled();
+  vi.mocked(store.getState().flushPersist).mockRejectedValueOnce(new Error('保存失败'));
+  await expect(apply()).rejects.toThrow('保存失败');
+  expect(store.getState().projects).toEqual([project, other]);
+  backup.mockImplementationOnce(async () => {
+    store.setState({ projects: [project, { ...other, title: '刚改名' }] });
+  });
+  await expect(apply()).rejects.toThrow('项目已变化');
+  expect(store.getState().projects[1].title).toBe('刚改名');
+  await expect(apply()).rejects.toThrow('项目已变化');
+  expect(store.getState().projects[0]).toBe(project);
+});
+
+it('取消预览或确认前文件消失、类型变化都不会批量改绑', async () => {
+  store.setState({ projects: [project] });
+  const pick = vi.spyOn(desktopBridge, 'pickLocalPath').mockResolvedValue('/新');
+  const match = { status: 'found', path: '/新/数据.xlsx', folder: false };
+  invoke.mockImplementation(async (cmd) => {
+    if (cmd === 'probe_material') throw 'missing';
+    return [match];
+  });
+  render(<MaterialChecks projectId={project.id} onClose={vi.fn()} />);
+  await click('批量重新定位');
+  const choose = () => act(async () => { fireEvent.click(screen.getByText('选择新目录并预览')); });
+  await choose();
+  fireEvent.click(screen.getByText('返回检查'));
+  expect(store.getState().projects[0]).toBe(project);
+  await click('批量重新定位');
+  await choose();
+  fireEvent.click(screen.getByRole('checkbox'));
+  expect(screen.getByText('更新 0 项')).toBeDisabled();
+  fireEvent.click(screen.getByRole('checkbox'));
+  invoke.mockResolvedValueOnce([{ status: 'missing' }]);
+  await act(async () => { fireEvent.click(screen.getByText('更新 1 项')); });
+  expect(screen.getByRole('alert')).toHaveTextContent('新位置有变化');
+  await choose();
+  match.folder = true;
+  await act(async () => { fireEvent.click(screen.getByText('更新 1 项')); });
+  expect(screen.getByRole('alert')).toHaveTextContent('新位置有变化');
+  await choose();
+  await waitFor(() => expect(screen.getByText('文件类型不符')).toBeVisible());
+  expect(pick).toHaveBeenCalledTimes(4);
+  expect(store.getState().persist).not.toHaveBeenCalled();
 });
 
 it('关闭窗口后晚到的结果不建立比对基准', async () => {

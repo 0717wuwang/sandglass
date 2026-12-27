@@ -25,7 +25,8 @@ export type ProjectWork = ReturnType<typeof projectWork>;
 /** 阶段、任务和交付分别统计。等待方只统计在自己的项目，关联或共用材料不会传递阻塞。 */
 export function projectWork(project: Project, tasks: Task[], projects: Project[]) {
   const all = counts();
-  const phases = new Map(project.milestones.map(m => [m.id, { ...counts(), items: [] as Deliverable[] }]));
+  const phases = new Map(project.milestones.map(m => [m.id, { ...counts(), items: [] as Deliverable[], standalone: [] as Task[] }]));
+  const unphased: Task[] = [];
   const deliveries = new Map<string, Task[]>();
   const blocked = new Set<string>();
   const seen = new Set<string>();
@@ -44,10 +45,13 @@ export function projectWork(project: Project, tasks: Task[], projects: Project[]
   for (const t of tasks) {
     if (t.projectId !== project.id || seen.has(t.id)) continue;
     seen.add(t.id);
-    if (t.deliverableId) deliveries.get(t.deliverableId)?.push(t);
+    const phase = phases.get(t.milestoneId ?? '');
+    const linked = deliveries.get(t.deliverableId ?? '');
+    if (linked) linked.push(t);
+    else (phase?.standalone ?? unphased).push(t);
     const stuck = waitsForRework(t, projects);
     if (stuck) blocked.add(t.id);
-    for (const row of [all, phases.get(t.milestoneId ?? '')]) {
+    for (const row of [all, phase]) {
       if (!row) continue;
       if (countsForProgress(t)) {
         row.total++;
@@ -57,7 +61,7 @@ export function projectWork(project: Project, tasks: Task[], projects: Project[]
       else if (!t.done && t.waitingFor) row.waiting++;
     }
   }
-  return { ...all, phases, deliveriesById: deliveries, blockedIds: blocked,
+  return { ...all, phases, unphased, deliveriesById: deliveries, blockedIds: blocked,
     closed: project.milestones.filter(m => m.done).length };
 }
 

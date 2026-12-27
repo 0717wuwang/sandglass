@@ -1,5 +1,6 @@
 import { MarkdownField } from '../../components/MarkdownField';
 import { PhaseBlockers } from './PhaseBlockers';
+import { TaskCheck } from './TaskCheck';
 import { indexWaits, type WaitNode } from '../../domain/waiting';
 import './workbench.css';
 import { lazy, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
@@ -49,7 +50,7 @@ export function PhasesPanel({ project, projectTasks, toolbar, phaseNav, work = p
   const savedMap = lastMap?.phase === milestoneFilter ? lastMap.view : undefined;
   const showMap = target && target !== handled ? !!restore : mode === 'map';
   const tasks = useSandglassStore(s => s.tasks);
-  const [manage, setManage] = useState(false);
+  const [manage, setManage] = useLocalPref('sandglass.phases.manage', false, (v): v is boolean => typeof v === 'boolean');
   const [writing, setWriting] = useState<string>();
   const projects = useSandglassStore(s => s.projects);
   const impact = useMemo(() => {
@@ -126,6 +127,21 @@ export function PhasesPanel({ project, projectTasks, toolbar, phaseNav, work = p
       <Pencil size={13} />
     </button>
   );
+  const renderTasks = (items: Task[], label: string) => items.length > 0 && (
+    <section aria-label={label} className="min-w-0">
+      <h4 className="sg-label mb-1">{label} {items.length}</h4>
+      {items.map(t => (
+        <div key={t.id} className="flex items-center gap-1 rounded-[var(--radius-sm)] py-0.5 text-[13px] hover:bg-[var(--bg-hover)]">
+          <TaskCheck task={t} />
+          <button type="button" onClick={() => openTaskDialog({ taskId: t.id })}
+            className={`min-w-0 flex-1 break-words py-1 text-left hover:text-[var(--accent-ink)] ${t.done ? 'text-[var(--ink-muted)] line-through' : ''}`}>
+            {t.title}
+          </button>
+          {t.dueDate && <span className="num text-xs text-[var(--ink-muted)]">{t.dueDate.slice(5)}</span>}
+        </div>
+      ))}
+    </section>
+  );
   const renderDeliverable = (d: Deliverable) => (
     <DeliverableCard key={d.id} project={project} item={d} tasks={tasks} work={work} waiting={waitingByDelivery.get(d.id) ?? []}
       target={focusedTarget?.kind === 'deliverable' && focusedTarget.id === d.id ? focusedTarget : undefined}
@@ -158,7 +174,7 @@ export function PhasesPanel({ project, projectTasks, toolbar, phaseNav, work = p
               <PackageCheck size={13} />
               新增交付物
             </button>
-            <button type="button" aria-expanded={manage} title="新增阶段、管理模板和编辑阶段"
+            <button type="button" aria-expanded={manage} title="新增阶段、管理模板和编辑阶段，记住本机的展开状态"
               className="sg-link flex h-8 items-center gap-1 px-1 text-xs" onClick={() => setManage(!manage)}>
               阶段管理<ChevronDown size={14} className={manage ? 'rotate-180' : ''}/>
             </button>
@@ -314,7 +330,6 @@ export function PhasesPanel({ project, projectTasks, toolbar, phaseNav, work = p
                       超期 {phaseOverdueDays(ms, today)} 天 · 处理
                     </button>
                   )}
-                  {manage && <>
                   {project.status !== 'done' && <button
                     type="button"
                     onClick={() =>
@@ -335,6 +350,7 @@ export function PhasesPanel({ project, projectTasks, toolbar, phaseNav, work = p
                     <Copy size={11} />
                     阶段汇报
                   </PhaseReportButton>
+                  {manage && <>
                   {editButton(ms)}
                   <button
                     type="button"
@@ -361,18 +377,17 @@ export function PhasesPanel({ project, projectTasks, toolbar, phaseNav, work = p
 
               {impact && blockers && <PhaseBlockers project={project} nodes={impact.nodes} blockers={blockers} phase={milestoneFilter} />}
               <div className="grid min-w-0 grid-cols-1 gap-3">
+                {renderTasks(row.standalone, '未关联交付物')}
                 {/* Phase Deliverables */}
-                <div>
-                  {msDeliverables.length === 0 ? (
-                    <EmptyState icon={Package} className="py-1">
-                      暂无挂接交付物，可点击右上角「新增交付物」明确该阶段要交付的文档、代码或报告
-                    </EmptyState>
-                  ) : (
-                    <div className="flex flex-col gap-2.5">
-                      {ordered.map(renderDeliverable)}
-                    </div>
-                  )}
-                </div>
+                {msDeliverables.length > 0 ? (
+                  <div className="flex flex-col gap-2.5">
+                    {ordered.map(renderDeliverable)}
+                  </div>
+                ) : !row.standalone.length && (
+                  <EmptyState icon={Package} className="py-1">
+                    暂无挂接交付物，可点击右上角「新增交付物」明确该阶段要交付的文档、代码或报告
+                  </EmptyState>
+                )}
 
                 {/* 阶段目标在上，收尾时写的结论在下；都是边写边存 */}
                 {toolbar && msDeliverables.length > 0 && <button type="button" className="sg-link flex items-center gap-1 justify-self-start text-xs"
@@ -422,7 +437,8 @@ export function PhasesPanel({ project, projectTasks, toolbar, phaseNav, work = p
             </div>
           );
         })()}
-        {project.milestones.length === 0 && project.deliverables.length === 0 && (
+        {milestoneFilter === 'all' && renderTasks(work.unphased, '未分阶段的任务')}
+        {project.milestones.length === 0 && project.deliverables.length === 0 && !work.unphased.length && (
           <EmptyState icon={Milestone} className="py-4">
             可以新增一个阶段，也可以从模板追加一组阶段和交付物。
           </EmptyState>

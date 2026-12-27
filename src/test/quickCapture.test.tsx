@@ -47,6 +47,39 @@ afterEach(() => {
   rpc.mockReset();
 });
 
+it('接下来列出全部今日未完成任务，排除未来、临时和归档任务', () => {
+  const task = { ...seed.tasks[0], projectId: project.id, done: false, isFocus: false, dueDate: null,
+    scheduledDate: '2027-01-01', waitingFor: null, followUpDate: null, personalTodoLane: undefined };
+  const items = [
+    { title: '以后' }, { title: '临时', projectId: null, personalTodoLane: 'today' as const },
+    { title: '归档', projectId: 'old', isFocus: true }, { title: '主推', isFocus: true },
+    { title: '已过期', dueDate: '2026-12-30' }, { title: '今天截止', dueDate: '2026-12-31' },
+    { title: '今天排期', scheduledDate: '2026-12-31' }, { title: '跟进', waitingFor: '回复', followUpDate: '2026-12-30' },
+  ];
+  useSandglassStore.setState({ projects: [project, { ...project, id: 'old', status: 'done' }],
+    tasks: items.map(item => ({ ...task, ...item, id: item.title })) });
+  render(<PopoverApp />);
+  expect(screen.getByText(/^0\/5 ·/)).toBeInTheDocument();
+  expect(screen.getAllByRole('button', { name: /^完成「/ }).map(el => el.getAttribute('aria-label')).sort())
+    .toEqual(items.slice(3).map(item => `完成「${item.title}」`).sort());
+});
+
+it('接下来显示看板状态和子步骤进度，展开后可独立勾选', async () => {
+  const task = { ...seed.tasks[0], id: 'detail', title: '验收任务', projectId: project.id, isFocus: true,
+    boardStatus: 'review' as const, done: false, subtasks: [
+      { id: 's1', title: '初稿', done: true }, { id: 's2', title: '复核', done: false },
+    ] };
+  useSandglassStore.setState({ projects: [project], tasks: [task] });
+  render(<PopoverApp />);
+  await waitFor(() => expect(screen.getByText('待验收')).toBeVisible());
+  fireEvent.click(screen.getByRole('button', { name: /子步骤 1\/2/ }));
+  const check = screen.getByRole('checkbox', { name: '复核' });
+  await act(async () => { fireEvent.click(check); });
+  expect(check).toBeChecked();
+  expect(screen.getByRole('button', { name: /子步骤 2\/2/ })).toHaveAttribute('aria-expanded', 'true');
+  expect(tasks()[0].done).toBe(false);
+});
+
 it('快捷面板可改原输入，跨年排期按提交时的预览入队，重放不重复建任务', async () => {
   history.replaceState({}, '', '/?window=popover');
   const append = vi.spyOn(sandglassRepository, 'appendOp').mockResolvedValue();

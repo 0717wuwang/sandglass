@@ -4,7 +4,7 @@ import type { SandglassSnapshot } from '../domain/types';
 import { todayIso } from '../utils/date';
 
 /** 覆盖性操作前的安全备份 */
-export type SafetyReason = 'import' | 'reset' | 'clear' | 'demo' | 'project';
+export type SafetyReason = 'import' | 'reset' | 'clear' | 'demo' | 'project' | 'relocate';
 
 export interface BackupEntry {
   name: string;
@@ -46,6 +46,7 @@ export const SAFETY_LABEL: Record<SafetyReason, string> = {
   clear: '清空数据前',
   demo: '移除演示数据前',
   project: '删除项目前',
+  relocate: '批量重新定位前',
 };
 
 /** 备份文件名 → 给人看的说明 */
@@ -108,7 +109,7 @@ export const backupService = {
     if (!isTauriRuntime()) return;
     // 接连删除项目时，同一秒内的两份快照也要能分别恢复。
     const now = new Date();
-    const suffix = reason === 'project' ? '-' + String(now.getMilliseconds()).padStart(3, '0') : '';
+    const suffix = reason === 'project' || reason === 'relocate' ? '-' + String(now.getMilliseconds()).padStart(3, '0') : '';
     await invoke('backup_write', { name: `before-${reason}-${stampNow(now)}${suffix}.json`, contents: backupPayload(snapshot) });
   },
 };

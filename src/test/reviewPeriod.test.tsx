@@ -6,7 +6,7 @@ import { normalizeSnapshot } from '../data/normalize';
 import { sandglassRepository } from '../data/repository';
 import { createSeedSnapshot } from '../data/seed';
 import { parseWriteReview } from '../domain/agentWrite';
-import { AgentInputError } from '../domain/agentApi';
+import { AgentInputError, runAgentRead } from '../domain/agentApi';
 import { dailyLayer } from '../domain/dailyLayer';
 import { reviewRange } from '../domain/reviewRange';
 import { computeTodayStats } from '../domain/telemetry';
@@ -168,6 +168,35 @@ describe('复盘页的日 / 周 / 月', () => {
     expect(month.getByRole('button', { name: /12 月 7 日.*心情较差/ })).toHaveTextContent('已达标');
     expect(month.getByRole('button', { name: /12 月 8 日/ })).toHaveAttribute('aria-current', 'date');
     expect(month.queryByRole('button', { name: /12 月 9 日/ })).toBeNull();
+  });
+
+  it('周四截止时，投入、翻页、复制和 Agent 都按周五至周四统计', () => {
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() });
+    const copy = vi.fn().mockResolvedValue(undefined);
+    const old = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: copy } });
+    try {
+      render(<TelemetryView />);
+      fireEvent.click(screen.getByRole('button', { name: '周' }));
+      fireEvent.click(screen.getByRole('combobox', { name: '周报截止日' }));
+      fireEvent.click(screen.getByRole('option', { name: /周四截止/ }));
+      expect(screen.getByText('12 月 4 日 – 10 日 · 本周')).toBeVisible();
+      expect(screen.getByText(/12-04 – 12-08/)).toBeVisible();
+      const snap = normalizeSnapshot(useSandglassStore.getState());
+      expect(snap.settings.weeklyReportEndDay).toBe(4);
+      const report = runAgentRead(snap, 'get_report', { kind: 'week' }, new Date()) as { markdown: string };
+      expect(report.markdown).toContain('2026-12-04 ~ 2026-12-10');
+      fireEvent.click(within(screen.getByRole('region', { name: '周报' })).getByRole('button', { name: '复制' }));
+      expect(copy).toHaveBeenCalledWith(report.markdown);
+      fireEvent.click(screen.getByRole('button', { name: '上一周' }));
+      expect(screen.getByText('11 月 27 日 – 12 月 3 日 · 上周')).toBeVisible();
+      fireEvent.click(screen.getByRole('button', { name: '下一周' }));
+      expect(screen.getByRole('button', { name: '下一周' })).toBeDisabled();
+    } finally {
+      Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+      if (old) Object.defineProperty(navigator, 'clipboard', old);
+      else Reflect.deleteProperty(navigator, 'clipboard');
+    }
   });
 
   it('周：周报带心情的开关记住；点一天进「日」。月：点一格进那天', () => {

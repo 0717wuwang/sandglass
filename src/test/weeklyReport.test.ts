@@ -10,6 +10,12 @@ const ts = (iso: string, h = 10) => {
 };
 
 describe('周报', () => {
+  it('自定义截止日包括当天，跨年也按七天划分', () => {
+    expect(weekStartOf('2026-12-31', 4)).toBe('2026-12-25');
+    expect(weekStartOf('2027-01-01', 4)).toBe('2027-01-01');
+    expect(weekStartOf('2027-01-06', 3)).toBe('2026-12-31');
+  });
+
   it('周一是一周的开始（周日归上一周）', () => {
     expect(weekStartOf('2026-11-27')).toBe('2026-11-23'); // 周五
     expect(weekStartOf('2026-11-29')).toBe('2026-11-23'); // 周日

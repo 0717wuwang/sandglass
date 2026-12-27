@@ -184,7 +184,7 @@ export function computeWeeklyTelemetry(
 ): WeeklyTelemetry {
   const archived = archivedProjectIds(projects);
   const today = todayIso(now);
-  // 「本周」= 周一到今天，和周报一致；「较上周」比上周一到上周的同一天
+  // 「本周」= 周一到今天；「较上周」比上周一到上周的同一天
   const weekStart = getWeekDates(today)[0];
   const prevWeekStart = shiftIso(weekStart, -7);
   const prevSameDay = shiftIso(today, -7);

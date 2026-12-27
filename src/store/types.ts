@@ -1,5 +1,6 @@
 import type { StoreApi } from 'zustand';
 import type { ScheduleData, ScheduleRequest } from '../domain/schedule';
+import type { Relocation } from '../domain/localMaterials';
 import type { PlanItem } from '../domain/timePlan';
 import type { PhaseTemplate } from '../domain/projectTemplates';
 import type { NewTaskInput } from '../domain/taskPatch';
@@ -378,6 +379,7 @@ export interface DueActions {
 }
 
 export interface PersistenceActions {
+  relocateMaterials: (moves: Relocation[]) => Promise<void>;
   saveSchedule: (edit: (data: ScheduleData) => ScheduleData, done: string, drag?: ScheduleRequest['drag']) => Promise<void>;
   hydrate: () => Promise<void>;
   /** 防抖保存（立即返回）；失败时弹出提示 */

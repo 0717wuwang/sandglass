@@ -296,6 +296,8 @@ export interface AppSettings {
   nav: NavPrefs;
   /** 周报里带上本周的心情概况 */
   weeklyReportMood: boolean;
+  /** 周报截止日，0 为周日，1–6 为周一至周六 */
+  weeklyReportEndDay: number;
 }
 
 export const MAX_DELIVERABLE_LOOKAHEAD_DAYS = 365;

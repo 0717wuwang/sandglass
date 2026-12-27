@@ -1,5 +1,5 @@
 const DAY_MS = 86_400_000;
-const CN_WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+export const CN_WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 
 export function formatIsoDate(date: Date): string {
   const y = date.getFullYear();
@@ -101,12 +101,11 @@ export function weekdayShort(iso: string): string {
   return CN_WEEKDAYS[parseIsoDate(iso).getDay()];
 }
 
-export function getWeekDates(anchorIso: string): string[] {
+export function getWeekDates(anchorIso: string, endDay = 0): string[] {
   const anchor = parseIsoDate(anchorIso);
-  const offsetToMon = (anchor.getDay() + 6) % 7;
-  const mon = new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate() - offsetToMon);
+  const offset = (anchor.getDay() + 6 - endDay) % 7;
   return Array.from({ length: 7 }, (_, i) => {
-    const d = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + i);
+    const d = new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate() - offset + i);
     return formatIsoDate(d);
   });
 }

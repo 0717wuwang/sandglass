@@ -1,11 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useQuickCapture } from '../hooks/useQuickCapture';
 import { motion } from 'framer-motion';
-import { Check, Pause, Play, Volume2, VolumeX, ArrowUpRight, CalendarClock, FolderOpen, ListTodo } from 'lucide-react';
+import { Check, Pause, Play, Volume2, VolumeX, ArrowUpRight, CalendarClock, FolderOpen, ListTodo, ChevronDown } from 'lucide-react';
 import { listen } from '@tauri-apps/api/event';
 import { AssignToProject } from './AssignToProject';
 import { QuickWinMinutes } from './QuickWinMinutes';
-import { personalTodos } from '../domain/projectStatus';
+import { compareTodayTasks, isTodayTodo, liveTasks, needsFollowUp, personalTodos } from '../domain/projectStatus';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { desktopBridge } from '../platform/desktop';
 import { formatHoursShort, formatTimerMMSS, todayIso } from '../utils/date';
@@ -16,8 +16,9 @@ import { useTimerClock } from '../hooks/useTimerClock';
 import { WaitingChip } from './WaitingChip';
 import { useTodayStats } from '../hooks/useTodayStats';
 import { focusTarget } from '../store/focusActions';
-import { liveTasks, needsFollowUp } from '../domain/projectStatus';
 import { EmptyState } from './EmptyState';
+import { StatusMark } from './StatusMark';
+import { TASK_BOARD_LABEL } from '../domain/types';
 import { dueDaysLeft, dueRelative, inRemindWindow } from '../domain/dueItems';
 import { DUE_ICON } from '../views/due/dueIcons';
 
@@ -35,6 +36,7 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
     settings,
     sandBurstTick,
     toggleTaskDone,
+    toggleSubtask,
     toggleFocusRunning,
     setFocusTarget,
     logQuickWin,
@@ -46,6 +48,7 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
   const [captureKind, setCaptureKind] = useState<'todo' | 'win'>('todo');
   const [winMinutes, setWinMinutes] = useState('');
   const [tab, setTab] = useState<'next' | 'todo' | 'due'>('next');
+  const [openSubtasks, setOpenSubtasks] = useState<string | null>(null);
   const quick = useQuickCapture(captureKind === 'todo', projects, today);
   const { input: captureInput, text: capture } = quick;
   const dirty = !!(capture.trim() || (captureKind === 'win' && winMinutes.trim()));
@@ -83,19 +86,11 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
   const todayStats = useTodayStats();
   const projectMap = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
 
-  const activeTop = useMemo(
+  const todayTasks = useMemo(
     () =>
       liveTasks(tasks, projects)
-        .filter((t) => !t.done)
-        .sort((a, b) => {
-          if (!!a.waitingFor !== !!b.waitingFor) return a.waitingFor ? 1 : -1;
-          const aOver = a.dueDate !== null && a.dueDate < today ? 1 : 0;
-          const bOver = b.dueDate !== null && b.dueDate < today ? 1 : 0;
-          if (aOver !== bOver) return bOver - aOver;
-          if (a.isFocus !== b.isFocus) return Number(b.isFocus) - Number(a.isFocus);
-          return (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999');
-        })
-        .slice(0, 4),
+        .filter((t) => isTodayTodo(t, today))
+        .sort((a, b) => compareTodayTasks(a, b, today)),
     [projects, tasks, today],
   );
 
@@ -300,50 +295,83 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
               ))}
             </>
           )
-        ) : activeTop.length === 0 ? (
+        ) : todayTasks.length === 0 ? (
           <div className="py-6 text-center text-xs" style={{ color: 'var(--ink-muted)' }}>
-            今日核心任务已全部完成
+            今天没有待完成的任务
           </div>
         ) : (
-          activeTop.map((t) => {
+          todayTasks.map((t) => {
             const proj = t.projectId ? projectMap.get(t.projectId) : null;
             return (
-              <div
-                key={t.id}
-                className="group flex w-full items-center gap-2.5 rounded-[var(--radius-md)] px-2.5 py-2 transition-colors hover:bg-[var(--bg-hover)]"
-                style={{ background: focusTask?.id === t.id ? 'var(--accent-soft)' : undefined }}
-              >
-                <button
-                  type="button"
-                  onClick={() => void toggleTaskDone(t.id)}
-                  aria-label={`完成「${t.title}」`}
-                  title="标记完成"
-                  className="flex h-4 w-4 shrink-0 items-center justify-center rounded-[var(--radius-sm)] border hover:bg-[var(--bg-surface)]"
-                  style={{
-                    borderColor: t.waitingFor ? (needsFollowUp(t.followUpDate, today) ? 'var(--warning)' : 'var(--hairline-strong)') :
-                      (t.dueDate !== null && t.dueDate < today) || t.deferCount >= 3
-                        ? 'var(--danger)'
-                        : 'var(--hairline-strong)',
-                  }}
+              <div key={t.id}>
+                <div
+                  className="group flex w-full items-center gap-2.5 rounded-[var(--radius-md)] px-2.5 py-2 transition-colors hover:bg-[var(--bg-hover)]"
+                  style={{ background: focusTask?.id === t.id ? 'var(--accent-soft)' : undefined }}
                 >
-                  <Check size={10} strokeWidth={3} className="opacity-0 group-hover:opacity-40" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void setFocusTarget(t.id)}
-                  title="设为专注目标"
-                  className="flex-1 truncate text-left text-[13px] font-medium"
-                  style={{ color: focusTask?.id === t.id ? 'var(--accent-ink)' : 'var(--ink-primary)' }}
-                >
-                  {t.title}
-                </button>
-                {t.waitingFor && <span className="max-w-[48%]"><WaitingChip task={t} today={today} /></span>}
-                {proj && (
-                  <span
-                    className="h-1.5 w-1.5 shrink-0 rounded-[var(--radius-dot)]"
-                    style={{ background: proj.color }}
-                    title={proj.title}
-                  />
+                  <button
+                    type="button"
+                    onClick={() => void toggleTaskDone(t.id)}
+                    aria-label={`完成「${t.title}」`}
+                    title="标记完成"
+                    className="flex h-4 w-4 shrink-0 items-center justify-center rounded-[var(--radius-sm)] border hover:bg-[var(--bg-surface)]"
+                    style={{
+                      borderColor: t.waitingFor ? (needsFollowUp(t.followUpDate, today) ? 'var(--warning)' : 'var(--hairline-strong)') :
+                        (t.dueDate !== null && t.dueDate < today) || t.deferCount >= 3
+                          ? 'var(--danger)'
+                          : 'var(--hairline-strong)',
+                    }}
+                  >
+                    <Check size={10} strokeWidth={3} className="opacity-0 group-hover:opacity-40" />
+                  </button>
+                  <div className="min-w-0 flex-1">
+                    <button
+                      type="button"
+                      onClick={() => void setFocusTarget(t.id)}
+                      title="设为专注目标"
+                      className="block w-full truncate text-left text-[13px] font-medium"
+                      style={{ color: focusTask?.id === t.id ? 'var(--accent-ink)' : 'var(--ink-primary)' }}
+                    >
+                      {t.title}
+                    </button>
+                    <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10.5px]" style={{ color: 'var(--ink-muted)' }}>
+                      <span className="inline-flex items-center gap-1">
+                        <StatusMark status={t.boardStatus} size={10} />
+                        {TASK_BOARD_LABEL[t.boardStatus]}
+                      </span>
+                      {t.subtasks.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setOpenSubtasks(openSubtasks === t.id ? null : t.id)}
+                          aria-expanded={openSubtasks === t.id}
+                          title="展开或收起子步骤"
+                          className="inline-flex items-center gap-0.5 rounded-[var(--radius-sm)] px-1 -mx-1 hover:bg-[var(--badge-bg)]"
+                          style={{ color: openSubtasks === t.id ? 'var(--accent-ink)' : undefined }}
+                        >
+                          · 子步骤 {t.subtasks.filter((step) => step.done).length}/{t.subtasks.length}
+                          <ChevronDown size={10} className={openSubtasks === t.id ? 'rotate-180' : undefined} />
+                        </button>
+                      )}
+                    </span>
+                  </div>
+                  {t.waitingFor && <span className="max-w-[48%]"><WaitingChip task={t} today={today} /></span>}
+                  {proj && (
+                    <span
+                      className="h-1.5 w-1.5 shrink-0 rounded-[var(--radius-dot)]"
+                      style={{ background: proj.color }}
+                      title={proj.title}
+                    />
+                  )}
+                </div>
+                {openSubtasks === t.id && t.subtasks.length > 0 && (
+                  <div className="mb-1 ml-6 flex flex-col gap-0.5 border-l pl-2" style={{ borderColor: 'var(--hairline)' }}>
+                    {t.subtasks.map((step) => (
+                      <label key={step.id} className="flex cursor-pointer items-center gap-2 rounded-[var(--radius-sm)] px-1 py-1 text-xs hover:bg-[var(--bg-hover)]">
+                        <input type="checkbox" checked={step.done} className="shrink-0 accent-[var(--accent)]"
+                          onChange={() => void toggleSubtask(t.id, step.id)} />
+                        <span className={step.done ? 'min-w-0 break-words line-through opacity-60' : 'min-w-0 break-words'}>{step.title}</span>
+                      </label>
+                    ))}
+                  </div>
                 )}
               </div>
             );

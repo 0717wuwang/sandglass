@@ -5,7 +5,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>更新日志 · 流沙 Sandglass</title>
-  <meta name="description" content="流沙 · Sandglass 每个版本的新增、改进与修复。最新版本 v3.21.1（2026-12-28）。">
+  <meta name="description" content="流沙 · Sandglass 每个版本的新增、改进与修复。最新版本 v3.22.0（2026-12-28）。">
   <link rel="icon" type="image/png" href="img/favicon.png">
   <link rel="stylesheet" href="style.css?v=3.0.0">
 </head>
@@ -27,6 +27,7 @@
     <aside class="g-toc cl-toc">
       <div class="eyebrow">版本</div>
       <ol>
+          <li><a href="#v3-22-0"><span>v3.22.0</span><time>2026-12-28</time></a></li>
           <li><a href="#v3-21-1"><span>v3.21.1</span><time>2026-12-28</time></a></li>
           <li><a href="#v3-21-0"><span>v3.21.0</span><time>2026-12-27</time></a></li>
           <li><a href="#v3-18-0"><span>v3.18.0</span><time>2026-12-27</time></a></li>
@@ -77,8 +78,28 @@
     <article class="g-body">
       <h1 class="g-title">更新日志</h1>
       <p class="sub">每个版本的新增、改进与修复。已安装的流沙可以在「设置 › 关于与更新」里检查更新；安装包在 <a href="https://github.com/Zhong0118/sandglass/releases/latest">GitHub Releases</a> 下载。</p>
+        <section class="g-sec cl-sec" id="v3-22-0">
+          <h2>v3.22.0 <span class="cl-latest">最新</span></h2>
+          <div class="cl-meta"><time>2026-12-28</time></div>
+          <h3>今日任务和阶段</h3>
+<ul>
+<li>修复菜单栏「落定」进度和「接下来」列表不一致的问题。现在会显示全部今日待办，支持展开和勾选子步骤，主窗口同步更新。</li>
+<li>首页和菜单栏可直接查看任务状态。「任务」页支持按名称搜索，可与项目、阶段和状态筛选一起用。</li>
+<li>「阶段与交付」列表可直接查看、勾选未关联交付物的任务。添加任务和阶段汇报常驻，阶段管理会记住展开状态。</li>
+</ul>
+<h3>周报与换机</h3>
+<ul>
+<li>在「复盘 → 周」选择每周截止日。例如周四汇报，可以统计周五到下周四。项目投入、复盘里的屏幕时间摘要、Markdown 导出和本地 Agent 周报都使用所选周期。</li>
+<li>换机后，进入「资料 → 检查本地资料 → 批量重新定位」，按原目录和新目录匹配失效的引用。确认前可以逐项核对，更新前自动备份，保留交付记录。请先自行复制原文件并保持子目录结构。</li>
+</ul>
+<h3>本地 Agent</h3>
+<ul>
+<li>新增 <code>claim_task</code>、<code>reopen_task</code> 和 <code>update_subtask</code>。接取任务可在计时器空闲时开始专注。完成主任务时会提示未完成的子步骤，事后可以补勾，主任务完成时间保持不变。</li>
+</ul>
+<p>感谢 <a href="https://github.com/0717wuwang" node="[object Object]" rel="noopener">0717wuwang</a> 在 <a href="https://github.com/Zhong0118/sandglass/pull/11" node="[object Object]" rel="noopener">PR #11</a> 中贡献任务搜索、菜单栏子步骤、MCP 工具和测试。</p>
+        </section>
         <section class="g-sec cl-sec" id="v3-21-1">
-          <h2>v3.21.1 <span class="cl-latest">最新</span></h2>
+          <h2>v3.21.1</h2>
           <div class="cl-meta"><time>2026-12-28</time></div>
           <h3>屏幕时间与分享</h3>
 <ul>

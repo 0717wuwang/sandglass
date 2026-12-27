@@ -69,6 +69,28 @@ export function parseCompleteTask(s: SandglassSnapshot, a: Args) {
   return editableTask(s, a);
 }
 
+export function parseClaimTask(s: SandglassSnapshot, a: Args) {
+  const task = editableTask(s, a);
+  if (task.done) throw new AgentInputError(`任务「${task.title}」已经完成，请先用 reopen_task 重新开启`);
+  return { task, startFocus: bool(a.start_focus, 'start_focus') ?? false };
+}
+
+export function parseReopenTask(s: SandglassSnapshot, a: Args) {
+  const task = editableTask(s, a);
+  if (!task.done) throw new AgentInputError(`任务「${task.title}」还没有完成，不需要重新开启`);
+  const boardStatus = oneOf(a.board_status, 'board_status', ['todo', 'doing', 'review'] as const) ?? 'doing';
+  return { task, boardStatus };
+}
+
+export function parseUpdateSubtask(s: SandglassSnapshot, a: Args) {
+  const task = editableTask(s, a);
+  const id = str(a.subtask_id, 'subtask_id', { required: true, max: 200 });
+  const step = task.subtasks.find(item => item.id === id);
+  if (!step) throw new AgentInputError('找不到子步骤，请用 get_task 核对 subtaskList 中的 id');
+  if (typeof a.done !== 'boolean') throw new AgentInputError('done 要是 true 或 false');
+  return { task, step, done: a.done };
+}
+
 export function parseDeleteTask(s: SandglassSnapshot, a: Args) {
   return editableTask(s, a);
 }
@@ -76,7 +98,7 @@ export function parseDeleteTask(s: SandglassSnapshot, a: Args) {
 /** 改任务：只改给出的字段；截止日往后挪记一次顺延（与「整理逾期」同一规则）；空串 = 清空 */
 export function parseUpdateTask(s: SandglassSnapshot, a: Args) {
   const t = editableTask(s, a);
-  if (t.done) throw new AgentInputError(`任务「${t.title}」已经完成了`);
+  if (t.done) throw new AgentInputError(`任务「${t.title}」已经完成了，请先用 reopen_task 重新开启后再修改`);
   const patch: Partial<Task> = {};
   if (given(a, 'title')) patch.title = str(a.title, 'title', { required: true, max: 200 })!;
   if (given(a, 'notes')) patch.notes = cleared(a.notes) ? '' : str(a.notes, 'notes', { max: 4000 })!;

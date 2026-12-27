@@ -2,6 +2,8 @@ import { invoke } from '@tauri-apps/api/core';
 import { isTauriRuntime } from '../data/repository';
 import type { FileStamp, LocalResource, Project } from '../domain/types';
 import type { MaterialTarget } from './materials';
+import { materialKey } from '../domain/deliverables';
+import type { Binding } from '../domain/localMaterials';
 
 export type Probe = { source: string; stamp: FileStamp | null; sha256: string | null };
 export type Check = { status: 'ok' | 'updated' | 'missing' | 'unavailable' | 'changed'; label: string; folder?: boolean; current?: Probe; previous?: FileStamp };
@@ -9,6 +11,31 @@ export type Check = { status: 'ok' | 'updated' | 'missing' | 'unavailable' | 'ch
 export async function probeMaterial(target: MaterialTarget) {
   if (!isTauriRuntime()) throw 'desktop';
   return invoke<Probe>('probe_material', { target });
+}
+
+type LocationMatch = { status: 'found'; path: string; folder: boolean } | { status: 'missing' | 'unavailable' };
+type Candidate = Binding & { relative: string };
+export type LocationPreview = Candidate & { path?: string; reason?: string };
+
+export async function matchLocations(root: string, candidates: Candidate[]): Promise<LocationPreview[]> {
+  const relatives = candidates.map(c => c.relative);
+  const matches = await invoke<LocationMatch[]>('match_material_paths', { root, relatives });
+  const occupied = new Map<Project, Set<string>>();
+  return candidates.map(({ project, item, relative }, i) => {
+    const entry = { project, item, relative };
+    const result = matches[i];
+    if (result.status !== 'found') return { ...entry, reason: result.status === 'missing' ? '没有找到' : '无法访问' };
+    if (item.kind !== 'path' && (item.kind === 'folder') !== result.folder) return { ...entry, reason: '文件类型不符' };
+    let keys = occupied.get(project);
+    if (!keys) {
+      keys = new Set(project.localPaths.map(m => materialKey(m.kind, m.path)));
+      occupied.set(project, keys);
+    }
+    const key = materialKey(item.kind, result.path);
+    if (keys.has(key)) return { ...entry, reason: '项目内已有此位置' };
+    keys.add(key);
+    return { ...entry, path: result.path };
+  });
 }
 
 // 每个绑定只有一个本机基准。source 是原路径的摘要，改名保留基准，换绑重新建立。

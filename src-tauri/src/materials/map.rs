@@ -23,7 +23,7 @@ fn read(file: &Path) -> Result<Vec<String>, Failure> {
     }
 }
 
-fn display_path(resolved: &Path) -> Result<String, Failure> {
+pub(super) fn display_path(resolved: &Path) -> Result<String, Failure> {
     #[cfg(windows)]
     let resolved = dunce::simplified(resolved);
     let name = resolved.to_str().ok_or(Failure::Outside)?;

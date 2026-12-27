@@ -162,6 +162,57 @@ fn checked_under(root: PathBuf, relative: &str, kind: &str) -> Result<PathBuf, F
     Ok(path)
 }
 
+#[derive(Debug, Serialize)]
+#[serde(tag = "status", rename_all = "camelCase")]
+pub enum LocationMatch {
+    Found { path: String, folder: bool },
+    Missing,
+    Unavailable,
+}
+
+fn match_location(root: &Path, relative: &str) -> LocationMatch {
+    let check = || -> Result<LocationMatch, Failure> {
+        let path = checked_under(root.to_owned(), relative, "folder")?;
+        let folder = fs::metadata(&path)?.is_dir();
+        if folder {
+            fs::read_dir(&path)?;
+        } else {
+            fs::File::open(&path)?;
+        }
+        Ok(LocationMatch::Found {
+            path: map::display_path(&path)?,
+            folder,
+        })
+    };
+    match check() {
+        Ok(found) => found,
+        Err(Failure::Missing) => LocationMatch::Missing,
+        Err(_) => LocationMatch::Unavailable,
+    }
+}
+
+/// 对话框授权新目录后，仅核对指定的相对位置，不扫描目录或读取文件内容。
+#[tauri::command]
+pub async fn match_material_paths(
+    window: WebviewWindow,
+    root: String,
+    relatives: Vec<String>,
+) -> Result<Vec<LocationMatch>, Failure> {
+    use tauri_plugin_fs::FsExt;
+    if window.label() != "main" || !Path::new(&root).is_absolute() {
+        return Err(Failure::Outside);
+    }
+    let scope = window.fs_scope();
+    blocking(move || {
+        let root = Path::new(&root).canonicalize()?;
+        if !scope.is_allowed(&root) || !root.is_dir() {
+            return Err(Failure::Outside);
+        }
+        Ok(relatives.iter().map(|r| match_location(&root, r)).collect())
+    })
+    .await
+}
+
 async fn blocking<T: Send + 'static>(
     f: impl FnOnce() -> Result<T, Failure> + Send + 'static,
 ) -> Result<T, Failure> {
