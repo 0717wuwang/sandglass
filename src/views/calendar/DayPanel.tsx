@@ -133,8 +133,12 @@ export function DayPanel({ date, expanded, setExpanded, onClose, phaseSelection 
                         >
                           {t.done && <Check size={9} strokeWidth={3} />}
                         </button>
-                        <span className="font-mono-num w-9 shrink-0 text-[10.5px]" style={{ color: 'var(--ink-muted)' }}>
-                          {slot ? hhmm(slot.start) : '未定时'}
+                        <span className="font-mono-num w-12 shrink-0 text-[10.5px]" style={{ color: 'var(--ink-muted)' }}>
+                          {!t.scheduledDate && t.dueDate ? (
+                            <span className="inline-flex items-center gap-0.5 whitespace-nowrap">
+                              <Flag size={10} />仅截止
+                            </span>
+                          ) : slot ? hhmm(slot.start) : '未定时'}
                         </span>
                         <button
                           type="button"

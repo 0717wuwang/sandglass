@@ -1,6 +1,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import ScheduleDialog from '../components/ScheduleDialog';
+import { ScheduleChart } from '../components/ScheduleChart';
+import { planSchedule, scheduleGraph } from '../domain/schedule';
 import { sandglassRepository } from '../data/repository';
 import { createSeedSnapshot } from '../data/seed';
 import { useSandglassStore as store } from '../store/useSandglassStore';
@@ -92,4 +94,18 @@ it('落盘失败还原改期前的项目及任务', async () => {
   expect(get().projects).toEqual(projects);
   expect(get().tasks).toEqual(tasks);
   await act(async () => { await get().flushPersist(true); });
+});
+
+it('已有排期晚于截止时分别标注两个日期，顺延预览不出现倒序或零宽度', () => {
+  const late = { ...tasks[0], scheduledDate: '2099-01-15' };
+  const graph = scheduleGraph({ projects, tasks: [late] }, { target: { projectId: b.id, taskId: late.id } });
+  const plan = planSchedule(graph, { date: '2099-01-16', scope: 'only', fields: new Set(), skip: new Set(), toggleDeadline: new Set() })!;
+  const { container } = render(<ScheduleChart plan={plan} toggle={() => {}} />);
+  expect(container).toHaveTextContent('排期 15');
+  expect(container).toHaveTextContent('截止 13');
+  expect(container).not.toHaveTextContent('15–13');
+  expect(container.querySelector<HTMLElement>('.shift-growth')!.style.left).toBe('50%');
+  const markers = container.querySelectorAll<HTMLElement>('.shift-old');
+  expect(markers).toHaveLength(2);
+  for (const marker of markers) expect(parseFloat(marker.style.width)).toBeGreaterThan(0);
 });

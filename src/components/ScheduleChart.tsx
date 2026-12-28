@@ -7,6 +7,8 @@ import './schedule.css';
 
 export function ScheduleChart({ plan, toggle }: { plan: SchedulePlan; toggle: (id: string) => void }) {
   const origin = plan.rows[0];
+  const addedFrom = shiftIso(origin.end!, 1);
+  const growthStart = origin.nextStart && origin.nextStart > addedFrom ? origin.nextStart : addedFrom;
   const rows: Move[] = [...plan.rows, ...plan.context.map(row => ({ ...row, nextStart: row.start, nextEnd: row.end }))];
   const dates = rows.flatMap(r => [r.start, r.end, r.nextStart, r.nextEnd]).filter((d): d is string => !!d).sort();
   const first = dates[0], last = dates[dates.length - 1];
@@ -14,7 +16,10 @@ export function ScheduleChart({ plan, toggle }: { plan: SchedulePlan; toggle: (i
   const sameMonth = first.slice(0, 7) === last.slice(0, 7);
   const sameYear = first.slice(0, 4) === last.slice(0, 4);
   const fmt = (s: string) => s.slice(sameMonth ? 8 : sameYear ? 5 : 0);
-  const span = (a: string | null, b: string | null) => a && b && a !== b ? fmt(a) + '–' + fmt(b) : a || b ? fmt((b || a)!) : '无日期';
+  const span = (a: string | null, b: string | null) => {
+    if (a && b && a > b) return `排期 ${fmt(a)} · 截止 ${fmt(b)}`;
+    return a && b && a !== b ? fmt(a) + '–' + fmt(b) : a || b ? fmt((b || a)!) : '无日期';
+  };
   const scale = 100 / days;
   const pos = (d: string) => daysFromToday(d, first) * scale;
   const ticks = Math.min(days, sameMonth ? 18 : sameYear ? 8 : 4);
@@ -22,6 +27,12 @@ export function ScheduleChart({ plan, toggle }: { plan: SchedulePlan; toggle: (i
     const left = pos((start || end)!);
     return { left: left + '%', width: pos((end || start)!) - left + scale + '%' };
   };
+  // 排期晚于截止时是两个独立的日期，不能画成一段倒序工期。
+  const bar = (className: string, start: string | null, end: string | null) =>
+    start && end && start > end ? <>
+      <i className={className} style={range(end, end)} />
+      <i className={className} style={range(start, start)} />
+    </> : <i className={className} style={range(start, end)} />;
   return <div className="sg-shift">
     <div className="flex flex-wrap items-center justify-between gap-2 pb-2 text-xs">
       <strong>顺延预览</strong>
@@ -68,12 +79,12 @@ export function ScheduleChart({ plan, toggle }: { plan: SchedulePlan; toggle: (i
             aria-label={`本次顺延${other ? row.project?.title + ' · ' : ''}${row.name}`}
             onClick={() => toggle(row.key)}>{label}</button> : <div className="shift-label">{label}</div>}
           <div className="shift-track" aria-hidden="true">
-            {(row.start || row.end) && <i className={active ? 'shift-old' : 'shift-still'} style={range(row.start, row.end)} />}
+            {(row.start || row.end) && bar(active ? 'shift-old' : 'shift-still', row.start, row.end)}
             {active && <>
               {row.start && row.nextStart && row.nextStart > row.start &&
                 <i className="shift-arrow" style={{ left: pos(row.start) + '%', width: pos(row.nextStart) - pos(row.start) + '%' }} />}
-              <i className="shift-new" style={range(row.nextStart, row.nextEnd)} />
-              {current && <i className="shift-growth" style={range(shiftIso(row.end!, 1), row.nextEnd)} />}
+              {bar('shift-new', row.nextStart, row.nextEnd)}
+              {current && row.nextEnd && growthStart <= row.nextEnd && <i className="shift-growth" style={range(growthStart, row.nextEnd)} />}
             </>}
           </div>
         </div>;

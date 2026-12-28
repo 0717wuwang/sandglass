@@ -9,14 +9,14 @@ import {
 } from '../views/screenTime/keyboardLayout';
 import { KeyboardSection } from '../views/screenTime/Keyboard';
 import { ScreenTimeView } from '../views/ScreenTimeView';
-import { defaults, setDevice, useDevice } from '../platform/screenTime';
+import { checkKeymapPermission, defaults, setDevice, useDevice } from '../platform/screenTime';
 import { shiftIso, todayIso } from '../utils/date';
 
 const invoke = vi.fn();
 
 beforeEach(() => {
   localStorage.clear();
-  useDevice.setState({ prefs: { ...defaults }, range: undefined, error: '', nativeError: '' });
+  useDevice.setState({ prefs: { ...defaults }, range: undefined, keymapGranted: undefined, error: '', nativeError: '' });
   invoke.mockReset().mockResolvedValue({});
 });
 
@@ -229,9 +229,9 @@ it('周一当天记录异常不遮住上周和本月已有的键位汇总', asyn
   render(<ScreenTimeView />);
   const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
   press('键鼠');
-  await screen.findByText('需要输入监控权限');
+  await screen.findByText('暂不可用');
   press('周');
-  await screen.findByText('需要输入监控权限');
+  await screen.findByText('暂不可用');
   press('上一时段');
   await screen.findByText(/全电脑 · 9 次/);
   expect(screen.queryByText(/当前键位统计暂不可用/)).toBeNull();
@@ -264,8 +264,10 @@ it('开启全电脑键位与常用快捷键后展示全电脑热力图，缺少 
   expect(screen.getByText('⌘ C')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: /空格 · 42 次/ })).toBeInTheDocument();
 
-  // 模拟缺少输入监控权限时的明确引导
+  // 只有检测结果明确为未授权，才显示权限引导。
   view.unmount();
+  invoke.mockResolvedValueOnce(false);
+  await checkKeymapPermission();
   invoke.mockResolvedValue({
     [today]: {
       apps: {},
@@ -286,4 +288,85 @@ it('开启全电脑键位与常用快捷键后展示全电脑热力图，缺少 
       (c) => c[0] === 'screen_keymap_permission' && c[1]?.request === true && c[1]?.openSettings === true,
     ),
   ).toBe(true);
+});
+
+it('午夜后有敲击总量但键位暂不可用，保留布局，不误报权限或沿用昨天的次数', async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date(2026, 11, 28, 23, 59, 59));
+  Object.defineProperty(window, '__TAURI_INTERNALS__', { configurable: true, value: { invoke } });
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Macintosh');
+  useDevice.setState({ prefs: { ...defaults, enabled: true, keys: true, keymap: true }, keymapGranted: true });
+  invoke.mockResolvedValueOnce(false);
+  await checkKeymapPermission();
+  invoke.mockClear();
+  const days = {
+    '2026-12-28': { keyHeat: { Space: 9 } },
+    '2026-12-29': { keys: [12], keymapUnavailable: true, keyHeat: {} as Record<string, number> },
+  };
+  invoke.mockResolvedValue(days);
+  const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+  await act(async () => { render(<ScreenTimeView />); });
+  press('键鼠');
+  expect(screen.getByText(/全电脑 · 9 次/)).toBeInTheDocument();
+  await act(() => vi.advanceTimersByTimeAsync(2500));
+  expect(screen.queryByText(/全电脑 · 9 次/)).toBeNull();
+  expect(screen.queryByText('需要输入监控权限')).toBeNull();
+  expect(screen.getByText('暂不可用')).toBeInTheDocument();
+  expect(screen.getByRole('group', { name: 'Mac 紧凑键盘' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /空格 · 0 次/ })).toBeNull();
+  await act(async () => { press('查看昨天'); });
+  expect(screen.getByText(/全电脑 · 9 次/)).toBeInTheDocument();
+  await act(async () => { press('今天'); });
+  expect(screen.getByText('暂不可用')).toBeInTheDocument();
+  days['2026-12-29'].keymapUnavailable = false;
+  await act(() => vi.advanceTimersByTimeAsync(15000));
+  expect(screen.getByText('等待记录')).toBeInTheDocument();
+  days['2026-12-29'].keyHeat = { Space: 3 };
+  await act(() => vi.advanceTimersByTimeAsync(15000));
+  expect(screen.getByText(/全电脑 · 3 次/)).toBeInTheDocument();
+  expect(screen.queryByText('查看昨天')).toBeNull();
+  expect(invoke.mock.calls.every(([command]) => command === 'screen_read')).toBe(true);
+});
+
+it('从今天的摘要打开，睡眠跨天后跟随今天，查看过往日期时保持原选择', async () => {
+  vi.setSystemTime(new Date(2026, 11, 31, 23, 0));
+  Object.defineProperty(window, '__TAURI_INTERNALS__', { configurable: true, value: { invoke } });
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Windows NT');
+  useDevice.setState({ prefs: { ...defaults, enabled: true, keymap: true },
+    range: { date: '2026-12-31', scope: 'day' } });
+  invoke.mockResolvedValue({
+    '2026-12-31': { keyHeat: { Space: 9 } },
+    '2027-01-01': { keymapUnavailable: true },
+  });
+  render(<ScreenTimeView />);
+  fireEvent.click(screen.getByRole('button', { name: '键鼠' }));
+  await screen.findByText(/全电脑 · 9 次/);
+  vi.setSystemTime(new Date(2027, 0, 1, 9));
+  fireEvent.focus(window);
+  await screen.findByText('暂不可用');
+  expect(screen.queryByText(/输入监控/)).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '查看昨天' }));
+  await screen.findByText(/全电脑 · 9 次/);
+  vi.setSystemTime(new Date(2027, 0, 2, 9));
+  await act(async () => { fireEvent.focus(window); });
+  expect(screen.getByText(/全电脑 · 9 次/)).toBeInTheDocument();
+});
+
+it('重新检测异常时不沿用旧的拒绝结果，读取失败时仍能回看昨天', async () => {
+  Object.defineProperty(window, '__TAURI_INTERNALS__', { configurable: true, value: { invoke } });
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Macintosh');
+  useDevice.setState({ prefs: { ...defaults, enabled: true, keymap: true } });
+  invoke.mockResolvedValueOnce(false).mockRejectedValueOnce(new Error('检测失败'));
+  await checkKeymapPermission();
+  await checkKeymapPermission();
+  expect(useDevice.getState().keymapGranted).toBeUndefined();
+  invoke.mockRejectedValueOnce(new Error('读取失败')).mockResolvedValue({
+    [shiftIso(todayIso(), -1)]: { keyHeat: { Space: 4 } },
+  });
+  render(<ScreenTimeView />);
+  fireEvent.click(screen.getByRole('button', { name: '键鼠' }));
+  await screen.findByText('读取失败');
+  expect(screen.getByRole('group', { name: 'Mac 紧凑键盘' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '查看昨天' }));
+  await screen.findByText(/全电脑 · 4 次/);
 });

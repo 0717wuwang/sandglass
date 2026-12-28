@@ -69,7 +69,7 @@ function PeriodNote({ notes }: Pick<Stories, 'notes'>) {
 }
 
 export function ScreenTimeView() {
-  const { prefs: p, nativeError, error, busy } = useDevice();
+  const { prefs: p, nativeError, error, busy, keymapGranted, keymapCheckedOn } = useDevice();
   const [settings, setSettings] = useState(false);
   const [tab, setTab] = useState<Tab>('overview');
   // 日期变化会重新加载数据，图表偏好跟随页面，选中的时段跟随数据。
@@ -77,7 +77,10 @@ export function ScreenTimeView() {
   const [appChart, setAppChart] = useState<PlotType>('bars');
   const today = useToday();
   const [scope, setScope] = useState<Scope>(() => useDevice.getState().range?.scope ?? 'day');
-  const [anchor, setAnchor] = useState(() => useDevice.getState().range?.date);
+  const [anchor, setAnchor] = useState(() => {
+    const requested = useDevice.getState().range?.date;
+    return requested === today ? undefined : requested;
+  });
   useEffect(() => { useDevice.setState({ range: undefined }); }, []);
   const date = anchor ?? today;
   const stress = isStressPreview();
@@ -101,27 +104,6 @@ export function ScreenTimeView() {
     const combos = data?.combos ?? {};
     // 实时状态只反映今天。周、月以及中断前的同日汇总仍可查看。
     const hasRecords = Object.keys(heat).length > 0 || Object.keys(combos).length > 0;
-    if (data?.keymapUnavailable && !hasRecords) {
-      return {
-        status: 'unavailable',
-        badge: macCounts() ? '需要输入监控权限' : '暂不可用',
-        reason: macCounts()
-          ? macInputPermissionHint
-          : '键盘键位统计暂时不可用，正在重试。',
-        action: macCounts() ? (
-          <div className="flex flex-wrap items-center gap-3 text-xs">
-            <button type="button" className="sg-link inline-flex items-center gap-1"
-              onClick={() => void checkKeymapPermission(true, true)}>
-              <ExternalLink size={12} />打开输入监控设置
-            </button>
-            <button type="button" className="sg-link inline-flex items-center gap-1"
-              onClick={() => void checkKeymapPermission(false, false)}>
-              <RefreshCw size={12} />重新检测
-            </button>
-          </div>
-        ) : undefined,
-      };
-    }
     if (hasRecords) {
       return {
         status: 'ready',
@@ -131,14 +113,30 @@ export function ScreenTimeView() {
         combos,
       };
     }
+    const current = dates.includes(today) && !p.paused;
+    const unavailable = current && data?.keymapUnavailable;
+    const denied = unavailable && macCounts() && keymapCheckedOn === today && keymapGranted === false;
+    const badge = failed ? '读取失败' : denied ? '需要输入监控权限' : unavailable ? '暂不可用' : current ? '等待记录' : '暂无记录';
+    const reason = failed ? '未能读取所选时段的数据。' : denied ? macInputPermissionHint
+      : unavailable ? '当前无法获取键位汇总。敲击总量单独统计，不能用来还原键位。'
+      : current ? '键位按天汇总，这段时间还没有记录。'
+      : '所选时段暂无键位记录。';
     return {
-      status: 'unavailable',
-      badge: dates.includes(today) && !p.paused ? '等待记录' : '暂无记录',
-      reason: dates.includes(today) && !p.paused
-        ? '已开启全电脑键位与常用快捷键统计，正常使用键盘几秒后会自动显示热力图与排行。'
-        : '所选时段暂无全电脑键位记录。',
+      status: 'empty', badge, reason,
+      action: <>
+        {scope === 'day' && date === today && <button type="button" className="sg-link"
+          onClick={() => setAnchor(shiftIso(today, -1))}>查看昨天</button>}
+        {denied && <button type="button" className="sg-link inline-flex items-center gap-1"
+          onClick={() => void checkKeymapPermission(true, true)}>
+          <ExternalLink size={12} />打开输入监控设置
+        </button>}
+        {unavailable && macCounts() && <button type="button" className="sg-link inline-flex items-center gap-1"
+          onClick={() => void checkKeymapPermission(false, false)}>
+          <RefreshCw size={12} />重新检测
+        </button>}
+      </>,
     };
-  }, [stress, dates, previewOverride, p.keymap, p.paused, data, today]);
+  }, [stress, dates, previewOverride, p.keymap, p.paused, data, today, date, scope, keymapGranted, keymapCheckedOn, failed]);
   const period = scope === 'day' ? formatFriendlyDate(date) : scope === 'week'
     ? dates[0].slice(5) + ' – ' + dates[6].slice(5) : date.slice(0, 4) + ' 年 ' + Number(date.slice(5, 7)) + ' 月';
   const enabled = p.enabled || stress;
@@ -186,6 +184,7 @@ export function ScreenTimeView() {
           </div>
         </div>
         {!stress && p.paused && <p className="device-sub">记录已暂停，仍可查看之前的统计</p>}
+        {failed && tab === 'inputs' && keyboardSource && <KeyboardSection dates={dates} source={keyboardSource}/>}
         {data && stories && (tab === 'inputs' ? <>
           {inputs ? <>
             <Numbers data={data} captions={stories.captions} preview={stress}/>

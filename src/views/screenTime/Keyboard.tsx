@@ -27,6 +27,7 @@ import { number } from './model';
 export type KeyAggregateSource =
   | { status: 'ready'; scopeLabel: string; note: string; heat: Counter; combos: Counter }
   | { status: 'unavailable'; badge?: string; reason: string; action?: ReactNode }
+  | { status: 'empty'; badge: string; reason: string; action: ReactNode }
   | { status: 'invalid'; reason: string };
 
 const HEAT_LEVELS: readonly HeatLevel[] = [0, 1, 2, 3, 4];
@@ -59,9 +60,7 @@ function resolveLegacySource(dates: string[]): KeyAggregateSource {
 }
 
 function KeyHeatmapPanel({
-  heat,
-  scopeLabel,
-  note,
+  source,
   platform,
   layout,
   winLayout,
@@ -70,9 +69,7 @@ function KeyHeatmapPanel({
   onSelectCode,
   summary,
 }: {
-  heat: Counter;
-  scopeLabel: string;
-  note: string;
+  source: Extract<KeyAggregateSource, { status: 'ready' | 'empty' }>;
   platform: KeyboardPlatform;
   layout: KeyboardLayoutConfig;
   winLayout: 'win-87' | 'win-104';
@@ -83,8 +80,9 @@ function KeyHeatmapPanel({
 }) {
   const { ref, tip, show, hide } = useChartTip<KeySpec>();
 
-  const selectedSpec = selectedCode ? resolveKeySpec(selectedCode, layout) : undefined;
-  const selectedCount = selectedSpec ? (heat[selectedSpec.code] ?? 0) : 0;
+  const heat = source.status === 'ready' ? source.heat : undefined;
+  const selectedSpec = heat && selectedCode ? resolveKeySpec(selectedCode, layout) : undefined;
+  const selectedCount = selectedSpec && heat ? (heat[selectedSpec.code] ?? 0) : 0;
   const selectedLevel = computeHeatLevel(selectedCount, summary.peak);
   const selectedRank = selectedSpec ? summary.rankByCode.get(selectedSpec.code) : undefined;
 
@@ -98,6 +96,13 @@ function KeyHeatmapPanel({
   // 悬停只更新浮层，不重绘整块键盘键帽。
   const board = useMemo(() => {
     const renderCap = (spec: KeySpec) => {
+      const style = spec.weight ? { flex: spec.weight } : undefined;
+      if (!heat) return (
+        <span key={spec.code} aria-hidden="true" className="device-key" data-code={spec.code} style={style}>
+          <span className="device-key-label">{spec.label}</span>
+          {spec.subLabel && <span className="device-key-sub">{spec.subLabel}</span>}
+        </span>
+      );
       const count = heat[spec.code] ?? 0;
       const level = computeHeatLevel(count, summary.peak);
       const share = formatShare(count, summary.total);
@@ -111,7 +116,7 @@ function KeyHeatmapPanel({
           data-heat={level}
           aria-pressed={pressed}
           aria-label={`${spec.name} · ${number(count)} 次 · ${share}`}
-          style={spec.weight ? { flex: spec.weight } : undefined}
+          style={style}
           onMouseEnter={(e) => show(e, spec)}
           onMouseMove={(e) => show(e, spec)}
           onMouseLeave={hide}
@@ -160,7 +165,7 @@ function KeyHeatmapPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [layout, heat, summary.peak, summary.total, summary.extraKeys, selectedCode, show, hide]);
 
-  const tipCount = tip ? (heat[tip.data.code] ?? 0) : 0;
+  const tipCount = heat && tip ? (heat[tip.data.code] ?? 0) : 0;
   const tipLevel = tip ? computeHeatLevel(tipCount, summary.peak) : 0;
 
   return (
@@ -170,7 +175,7 @@ function KeyHeatmapPanel({
           <h2 className="sg-section-title">
             按键热力图
             <small>
-              {scopeLabel} · {number(summary.total)} 次
+              {source.status === 'ready' ? `${source.scopeLabel} · ${number(summary.total)} 次` : source.badge}
             </small>
           </h2>
         </div>
@@ -183,7 +188,7 @@ function KeyHeatmapPanel({
               onChange={onWinLayoutChange}
             />
           )}
-          <div className="device-heat-legend" aria-label="热度图例">
+          {heat && <div className="device-heat-legend" aria-label="热度图例">
             <span>未使用</span>
             <i className="device-heat-swatch" data-heat="0" />
             <span className="ml-1">少</span>
@@ -191,13 +196,13 @@ function KeyHeatmapPanel({
               <i key={lvl} className="device-heat-swatch" data-heat={lvl} />
             ))}
             <span>多</span>
-          </div>
+          </div>}
         </div>
       </div>
 
       <div ref={ref} className="device-board-wrap">
         <div className="device-board-tray">{board}</div>
-        {tip && (
+        {heat && tip && (
           <ChartTooltip x={tip.x} y={tip.y} title={tip.data.name}>
             <TipRow label="使用次数" value={`${number(tipCount)} 次`} />
             <TipRow label="占比" value={formatShare(tipCount, summary.total)} />
@@ -206,7 +211,12 @@ function KeyHeatmapPanel({
         )}
       </div>
 
-      {selectedSpec ? (
+      {source.status === 'empty' ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs" role="status">
+          <p className="device-sub">{source.reason}</p>
+          <div className="flex flex-wrap items-center gap-3">{source.action}</div>
+        </div>
+      ) : selectedSpec ? (
         <div className="device-kb-detail" aria-live="polite">
           <div className="flex min-w-0 flex-wrap items-center gap-2.5">
             <kbd>{selectedSpec.label}</kbd>
@@ -245,7 +255,7 @@ function KeyHeatmapPanel({
       ) : (
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--ink-muted)]">
           <span>
-            {layout.label} · 已使用 {summary.activeKeys} 个键位 · {note}
+            {layout.label} · 已使用 {summary.activeKeys} 个键位 · {source.note}
           </span>
           <span>悬停查看占比，点击键帽查看详情</span>
         </div>
@@ -399,7 +409,7 @@ export function KeyboardSection({
     [resolved, layout],
   );
 
-  if (resolved.status !== 'ready') {
+  if (resolved.status === 'invalid' || resolved.status === 'unavailable') {
     const badge = resolved.status === 'invalid' ? '记录异常' : (resolved.badge ?? '数据不可用');
     return (
       <section className="device-panel device-kb-unavailable" aria-label="按键热力图">
@@ -423,9 +433,7 @@ export function KeyboardSection({
   return (
     <>
       <KeyHeatmapPanel
-        heat={resolved.heat}
-        scopeLabel={resolved.scopeLabel}
-        note={resolved.note}
+        source={resolved}
         platform={effectivePlatform}
         layout={layout}
         winLayout={winLayout}
@@ -437,7 +445,7 @@ export function KeyboardSection({
         onSelectCode={setSelectedCode}
         summary={keySummary}
       />
-      <div className="device-kb-insights">
+      {resolved.status === 'ready' && <div className="device-kb-insights">
         <TopKeysCard
           summary={keySummary}
           scopeLabel={resolved.scopeLabel}
@@ -449,7 +457,7 @@ export function KeyboardSection({
           platform={effectivePlatform}
           scopeLabel={resolved.scopeLabel}
         />
-      </div>
+      </div>}
     </>
   );
 }

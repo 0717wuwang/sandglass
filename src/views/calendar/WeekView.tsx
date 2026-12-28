@@ -392,9 +392,10 @@ function BlockFace({ task, label, height, color, late, lifted, ghost, resizing }
   resizing?: boolean;
 }) {
   const accent = lifted || resizing;
+  const compact = height < (late ? 54 : 34);
   return (
     <div
-      className="h-full overflow-hidden rounded-[var(--radius-sm)] px-1.5 py-1 text-[11px] leading-[1.35]"
+      className={`h-full overflow-hidden rounded-[var(--radius-sm)] px-1.5 text-[11px] leading-[1.35] ${compact ? 'flex items-center gap-1' : 'py-1'}`}
       style={ghost
         ? { border: '1.5px dashed var(--hairline-strong)', color: 'var(--ink-muted)' }
         : {
@@ -406,7 +407,9 @@ function BlockFace({ task, label, height, color, late, lifted, ghost, resizing }
             opacity: task.done ? 0.5 : 1,
           }}
     >
-      {height < 34 ? (
+      {late && compact && <CircleAlert size={Math.min(12, height - 2)} className="shrink-0 text-[var(--danger)]"
+        aria-label={`晚于截止 ${task.dueDate?.slice(5)}`} />}
+      {compact ? (
         <div className="truncate">
           <span className="font-mono-num mr-1 text-[10px]" style={{ color: accent ? 'var(--accent-ink)' : 'var(--ink-muted)', fontWeight: accent ? 700 : 400 }}>{label}</span>
           <span className={task.done ? 'line-through' : ''}>{task.title}</span>
@@ -419,7 +422,7 @@ function BlockFace({ task, label, height, color, late, lifted, ghost, resizing }
           </div>
         </>
       )}
-      {late && height >= 34 && (
+      {late && !compact && (
         <span className="mt-0.5 inline-flex rounded-[var(--radius-sm)] px-1 text-[10px] font-semibold" style={{ background: 'var(--danger-soft)', color: 'var(--danger)' }}>
           晚于截止 {task.dueDate?.slice(5)}
         </span>
@@ -451,7 +454,7 @@ function WeekBlock({ task, date, start, end, lane, color, ghost, resizing, onOpe
       {...attributes}
       {...listeners}
       data-drag-item
-      title={path}
+      title={late ? `${path} · 晚于截止 ${task.dueDate?.slice(5)}` : path}
       aria-label={`${task.title}，${dayLabel(date)} ${hhmm(start)}–${hhmm(end)}${late ? '，晚于截止' : ''}`}
       onClick={onOpen}
       id={'calendar-task-' + task.id}

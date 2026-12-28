@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { create } from 'zustand';
 import { isPerfPreview, isStressPreview, isTauriRuntime } from '../data/repository';
+import { todayIso } from '../utils/date';
 
 const preview = () => isStressPreview() || isPerfPreview();
 const PREF = 'sandglass.device.settings';
@@ -38,6 +39,7 @@ function preferences(): DevicePrefs {
 export const useDevice = create<{
   prefs: DevicePrefs; revision: number; error: string; nativeError: string; busy: boolean; verifying: boolean; notice: string;
   keymapGranted?: boolean;
+  keymapCheckedOn?: string;
   range?: { date: string; scope: 'day' | 'week' | 'month' };
 }>(() => ({ prefs: preferences(), revision: 0, error: '', nativeError: '', busy: false, verifying: false, notice: '' }));
 
@@ -87,11 +89,13 @@ function configure(p: DevicePrefs, authorize = false) {
 
 export async function checkKeymapPermission(request = false, openSettings = false): Promise<boolean> {
   if (!isTauriRuntime()) return false;
+  const checkedOn = todayIso();
   try {
     const granted = await invoke<boolean>('screen_keymap_permission', { request, openSettings });
-    useDevice.setState(s => ({ keymapGranted: !!granted, revision: s.revision + 1 }));
+    useDevice.setState(s => ({ keymapGranted: granted, keymapCheckedOn: checkedOn, revision: s.revision + 1 }));
     return !!granted;
   } catch {
+    useDevice.setState({ keymapGranted: undefined, keymapCheckedOn: undefined });
     return false;
   }
 }
@@ -152,7 +156,7 @@ export async function setDevice(patch: Partial<DevicePrefs>) {
     if (next.keymap && macCounts()) {
       void checkKeymapPermission(enablingKeymap, false);
     } else if (!next.keymap) {
-      useDevice.setState({ keymapGranted: undefined });
+      useDevice.setState({ keymapGranted: undefined, keymapCheckedOn: undefined });
     }
   } finally { useDevice.setState({ busy: false, verifying: false }); }
 }

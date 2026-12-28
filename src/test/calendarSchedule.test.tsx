@@ -337,3 +337,31 @@ it('周历选定日期后共用新建入口，关掉当天面板后不再带入�
   expect(st().taskDialog.defaultScheduledDate).toBeNull();
   act(() => st().closeTaskDialog());
 });
+
+it('周历短任务拖过截止日，预览和放下后都能看见警告', () => {
+  useSandglassStore.setState({ tasks: [
+    task('发稿', { scheduledDate: '2026-12-08', scheduledStart: '10:00', scheduledEnd: '10:30', dueDate: '2026-12-08' }),
+  ] });
+  renderCalendar();
+  fireEvent.click(screen.getByRole('button', { name: '周' }));
+  fireEvent.keyDown(block('发稿'), { key: ' ' });
+  press('ArrowRight');
+  expect(screen.getByLabelText('晚于截止 12-08')).toBeVisible();
+  expect(screen.getByText(/发稿.*现在.*晚于截止 12-08/)).toHaveAttribute('aria-live', 'polite');
+  press(' ');
+  expect(within(block('发稿')).getByLabelText('晚于截止 12-08')).toBeVisible();
+  expect(screen.getByText(/发稿.*改到.*晚于截止 12-08/)).toHaveAttribute('aria-live', 'polite');
+  expect(block('发稿').title).toContain('晚于截止 12-08');
+  expect(get('发稿').dueDate).toBe('2026-12-08');
+});
+
+it('当天面板区分只有截止日和已排期但未定时的任务', () => {
+  useSandglassStore.setState({ tasks: [get('组会周报'), task('读材料', { scheduledDate: '2026-12-11' })] });
+  renderCalendar();
+  fireEvent.click(screen.getByRole('button', { name: '月' }));
+  const chart = within(screen.getByRole('group', { name: '本月日程分布' }));
+  fireEvent.click(chart.getAllByRole('button')[10]);
+  const day = within(screen.getByRole('complementary', { name: '12 月 11 日 周五的安排' }));
+  expect(day.getByText('仅截止')).toBeVisible();
+  expect(day.getByText('未定时')).toBeVisible();
+});

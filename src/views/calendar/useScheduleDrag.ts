@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { PointerSensor, useSensor, useSensors, type DragStartEvent, type PointerSensorOptions, type SensorProps } from '@dnd-kit/core';
-import { DAY_MINUTES, taskSlot, toHHMM } from '../../domain/calendar';
+import { DAY_MINUTES, scheduledAfterDue, taskSlot, toHHMM } from '../../domain/calendar';
 import { scheduleAfterMove, type ScheduleMove } from '../../domain/reschedule';
 import type { Task } from '../../domain/types';
 import { useSandglassStore } from '../../store/useSandglassStore';
@@ -53,6 +53,8 @@ class SchedulePointerSensor extends PointerSensor {
 
 export const hhmm = (minutes: number) => (minutes >= DAY_MINUTES ? '24:00' : toHHMM(minutes));
 export const dayLabel = (date: string) => `${date.slice(5)} ${weekdayShort(date)}`;
+const dueWarning = (task: Task, date: string) =>
+  scheduledAfterDue(task, date) ? `，晚于截止 ${task.dueDate?.slice(5)}` : '';
 const describe = (slot: Slot) => `${dayLabel(slot.date)}${slot.start === null ? '' : ` ${hhmm(slot.start)}`}`;
 
 export const DND_A11Y = {
@@ -126,7 +128,7 @@ export function useScheduleDrag(options: Options) {
     const s = taskSlot({ ...t, ...patch });
     const msg = `「${t.title}」改到 ${dayLabel(patch.scheduledDate ?? slot.date)}${s ? ` ${hhmm(s.start)}–${hhmm(s.end)}` : ''}`;
     showToast(msg);
-    setLive(msg);
+    setLive(msg + dueWarning(t, patch.scheduledDate ?? slot.date));
   }, [showToast, updateTask]);
 
   const relocate = useCallback(() => {
@@ -164,7 +166,7 @@ export function useScheduleDrag(options: Options) {
         if (!next) return;
         place(next);
         opts.current.follow(next.date);
-        setLive(`「${m.task.title}」现在 ${describe(next)}`);
+        setLive(`「${m.task.title}」现在 ${describe(next)}${dueWarning(m.task, next.date)}`);
       }
       e.preventDefault();
       e.stopPropagation();

@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { useToday } from '../hooks/useToday';
 import { ExternalLink, Pause, Play, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react';
 import { isTauriRuntime } from '../data/repository';
 import { checkKeymapPermission, clearDevice, hasInput, inputHint, macCounts, macInputPermissionHint, setDevice, systemCounts, useDevice, type DevicePrefs } from '../platform/screenTime';
@@ -6,7 +7,8 @@ import { useSandglassStore } from '../store/useSandglassStore';
 import { Row, Toggle } from './SettingsControls';
 
 export function DeviceSettings() {
-  const { prefs, busy, verifying, notice, error, nativeError, keymapGranted } = useDevice();
+  const { prefs, busy, verifying, notice, error, nativeError, keymapGranted, keymapCheckedOn } = useDevice();
+  const today = useToday();
   const desktop = isTauriRuntime();
   const counts = systemCounts();
   const mac = macCounts();
@@ -52,7 +54,7 @@ export function DeviceSettings() {
         {choice('keys', '键盘敲击次数', mac ? '不含单独的修饰键和长按自动重复' : '按下和松开合计估算一次，长按不重复计数')}
         {choice('keymap', '键位与常用快捷键', (mac ? '需要系统「输入监控」权限。' : '') +
           '会读取其他应用中的按键，按天汇总键位和快捷键次数。无法保证排除所有密码框，输入敏感信息前请暂停统计。')}
-        {mac && prefs.keymap && keymapGranted === false && <div className="mb-2 rounded-[var(--radius-md)] border border-[var(--hairline-strong)] bg-[var(--bg-elevated)] px-3 py-2 text-xs">
+        {mac && prefs.keymap && keymapCheckedOn === today && keymapGranted === false && <div className="mb-2 rounded-[var(--radius-md)] border border-[var(--hairline-strong)] bg-[var(--bg-elevated)] px-3 py-2 text-xs">
           <p className="leading-5 text-[var(--ink-secondary)]">
             {macInputPermissionHint}
           </p>
