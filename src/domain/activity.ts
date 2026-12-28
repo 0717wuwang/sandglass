@@ -183,7 +183,7 @@ export function taskChanges(t: Task, old: Task | undefined, projects: Project[],
     ? waiting(x) + ' · ' + (x.waitingOn.kind === 'task' ? '任务' : '交付物') + ' ' + x.waitingOn.id
     : waiting(x);
   const changes = [
-    ...diff('截止日期', old?.dueDate, t.dueDate), ...diff('排期', old?.scheduledDate, t.scheduledDate),
+    ...diff('截止日期', old?.dueDate, t.dueDate), ...diff('排期', old?.scheduledDate, t.scheduledDate), ...diff('计划结束', old?.scheduledEndDate, t.scheduledEndDate),
     ...diff('状态', old && board[old.boardStatus], board[t.boardStatus]),
     ...diff('名称', old?.title, t.title), ...diff('优先级', old && priority[old.priority], priority[t.priority]),
     ...relation('所属项目', old?.projectId, t.projectId, previous?.title, project?.title),

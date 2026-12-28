@@ -1,14 +1,19 @@
 import { materialNameKey } from './deliverables';
 import { pathForDisplay } from './localPath';
 import type { Activity } from './activity';
-import type { Deliverable, DeliveryMaterial, DeliveryRecord, DeliveryTrace, Project, Task } from './types';
+import type { Deliverable, DeliveryMaterial, DeliveryRecord, DeliveryTrace, MaterialVersion, Project, Task } from './types';
 import { formatTimeHHMM, isoDateOfTs } from '../utils/date';
 
-export function retainedFiles(cards: Deliverable[]) {
+export function retainedProjectFiles(projects: Project[]) {
+  return retainedFiles(projects.flatMap(p => p.deliverables), projects.flatMap(p => p.materialVersions ?? []));
+}
+
+export function retainedFiles(cards: Deliverable[], versions: MaterialVersion[] = []) {
   const files = new Map<string, DeliveryMaterial>();
   for (const d of cards) for (const record of d.records ?? []) {
     for (const m of record.materials) if (m.kept && m.sha256) files.set(m.sha256, m);
   }
+  for (const { file } of versions) if (file.kept && file.sha256) files.set(file.sha256, file);
   return files;
 }
 

@@ -91,9 +91,9 @@ export function timePlan(tasks: Task[], projects: Project[], sessions: FocusSess
   return { items, risks, count: candidates.length };
 }
 
-export type PlanSlot = Pick<Task, 'id' | 'projectId' | 'scheduledDate' | 'scheduledStart' | 'scheduledEnd'>;
+export type PlanSlot = Pick<Task, 'id' | 'projectId' | 'scheduledDate' | 'scheduledEndDate' | 'scheduledStart' | 'scheduledEnd'>;
 export const sameSlot = (a: PlanSlot, b: PlanSlot) => a.id === b.id && a.projectId === b.projectId && a.scheduledDate === b.scheduledDate &&
-  a.scheduledStart === b.scheduledStart && a.scheduledEnd === b.scheduledEnd;
+  (a.scheduledEndDate ?? null) === (b.scheduledEndDate ?? null) && a.scheduledStart === b.scheduledStart && a.scheduledEnd === b.scheduledEnd;
 
 export function planCalendar(tasks: Task[], projects: Project[], items: PlanItem[], date: string, start: number) {
   const length = items.reduce((sum, i) => sum + i.minutes, 0);

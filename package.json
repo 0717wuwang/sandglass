@@ -1,7 +1,7 @@
 {
   "name": "sandglass",
   "private": true,
-  "version": "3.22.1",
+  "version": "3.24.0",
   "type": "module",
   "description": "流沙 Sandglass — Local-first desktop execution, telemetry, and daily review workbench.",
   "author": "Zhong0118",
@@ -51,6 +51,7 @@
     "@tauri-apps/plugin-shell": "^2.3.5",
     "@tauri-apps/plugin-sql": "^2.4.0",
     "clsx": "^2.1.1",
+    "diff": "^10.0.1",
     "docx-preview": "0.4.1",
     "framer-motion": "^12.12.1",
     "lucide-react": "^0.468.0",

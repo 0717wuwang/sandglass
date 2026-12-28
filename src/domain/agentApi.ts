@@ -106,6 +106,7 @@ function taskBrief(t: Task, projects: Map<string, Project>, today: string) {
     followUpDate: t.waitingFor ? t.followUpDate || undefined : undefined,
     scheduledDate: t.scheduledDate,
     scheduledTime: t.scheduledStart ? `${t.scheduledStart}${t.scheduledEnd ? `-${t.scheduledEnd}` : ''}` : null,
+    ...(t.scheduledEndDate && { scheduledEndDate: t.scheduledEndDate }),
     estimatedMinutes: t.estimatedMinutes || undefined,
     deferCount: t.deferCount || undefined,
     subtasks: t.subtasks.length ? `${t.subtasks.filter((x) => x.done).length}/${t.subtasks.length}` : undefined,

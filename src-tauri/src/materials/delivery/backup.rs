@@ -19,6 +19,16 @@ pub(super) fn manifest(snapshot: &str) -> Result<HashSet<String>, Failure> {
         serde_json::from_str(snapshot).map_err(|_| Failure::Unreadable)?;
     let mut hashes = HashSet::new();
     for p in data["projects"].as_array().ok_or(Failure::Unreadable)? {
+        if let Some(versions) = p.get("materialVersions") {
+            for version in versions.as_array().ok_or(Failure::Corrupt)? {
+                let file = &version["file"];
+                if file["kept"] == true {
+                    let hash = file["sha256"].as_str().ok_or(Failure::Corrupt)?;
+                    check_key(hash)?;
+                    hashes.insert(hash.into());
+                }
+            }
+        }
         for d in p["deliverables"].as_array().ok_or(Failure::Unreadable)? {
             let Some(history) = d.get("records") else {
                 continue;

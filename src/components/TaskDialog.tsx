@@ -34,6 +34,7 @@ import { useDialogCancel } from '../hooks/useDialogKeyboard';
 import { WaitingField } from './WaitingField';
 import { waitersOf } from '../domain/waiting';
 import { DateField } from './DateField';
+import { shiftPlan } from '../domain/taskDates';
 import { TimeField } from './TimeField';
 import { phaseCode, phaseName } from '../domain/phase';
 import { RelatedNotes } from './RelatedNotes';
@@ -112,6 +113,11 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
   const [scheduledDate, setScheduledDate] = useState<string>('');
   const [scheduledStart, setScheduledStart] = useState<string>('');
   const [scheduledEnd, setScheduledEnd] = useState<string>('');
+  const [planEnd, setPlanEnd] = useState('');
+  const movePlan = (date: string) => {
+    setPlanEnd(shiftPlan({ scheduledDate, scheduledEndDate: planEnd }, date || null) ?? '');
+    setScheduledDate(date);
+  };
   const [estimateSource, setEstimateSource] = useState<Task['estimateSource']>();
   const [estimatedMinutes, setEstimatedMinutes] = useState<number>(45);
   /** 自填分钟框正在输入的原文；不在输入时为 null */
@@ -167,6 +173,7 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
     setScheduledDate(initial.scheduledDate ?? '');
     setScheduledStart(initial.scheduledStart ?? '');
     setScheduledEnd(initial.scheduledEnd ?? '');
+    setPlanEnd(initial.scheduledEndDate ?? '');
     setEstimatedMinutes(initial.estimatedMinutes);
     setEstimateSource(initial.estimateSource);
     setEstimateDraft(null);
@@ -204,6 +211,7 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
     boardStatus, priority, dueDate: dueDate || null, scheduledDate: scheduledDate || null,
     scheduledStart: (scheduledDate && scheduledStart) || null,
     scheduledEnd: (scheduledDate && scheduledStart && scheduledEnd) || null,
+    scheduledEndDate: !scheduledStart && recurrence === 'none' && planEnd > scheduledDate && scheduledDate ? planEnd : null,
     estimatedMinutes, ...(estimateSource && { estimateSource }), recurrence, waitingOn, waitingFor: waitingFor.trim() || null,
     followUpDate: (waitingFor.trim() && followUpDate) || null, isFocus, subtasks,
   });
@@ -672,19 +680,26 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
                 {['今天', '明天'].map((label, index) => {
                   const date = index ? tomorrow : today;
                   return <button key={date} type="button" aria-label={'安排到' + label} aria-pressed={scheduledDate === date}
-                    onClick={() => setScheduledDate(date)}
+                    onClick={() => movePlan(date)}
                     className={dateShortcut}>
                     {label}
                   </button>;
                 })}
                 <DateField label="排期日期" value={scheduledDate} onChange={value => {
-                  setScheduledDate(value);
+                  movePlan(value);
                   if (!value) { setScheduledStart(''); setScheduledEnd(''); }
                 }} />
               </div>
             </div>
             {activePopover === 'schedule' && (
               <div className="grid grid-cols-2 gap-3 rounded-[var(--radius-md)] bg-[var(--badge-bg)] p-3">
+            {scheduledDate && !scheduledStart && recurrence === 'none' && !initialTaskRef.current?.personalTodoLane && (
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                {planEnd && dueDate && planEnd > dueDate && <span className="text-[var(--danger)]">晚于截止</span>}
+                <span className="text-[var(--ink-muted)]">计划结束</span>
+                <DateField label="计划结束日" value={planEnd} onChange={v => setPlanEnd(v && v < scheduledDate ? scheduledDate : v)} />
+              </div>
+            )}
                 <div>
                   <label className="mb-1 block font-medium" style={{ color: 'var(--ink-muted)' }}>
                     开始时间

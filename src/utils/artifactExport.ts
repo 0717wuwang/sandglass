@@ -15,7 +15,7 @@ import {
   type DeliveryRecord,
   type Task,
 } from '../domain/types';
-import { formatHoursShort, formatTimeHHMM, isoDateOfTs, todayIso } from './date';
+import { formatHoursShort, formatTimeHHMM, isoDateOfTs, shiftIso, todayIso } from './date';
 import { notesForPhase, resolveNoteRef } from '../domain/noteRefs';
 import { deliverableMaterials, deliverableNotes, externalUrl, isNoteEvidence, materialName, type Material } from '../domain/deliverables';
 import { resolveCssColor } from '../domain/projectColors';
@@ -235,6 +235,7 @@ export function buildIcsExport(tasks: Task[]): string {
       lines.push(`DTEND:${compactDate}T${endTime}`);
     } else {
       lines.push(`DTSTART;VALUE=DATE:${compactDate}`);
+      if (t.scheduledEndDate) lines.push('DTEND;VALUE=DATE:' + shiftIso(t.scheduledEndDate, 1).replace(/-/g, ''));
     }
     lines.push(`SUMMARY:${t.title.replace(/\n/g, ' ')}`);
     if (t.notes) lines.push(`DESCRIPTION:${t.notes.replace(/\n/g, '\\n')}`);

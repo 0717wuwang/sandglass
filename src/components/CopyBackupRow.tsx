@@ -3,11 +3,11 @@ import { Download, Upload, Trash2 } from 'lucide-react';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { transferCopies } from '../platform/delivery';
 import { offerCopyCleanup } from '../store/deliveryCopies';
-import { retainedFiles, deliverySize } from '../domain/delivery';
+import { retainedProjectFiles, deliverySize } from '../domain/delivery';
 
 export function CopyBackupRow({ buttonClass, Row }: { buttonClass: string; Row: ComponentType<{ label: string; hint?: string; children: ReactNode }> }) {
   const projects = useSandglassStore(s => s.projects);
-  const files = useMemo(() => retainedFiles(projects.flatMap(p => p.deliverables)), [projects]);
+  const files = useMemo(() => retainedProjectFiles(projects), [projects]);
   const [busy, setBusy] = useState('');
   const [result, setResult] = useState('');
   const size = deliverySize([...files.values()].reduce((sum, f) => sum + f.size!, 0));
@@ -25,7 +25,7 @@ export function CopyBackupRow({ buttonClass, Row }: { buttonClass: string; Row: 
       setResult('无法处理副本，请检查目录与权限后重试');
     } finally { setBusy(''); }
   }
-  return <Row label="交付副本" hint={'清单引用 ' + files.size + ' 份 · ' + size + '。先恢复普通备份，再选择 Sandglass-Copies 恢复副本。清理前会再次确认'}>
+  return <Row label="交付副本" hint={'包含手动留版的附件。清单引用 ' + files.size + ' 份 · ' + size + '。先恢复普通备份，再选择 Sandglass-Copies 恢复副本。清理前会再次确认'}>
     <div>
       <div className="flex flex-wrap gap-1">
         <button type="button" className={buttonClass} disabled={!!busy || !files.size} onClick={() => void transfer(false)}><Download size={13} />备份副本</button>

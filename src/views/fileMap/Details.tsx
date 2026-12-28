@@ -11,17 +11,19 @@ import { materialName, projectMaterials, sameTargetMaterial } from '../../domain
 import type { Deliverable, Project } from '../../domain/types';
 import { useDialogEscape } from '../../hooks/useDialogKeyboard';
 import { fileStamp } from '../../platform/delivery';
+import { sinceReceipt } from '../../platform/materialChecks';
 import { materialMessage } from '../../platform/materials';
 import { fileManager } from '../../platform/system';
 import { useSandglassStore } from '../../store/useSandglassStore';
 import type { FileMapTarget } from '../../store/types';
 import { FileIcon, Picture } from './Canvas';
-import { imageFormat } from '../../domain/delivery';
+import type { MapCheck } from './useMapChecks';
+import { deliveryTime, deliverySize, imageFormat } from '../../domain/delivery';
 import { pathAt, type Root, type Row, type Usage } from './model';
 
 const store = useSandglassStore.getState;
 const stage = (p: Project, d: Deliverable) => p.milestones.find(m => m.id === d.milestoneId)?.title ?? '未分阶段';
-type Selected = { row: Row; root: Root; context?: FileMapTarget };
+type Selected = { row: Row; root: Root; context?: Pick<FileMapTarget, 'projectId' | 'deliverableId'> };
 
 function LinkDialog({ row, root, context, card, close }: Selected & { card: boolean; close: () => void }) {
   const projects = useSandglassStore(s => s.projects);
@@ -101,7 +103,7 @@ async function detach({ project, item }: Usage, card?: Deliverable) {
   } catch (err) { store().showToast(err instanceof Error ? err.message : '解除失败，请重试'); }
 }
 
-export function Details({ root, row, context, focus, close, add, previewRef }: Selected & { previewRef: RefObject<HTMLButtonElement | null>; focus: () => void; close: () => void; add: () => void }) {
+export function Details({ root, row, context, focus, close, add, previewRef, acknowledge }: Selected & { acknowledge: (entry: MapCheck) => void; previewRef: RefObject<HTMLButtonElement | null>; focus: () => void; close: () => void; add: () => void }) {
   const [link, setLink] = useState<'project' | 'card'>();
   const hasProjects = useSandglassStore(s => s.projects.length > 0);
   const browser = useMaterialBrowser(root);
@@ -113,6 +115,7 @@ export function Details({ root, row, context, focus, close, add, previewRef }: S
   const peek = materialPeek({ ...root, relative }, row.folder);
   const usageRow = (usage: Usage, card?: Deliverable) => {
     const { project, item } = usage;
+    const comparison = card && sinceReceipt(card, item, row.checks?.find(c => c.project.id === project.id && c.item.id === item.id && !c.child)?.result);
     const label = card ? stage(project, card) + ' / ' + card.title : '项目资料';
     return <div key={card?.id ?? 'project'} className="fm-usage">
       <button type="button" className="flex min-w-0 flex-1 items-center gap-2 text-left" onClick={() => card
@@ -121,6 +124,7 @@ export function Details({ root, row, context, focus, close, add, previewRef }: S
         <span className="size-2 shrink-0 rounded-full" style={{ background: project.color }}/>
         <span className="min-w-0 flex-1"><strong className="block truncate">{project.title}</strong>
           <span className="block break-words text-[11.5px] text-[var(--ink-secondary)]">{label}</span>
+          {comparison && <span className="block text-[11px] text-[var(--ink-muted)]">{comparison}</span>}
           {item.label !== row.name && <span className="block break-all text-[11px] text-[var(--ink-muted)]">{item.label}</span>}
         </span><ArrowUpRight size={13}/>
       </button>
@@ -145,6 +149,16 @@ export function Details({ root, row, context, focus, close, add, previewRef }: S
     {browser.pending && <p role="status" className="mt-2">读取中…</p>}
     {browser.failure && <p role="alert" className="mt-2 text-[var(--danger)]">{materialMessage(browser.failure.error)}</p>}
     {root.kind === 'file' && <p className="mt-3 text-[var(--ink-secondary)]">仅显示已绑定文件。<button type="button" className="sg-link" onClick={add}>选择所在目录</button>后可查看相邻文件。</p>}
+    {row.checks?.map(entry => {
+      const { result, item, project } = entry;
+      return <div key={project.id} className="mt-3 space-y-1 rounded-[var(--radius-md)] bg-[var(--bg-field)] p-3 text-xs">
+        <div className="break-all">{project.title} · {item.label}</div>
+        <p className={result.status === 'ok' ? 'text-[var(--ink-muted)]' : 'text-[var(--warning)]'}>{result.label}</p>
+        {(entry.child || result.basis) && <p className="text-[var(--ink-muted)]">{entry.child ? '仅核对大小和修改时间' : '对照' + result.basis}</p>}
+        {result.previous && result.current?.stamp && <p>{[result.previous, result.current.stamp].map(stamp => deliveryTime(stamp.modified) + ' · ' + deliverySize(stamp.size)).join(' → ')}</p>}
+        {result.current && <button type="button" className="sg-link" onClick={() => acknowledge(entry)}>以此版为基准</button>}
+      </div>;
+    })}
     <h3 className="sg-label mb-1 mt-4 border-t border-[var(--hairline)] pt-4">关联项目</h3>
     {row.uses?.map(u => <div key={u.project.id}>
       {!u.item.deliverableOnly && usageRow(u)}

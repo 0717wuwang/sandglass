@@ -12,7 +12,7 @@
   align-items: center;
   gap: 7px;
 }
-.fm-bar { padding: 4px 20px 11px; border-bottom: 1px solid var(--hairline); }
+.fm-bar { flex-wrap: wrap; padding: 4px 20px 11px; border-bottom: 1px solid var(--hairline); }
 .fm-root { min-width: 80px; max-width: 28%; padding: 5px; border-radius: var(--radius-sm); font-weight: 600; font-size: 13px; }
 .fm-root svg:first-child, .fm-crumbs button:hover { color: var(--accent-ink); }
 .fm-crumbs { min-width: 0; display: flex; flex: 1; gap: 6px; overflow: auto; scrollbar-width: none; }

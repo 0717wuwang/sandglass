@@ -6,7 +6,7 @@ import { relativeBindings, relocationRoots } from '../domain/localMaterials';
 import type { Project } from '../domain/types';
 import { desktopBridge } from '../platform/desktop';
 import { backupService } from '../platform/backupService';
-import { checkBinding, compareProbe, type Probe } from '../platform/materialChecks';
+import { checkBinding, compareProbe, sinceReceipt, type Probe } from '../platform/materialChecks';
 import { useSandglassStore as store } from '../store/useSandglassStore';
 import { MaterialChecks } from '../views/projects/MaterialChecks';
 import { WordLayout } from '../views/projects/OfficeLayout';
@@ -74,6 +74,10 @@ it('没有本机基准时先核对同一绑定最近的交付摘要，不按重�
   invoke.mockResolvedValue(newer);
   expect((await checkBinding(saved, item, new AbortController().signal)).status).toBe('updated');
   expect(record.materials[0]).toEqual(file);
+  const check = { status: 'ok' as const, label: '内容一致', observed: newer };
+  expect(sinceReceipt(saved.deliverables[0], item, check)).toContain('缺少');
+  expect(sinceReceipt({ ...card, records: [record] }, item, check)).toContain('内容已更新');
+  expect(sinceReceipt({ ...card, records: [{ ...record, materials: [{ ...file, sha256: 'new' }] }] }, item, check)).toContain('内容一致');
 });
 
 it('资料菜单打开才查，可切到全部项目，切回窗口自动核对，采用新基准后再检查', async () => {

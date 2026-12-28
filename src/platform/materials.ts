@@ -5,7 +5,7 @@ import { isWindows } from './system';
 
 export type MaterialTarget = { projectId: string; id: string; root: string; relative: string; mapRoot?: boolean; receipt?: string; copy?: boolean };
 export type MaterialAction = 'inspect' | 'list' | 'recent' | 'open' | 'reveal' | 'saveCopy';
-export type DirectoryEntry = { name: string; relative: string; folder: boolean; modified: number };
+export type DirectoryEntry = { name: string; relative: string; folder: boolean; modified: number; size?: number; source?: string };
 export type DirectoryListing = { kind: 'directory'; entries: DirectoryEntry[]; more: boolean; partial: boolean };
 export type Preview =
   | { kind: 'document'; slides: boolean; revision: string; pages: string[][]; truncated: boolean }

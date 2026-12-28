@@ -1,9 +1,11 @@
+import { EndGrip, PlanBand } from './PlanBand';
+import { calendarOn, weekBands } from '../../domain/taskDates';
 import { CalendarMarkLink } from './CalendarMarkLink';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { DndContext, useDraggable } from '@dnd-kit/core';
 import { CircleAlert, Flag } from 'lucide-react';
 import {
-  calendarDate, calendarTaskPath,
+  calendarTaskPath,
   calendarMarks,
   clampSlotStart,
   DAY_MINUTES,
@@ -70,7 +72,7 @@ export function WeekView({ tabs, panel, anchor, setAnchor, selectedDay, onPickDa
   const days = useMemo(() => {
     const live = liveTasks(tasks, projects);
     return dates.map((date) => {
-      const list = live.filter((t) => calendarDate(t) === date);
+      const list = live.filter((t) => calendarOn(t, date));
       const timed = list.flatMap((task) => {
         const slot = taskSlot(task);
         return slot ? [{ task, ...slot }] : [];
@@ -80,7 +82,8 @@ export function WeekView({ tabs, panel, anchor, setAnchor, selectedDay, onPickDa
     });
   }, [dates, projects, tasks]);
   const marks = useMemo(() => calendarMarks(projects, today), [projects, today]);
-  const total = days.reduce((n, d) => n + d.timed.length + d.untimed.length, 0);
+  const total = new Set(days.flatMap(d => [...d.timed.map(t => t.task.id), ...d.untimed.map(t => t.id)])).size;
+  const bands = useMemo(() => weekBands(liveTasks(tasks, projects), dates, 2), [tasks, projects, dates]);
 
   const gridRef = useRef<HTMLDivElement>(null);
   const scrollRef = useSessionScroll('calendar.hours', SCROLL_TO_HOUR * PH - 8);
@@ -234,9 +237,11 @@ export function WeekView({ tabs, panel, anchor, setAnchor, selectedDay, onPickDa
           {/* 未定时：拖进网格定时段，拖回来取消时段 */}
           <div className="grid" style={{ gridTemplateColumns: COLS, borderBottom: '1px solid var(--hairline-strong)' }}>
             <div className="px-1 py-1.5 text-right text-[10.5px]" style={{ color: 'var(--ink-muted)' }}>未定时</div>
-            {days.map(({ date, untimed }) => {
+            {days.map(({ date, untimed }, index) => {
               const drop = target?.start === null && target.date === date;
-              const shown = drag.visibleTasks(untimed, date, UNTIMED_LIMIT);
+              const lanes = bands[index];
+              const shown = drag.visibleTasks(untimed.filter(t => !t.scheduledEndDate), date, UNTIMED_LIMIT - lanes.length);
+              const hidden = untimed.length - shown.length - lanes.filter(Boolean).length;
               return (
                 <div
                   key={date}
@@ -245,11 +250,17 @@ export function WeekView({ tabs, panel, anchor, setAnchor, selectedDay, onPickDa
                   className="flex min-h-14 min-w-0 flex-col gap-1 p-1"
                   style={{
                     borderLeft: '1px solid var(--hairline)',
-                    background: drop ? 'color-mix(in srgb, var(--accent) 8%, var(--bg-surface))' : date === today ? 'var(--accent-soft)' : undefined,
+                    background: drag.inRange(date) ? 'color-mix(in srgb, var(--accent) 8%, var(--bg-surface))' : date === today ? 'var(--accent-soft)' : undefined,
                     outline: drop ? '1.5px dashed var(--accent)' : undefined,
                     outlineOffset: -3,
                   }}
                 >
+                  {Array.from(lanes, (band, lane) => <div key={lane} className="h-[22px]">
+                    {!!band?.days && <PlanBand band={band} date={date}
+                      color={projectById.get(band.task.projectId ?? '')?.color ?? 'var(--accent)'}
+                      moving={movingId === band.task.id} open={() => open(band.task)}
+                      onKey={e => keyDown(e, band.task, { date, start: null })} />}
+                  </div>)}
                   {shown.map((t) => (
                     <UntimedChip
                       key={t.id}
@@ -261,7 +272,7 @@ export function WeekView({ tabs, panel, anchor, setAnchor, selectedDay, onPickDa
                       onKeyDown={(e) => keyDown(e, t, { date, start: null })}
                     />
                   ))}
-                  {untimed.length > UNTIMED_LIMIT && (
+                  {hidden > 0 && (
                     <button
                       type="button"
                       onClick={() => onPickDay(date)}
@@ -269,7 +280,7 @@ export function WeekView({ tabs, panel, anchor, setAnchor, selectedDay, onPickDa
                       className="self-start rounded-[var(--radius-sm)] px-0.5 text-left text-[11px] hover:bg-[var(--bg-hover)]"
                       style={{ color: 'var(--ink-muted)' }}
                     >
-                      +{untimed.length - UNTIMED_LIMIT}
+                      +{hidden}
                     </button>
                   )}
                   {drop && moving && (
@@ -515,7 +526,7 @@ function ChipFace({ task, color, late, lifted, ghost }: { task: Task; color: str
           }}
     >
       {!task.scheduledDate && <Flag size={9} className="shrink-0" style={{ color: 'var(--ink-muted)' }} aria-label="只有截止日" />}
-      <span className={`truncate ${task.done ? 'line-through' : ''}`}>{task.title}</span>
+      <span className={`truncate pr-2 ${task.done ? 'line-through' : ''}`}>{task.title}</span>
       {late && <CircleAlert size={10} className="shrink-0" style={{ color: 'var(--danger)' }} aria-label="晚于截止" />}
     </span>
   );
@@ -544,9 +555,10 @@ function UntimedChip({ task, date, color, ghost, onOpen, onKeyDown }: {
       id={'calendar-task-' + task.id}
       onKeyDown={onKeyDown}
       className="min-w-0 rounded-[var(--radius-sm)] outline-none focus-visible:shadow-[0_0_0_2px_var(--bg-surface),0_0_0_3.5px_var(--accent)]"
-      style={{ cursor: task.done ? 'pointer' : 'grab' }}
+      style={{ cursor: task.done ? 'pointer' : 'grab', position: 'relative' }}
     >
       <ChipFace task={task} color={color} late={late} ghost={ghost} />
+      <EndGrip task={task} />
     </div>
   );
 }

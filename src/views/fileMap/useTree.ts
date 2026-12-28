@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { fileStamp } from '../../platform/delivery';
 import { inspectMaterial, materialMessage, type DirectoryEntry } from '../../platform/materials';
 import { useSandglassStore } from '../../store/useSandglassStore';
+import { useMapChecks } from './useMapChecks';
 import { ancestors, pageSize, prefKey, restored, visibleRows, type Branch, type Filter, type Root, type Usage } from './model';
 
 export function useTree(root: Root, locate: string | undefined, usage: Map<string, Usage[]>, filter: Filter) {
@@ -51,7 +52,7 @@ export function useTree(root: Root, locate: string | undefined, usage: Map<strin
       if (!signal && !offset && next && !entries.has(next) && (page.more || page.partial)) {
         try {
           const stamp = await fileStamp({ ...target, relative: next });
-          entries.set(next, { relative: next, name: next.split('/').at(-1)!, folder: stamp === null, modified: stamp?.modified ?? 0 });
+          entries.set(next, { relative: next, name: next.split('/').at(-1)!, folder: stamp === null, modified: stamp?.modified ?? 0, size: stamp?.size });
         } catch { /* 没有通过原目录范围核验，不能插入。 */ }
       }
       const combined = new Map(previous?.entries.map(e => [e.relative, e]));
@@ -71,8 +72,9 @@ export function useTree(root: Root, locate: string | undefined, usage: Map<strin
   }, [projectId, id, path, mapRoot, reveal]);
 
   const { expanded, counts, focus: focused } = state;
-  const model = useMemo(() => visibleRows(root, branches, { expanded, counts, focus: focused }, usage, filter, reveal),
-    [root, branches, expanded, counts, focused, usage, filter, reveal]);
+  const { checks, pending: checking, invalidate, acknowledge } = useMapChecks(root, branches, usage, focused, filter.projectId);
+  const model = useMemo(() => visibleRows(root, branches, { expanded, counts, focus: focused }, usage, filter, reveal, checks),
+    [root, branches, expanded, counts, focused, usage, filter, reveal, checks]);
   useEffect(() => {
     for (const key of model.load) {
       if (pending.current.size >= 3) break;
@@ -175,12 +177,26 @@ export function useTree(root: Root, locate: string | undefined, usage: Map<strin
     scan.current = null;
     setProgress({ phase: 'finished', label: missed ? `${missed} 个目录未查全，请刷新后重试` : '已查当前目录及子目录' });
   }
-  function reload() {
-    stop();
+  const reload = useCallback(() => {
+    scan.current?.abort();
+    scan.current = null;
+    invalidate();
     setProgress(undefined);
     pending.current = new Set();
     setBranches(new Map());
-  }
-  return { state, setState, model, reload, more, toggle, focus, select, branches,
+  }, [invalidate]);
+  useEffect(() => {
+    if (!usage.size) return;
+    let timer: number;
+    function resume() {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        if (!document.hidden && !scan.current && !document.querySelector('[role="dialog"]')) reload();
+      }, 350);
+    }
+    window.addEventListener('focus', resume);
+    return () => { clearTimeout(timer); window.removeEventListener('focus', resume); };
+  }, [reload, usage.size]);
+  return { checking, acknowledge, state, setState, model, reload, more, toggle, focus, select, branches,
     searchFolders, progress, stop };
 }

@@ -1,3 +1,4 @@
+import type { MapCheck, MapChecks } from './useMapChecks';
 import { materialKey, materialName } from '../../domain/deliverables';
 import { imageFormat } from '../../domain/delivery';
 import type { Deliverable, LocalResource, Project } from '../../domain/types';
@@ -102,32 +103,48 @@ export function kindOf(item: DirectoryEntry): Kind {
 }
 
 export type Row = DirectoryEntry & {
-  depth: number; key: string; expanded?: boolean; count?: number; uses?: Usage[];
+  depth: number; key: string; expanded?: boolean; count?: number; uses?: Usage[]; checks?: MapCheck[];
   action?: 'more' | 'retry' | 'notice';
 };
-export type Filter = { query: string; kind: Kind; linked: boolean };
+export type Filter = { query: string; kind: Kind; linked: boolean; projectId?: string; changesOnly?: boolean };
 export const pageSize = 12;
 
 // 只走已加载的目录。搜索时展示命中的祖先，不改变用户手动折叠的状态。
-export function visibleRows(root: Root, branches: Map<string, Branch>, state: Pick<Settings, 'expanded' | 'counts' | 'focus'>, usage: Map<string, Usage[]>, filter: Filter, reveal: string[] = []) {
+export function visibleRows(root: Root, branches: Map<string, Branch>, state: Pick<Settings, 'expanded' | 'counts' | 'focus'>, usage: Map<string, Usage[]>, filter: Filter, reveal: string[] = [], checks?: MapChecks) {
   const open = new Set(state.expanded);
   const query = filter.query.trim().toLocaleLowerCase();
-  const searching = !!query || filter.linked || !['all', 'folder'].includes(filter.kind);
+  const searching = !!query || filter.linked || !!filter.changesOnly || !['all', 'folder'].includes(filter.kind);
   const rows: Row[] = [], load: string[] = [];
   const focus = state.focus;
+  // 移走的原件只留提示，不创建可预览、拖拽或重新关联的虚假文件节点。
+  const notices = new Map<string, DirectoryEntry[]>();
+  checks?.forEach((list, relative) => {
+    if (!list.some(e => e.unlisted && e.result.status !== 'ok' && (!filter.projectId || e.project.id === filter.projectId))) return;
+    const dir = relative.substring(0, relative.lastIndexOf('/'));
+    const items = notices.get(dir) ?? [];
+    items.push({ name: relative.split('/').at(-1)!, relative, folder: false, modified: 0 });
+    notices.set(dir, items);
+  });
   let hits = 0;
-  function walk(item: DirectoryEntry, depth: number) {
+  function walk(item: DirectoryEntry, depth: number, notice = false) {
     const { relative, folder } = item;
     const branch = branches.get(relative);
-    const uses = usage.get(keyOf(pathAt(root.root, relative)));
-    const matches = (!filter.linked || !!uses) && (filter.kind === 'all' || kindOf(item) === filter.kind)
+    const all = usage.get(keyOf(pathAt(root.root, relative)));
+    const uses = filter.projectId ? all?.filter(u => u.project.id === filter.projectId) : all;
+    const entries = checks?.get(relative)?.filter(entry => !filter.projectId || entry.project.id === filter.projectId);
+    const matches = (!filter.linked || !!uses?.length || !!entries?.length)
+      && (!filter.changesOnly || !!entries?.some(e => ['updated', 'missing', 'changed'].includes(e.result.status))) && (filter.kind === 'all' || kindOf(item) === filter.kind)
       && (!query || item.name.toLocaleLowerCase().includes(query) || uses?.some(u => u.item.label.toLocaleLowerCase().includes(query)));
     if (depth && !matches && (!folder || !searching)) return;
     const index = rows.length;
     const expanded = folder && (open.has(relative) || (searching && !!branch));
-    const row: Row = { ...item, depth, key: relative, expanded, uses };
+    const row: Row = { ...item, depth, key: relative, expanded, uses: uses?.length ? uses : undefined, checks: entries };
+    if (notice) {
+      row.action = 'notice';
+      row.name += ' · ' + entries?.find(e => e.result.status !== 'ok')?.result.label;
+    }
     rows.push(row);
-    if (depth && matches) hits++;
+    if (matches && (depth || !folder)) hits++;
     if (folder && open.has(relative) && (!branch || (branch.more && !branch.error && branch.offset < Number(state.counts[relative])))) load.push(relative);
     if (folder && branch && !branch.more && !branch.partial) row.count = branch.entries.length;
     if (expanded) {
@@ -140,11 +157,16 @@ export function visibleRows(root: Root, branches: Map<string, Branch>, state: Pi
         if (pin && !batch.includes(pin)) batch.unshift(pin);
       }
       for (const child of batch) walk(child, depth + 1);
+      const alerts = notices.get(relative);
+      if (alerts && branch && !branch.error && !branch.partial && !branch.more) {
+        const present = new Set(branch.entries.map(e => e.relative));
+        for (const alert of alerts) if (!present.has(alert.relative)) walk(alert, depth + 1, true);
+      }
       const extra = entries.length - batch.length;
       const more = extra > 0 || branch?.more;
       const next = searching ? '继续加载此目录' : '展开更多' + (extra ? ' · ' + extra : '');
       const message = branch?.error ?? (!branch ? '正在读取…' : more ? next :
-        branch.partial ? '仅列出前 5 万项' : !entries.length && !searching ? (filter.kind === 'folder' ? '没有子目录' : '空目录') : '');
+        branch.partial ? '仅列出前 5 万项' : !entries.length && !alerts && !searching ? (filter.kind === 'folder' ? '没有子目录' : '空目录') : '');
       if (message) rows.push({ ...item, folder: false, name: message, key: relative + '\0', depth: depth + 1, action: branch?.error ? 'retry' : more ? 'more' : 'notice' });
     }
     if (depth && !matches && rows.length === index + 1) rows.pop();

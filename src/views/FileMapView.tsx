@@ -142,7 +142,8 @@ function Workspace({ root, ...props }: Props) {
 
 function MapBody({ root, roots, usage, context, locate, choose, change, edit }: Props) {
   const [filter, setFilter] = useState(clear);
-  const { state, setState, model, focus, select, reload, more, toggle, branches, searchFolders, progress, stop } = useTree(root, locate, usage, filter);
+  const projects = useSandglassStore(s => s.projects);
+  const { checking, acknowledge, state, setState, model, focus, select, reload, more, toggle, branches, searchFolders, progress, stop } = useTree(root, locate, usage, filter);
   const [menu, setMenu] = useState<'roots' | 'actions'>();
   const picker = useRef<HTMLButtonElement>(null), actions = useRef<HTMLButtonElement>(null);
   const preview = useRef<HTMLButtonElement>(null);
@@ -170,6 +171,7 @@ function MapBody({ root, roots, usage, context, locate, choose, change, edit }: 
   const selectRoot = (key: string) => { setMenu(undefined); choose(key); };
   const trail = ancestors(state.focus);
   const empty = !model.hits && (model.searching || filter.kind !== 'all') && !model.load.length;
+  const hideFile = root.kind === 'file' && empty;
   const missing = !selected && state.selected !== null && !model.load.length && !model.searching && filter.kind === 'all' && !failure;
   const close = () => setState(s => ({ ...s, selected: null }));
   const resetFilter = (next: Filter) => { setFilter(next); setState(s => ({ ...s, camera: undefined })); };
@@ -200,8 +202,13 @@ function MapBody({ root, roots, usage, context, locate, choose, change, edit }: 
           onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); resetFilter(clear); } }}/>{filter.query && <button type="button" aria-label="清空搜索" onClick={() => resetFilter({ ...filter, query: '' })}><X size={12}/></button>}</label>
       <Select<Kind> variant="chip" ariaLabel="筛选文件类型" value={filter.kind} options={(Object.keys(kinds) as Kind[]).map(value => ({ value, label: kinds[value] }))}
         onChange={kind => resetFilter({ ...filter, kind })}/>
-      <button type="button" className="fm-related" aria-pressed={filter.linked} title="仅显示已加载范围内的关联及其上级" onClick={() => resetFilter({ ...filter, linked: !filter.linked })}>
+      <button type="button" className="fm-related" aria-pressed={filter.linked} title="仅显示已加载范围内的关联及其上级" onClick={() => resetFilter({ ...filter, linked: !filter.linked, projectId: undefined })}>
         <Link2 size={14}/>只看项目相关</button>
+      {filter.linked && <Select variant="chip" className="max-w-40" ariaLabel="筛选关联项目" value={filter.projectId ?? ''}
+        options={[{ value: '', label: '全部项目' }, ...projects.filter(p => p.localPaths.length).map(p => ({ value: p.id, label: p.title }))]}
+        onChange={projectId => resetFilter({ ...filter, projectId: projectId || undefined })}/>}
+      {!!usage.size && <button type="button" className="fm-related" aria-pressed={!!filter.changesOnly}
+        onClick={() => resetFilter({ ...filter, changesOnly: !filter.changesOnly })}>只看有变动</button>}
       <button type="button" className="fm-tool" title="目录操作" aria-label="目录操作" ref={actions} onClick={() => setMenu(menu === 'actions' ? undefined : 'actions')}><Ellipsis size={16}/></button>
       <AnchoredPopover anchor={actions} open={menu === 'actions'} label="目录操作" width={190} onClose={() => setMenu(undefined)}>
         <button type="button" className="sg-menu-item w-full hover:bg-[var(--bg-hover)]" onClick={refresh}><RefreshCw size={13}/>刷新目录</button>
@@ -216,12 +223,17 @@ function MapBody({ root, roots, usage, context, locate, choose, change, edit }: 
         <p role="alert">{failure}</p><p className="my-2 break-all text-xs">{root.root}</p>
         <div className="flex justify-center gap-4"><button type="button" className="sg-link" onClick={refresh}>重试</button>
           <button type="button" className="sg-link" onClick={() => state.focus ? focusOn('') : void change('replace')}>{state.focus ? '回到根目录' : '重新选择位置'}</button></div>
+      </EmptyState> : hideFile ? <EmptyState center icon={FolderTree} className="min-w-0 flex-1">
+        {checking ? '正在核对文件…' : '此文件不符合当前筛选'}
+        <button type="button" className="sg-link mt-2" onClick={() => resetFilter(clear)}>显示原件</button>
       </EmptyState> : <Canvas {...{ root, state, setState, more, toggle }} rows={model.rows} searching={model.searching}
         activate={activate} select={pick}/>}
-      {selected && !failure && <Details key={selected.key} row={selected} {...{ root, context, add, close }} previewRef={preview} focus={() => focusOn(selected.relative)}/>}
+      {selected && !failure && !hideFile && <Details key={selected.key} row={selected} {...{ root, add, close, acknowledge }}
+        context={filter.projectId && context?.projectId !== filter.projectId ? { projectId: filter.projectId } : context}
+        previewRef={preview} focus={() => focusOn(selected.relative)}/>}
     </div>
     <footer className="fm-foot"><HardDrive size={13}/>
-      <span role="status">{progress ? `匹配 ${model.hits} 项 · ${progress.label}` : empty ? '已加载范围内没有匹配项' : missing ? '未找到原节点，请刷新目录或检查原件位置' : model.searching ? '匹配 ' + model.hits + ' 项 · 仅已加载范围' : '已展开 ' + model.rows.filter(r => !r.action).length + ' 项'}</span>
+      <span role="status">{checking ? '正在核对已加载文件…' : progress ? `匹配 ${model.hits} 项 · ${progress.label}` : empty ? (filter.changesOnly ? '已核对的文件中没有匹配项 · 仅限已加载范围' : '已加载范围内没有匹配项') : missing ? '未找到原节点，请刷新目录或检查原件位置' : model.searching ? '匹配 ' + model.hits + ' 项 · 仅已加载范围' : '已展开 ' + model.rows.filter(r => !r.action).length + ' 项'}</span>
       {filter.query.trim() && root.kind !== 'file' && !failure && progress?.phase !== 'finished' && (
         progress?.phase === 'running' ? <button type="button" className="sg-link shrink-0" onClick={stop}>停止查找</button>
           : <button type="button" className="sg-link shrink-0" onClick={() => void searchFolders()}

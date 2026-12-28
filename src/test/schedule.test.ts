@@ -104,6 +104,17 @@ it('任务日期按字段选择，保留时段、空白及原始历史，提示�
   expect(task.scheduledDate).toBe('2027-01-02');
 });
 
+it('跨日任务随项目移动和撤销都保留天数，单改截止不动排期', () => {
+  const t = { ...task, scheduledStart: null, scheduledEnd: null, scheduledEndDate: '2027-01-03' };
+  const data = { ...base, tasks: [t] };
+  const k = keyOf({ ...b, taskId: t.id });
+  const moved = applySchedule(data, preview(data, { fields: new Set([k+'plan', k+'due']) }));
+  expect(moved.tasks[0]).toMatchObject({ scheduledDate: '2027-01-05', scheduledEndDate: '2027-01-06' });
+  expect(reverseSchedule(data, moved)(moved).tasks).toEqual([t]);
+  expect(applySchedule(data, preview(data, { fields: new Set([k+'due']) })).tasks[0])
+    .toMatchObject({ scheduledDate: t.scheduledDate, scheduledEndDate: t.scheduledEndDate, dueDate: '2027-01-06' });
+});
+
 it('任务等待须明确选择才跟随，不替下游补空日期', () => {
   const data = { ...base, tasks: [{ ...task, id: 's', projectId: 'a', scheduledDate: null, dueDate: source.deadline },
     { ...task, waitingOn: { kind: 'task' as const, projectId: 'a', id: 's' }, dueDate: null }] };

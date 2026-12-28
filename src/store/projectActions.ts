@@ -443,7 +443,7 @@ export function createProjectActions(set: SetStore, get: GetStore, overwriteWith
         title: `删除项目「${proj.title}」？`,
         message: `将移除 ${proj.milestones.length} 个阶段、${proj.deliverables.length} 个交付物及验收记录，解除文件和链接绑定。原文件与历史专注记录保留。\n` +
           (backupService.available() ? '删除前自动备份工作台，可在「设置 › 本地备份」恢复。' : '无法撤销，建议先导出备份。') +
-          copyImpact(get, proj.deliverables),
+          copyImpact(get, proj.deliverables, proj.materialVersions),
         options, confirmLabel: '删除项目', cancelLabel: '取消', danger: true,
       });
       if (!ok) return false;
@@ -487,7 +487,7 @@ export function createProjectActions(set: SetStore, get: GetStore, overwriteWith
       }, id);
       if (backupError) { get().showToast(`未删除项目，${backupError}`); return false; }
       if (saveError) { get().showToast(saveError); return false; }
-      await offerCopyCleanup(get, proj.deliverables);
+      await offerCopyCleanup(get, proj.deliverables, proj.materialVersions);
       return true;
     },
 

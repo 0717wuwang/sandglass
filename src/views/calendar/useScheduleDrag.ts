@@ -4,7 +4,9 @@ import { DAY_MINUTES, scheduledAfterDue, taskSlot, toHHMM } from '../../domain/c
 import { scheduleAfterMove, type ScheduleMove } from '../../domain/reschedule';
 import type { Task } from '../../domain/types';
 import { useSandglassStore } from '../../store/useSandglassStore';
-import { weekdayShort } from '../../utils/date';
+import { shiftPlan } from '../../domain/taskDates';
+import { sameSlot } from '../../domain/timePlan';
+import { daysFromToday, shiftIso, weekdayShort } from '../../utils/date';
 
 /** 落点：哪天、几点开始（分钟）；null = 「未定时」。月视图只看日期 */
 export interface Slot {
@@ -18,6 +20,7 @@ export interface Moving {
   from: Slot;
   /** 指针按在块里离块顶多少 px：周视图拖时间块时，块顶跟着指针走、不跳 */
   grabY: number;
+  resizeEnd?: boolean;
 }
 
 /** useDraggable 的 data */
@@ -121,14 +124,32 @@ export function useScheduleDrag(options: Options) {
     const slot = targetRef.current;
     if (!m || !slot || (slot.date === m.from.date && slot.start === m.from.start)) return;
     const t = m.task;
-    const patch = scheduleAfterMove(t, opts.current.toMove(slot));
-    if (patch.scheduledDate === t.scheduledDate && patch.scheduledStart === t.scheduledStart && patch.scheduledEnd === t.scheduledEnd) return;
+    const current = useSandglassStore.getState().tasks.find(item => item.id === t.id);
+    if (!current || !sameSlot(t, current) || current.done || current.recurrence !== t.recurrence || current.dueDate !== t.dueDate) return;
+    const start = t.scheduledDate ?? t.dueDate!;
+    const landing = !m.resizeEnd && t.scheduledEndDate && slot.start === null
+      ? shiftIso(start, daysFromToday(slot.date, m.from.date)) : slot.date;
+    const base = scheduleAfterMove(t, opts.current.toMove({ ...slot, date: m.resizeEnd ? start : landing }));
+    const scheduledEndDate = m.resizeEnd ? (slot.date > start ? slot.date : null) :
+      base.scheduledStart ? null : shiftPlan(t, base.scheduledDate);
+    const patch = { ...base, ...(m.resizeEnd || t.scheduledEndDate ? { scheduledEndDate } : {}) };
+    const after = { ...t, ...patch };
+    if (sameSlot(t, after)) return;
     if (m.via === 'keyboard') setKeyboardDrop({ id: t.id, date: slot.date });
     void updateTask(t.id, patch);
     const s = taskSlot({ ...t, ...patch });
     const msg = `「${t.title}」改到 ${dayLabel(patch.scheduledDate ?? slot.date)}${s ? ` ${hhmm(s.start)}–${hhmm(s.end)}` : ''}`;
-    showToast(msg);
-    setLive(msg + dueWarning(t, patch.scheduledDate ?? slot.date));
+    const range = msg + (scheduledEndDate ? ' 至 ' + dayLabel(scheduledEndDate) : '');
+    showToast(range, { label: '撤销排期', run: () => {
+      const task = useSandglassStore.getState().tasks.find(item => item.id === t.id);
+      if (!task || !sameSlot(task, after) || task.done || task.recurrence !== t.recurrence) {
+        showToast('排期已变化，未撤销');
+        return;
+      }
+      void updateTask(t.id, { scheduledDate: t.scheduledDate, scheduledStart: t.scheduledStart,
+        scheduledEnd: t.scheduledEnd, scheduledEndDate: t.scheduledEndDate ?? null });
+    } });
+    setLive(range + dueWarning(t, scheduledEndDate ?? patch.scheduledDate ?? slot.date));
   }, [showToast, updateTask]);
 
   const relocate = useCallback(() => {
@@ -137,7 +158,8 @@ export function useScheduleDrag(options: Options) {
     const { x, y } = pointer.current;
     const flip = document.elementsFromPoint(x, y).find((el): el is HTMLElement => el instanceof HTMLElement && !!el.dataset.flip);
     setFlipDir(flip ? (Number(flip.dataset.flip) as -1 | 1) : null);
-    place(flip ? null : opts.current.locate(x, y, m));
+    const slot = flip ? null : opts.current.locate(x, y, m);
+    place(m.resizeEnd && slot?.start != null ? null : slot);
   }, [place]);
 
   // 停在 ‹ › 上：每半秒翻一页，可以连翻
@@ -202,6 +224,12 @@ export function useScheduleDrag(options: Options) {
     const ev = e.activatorEvent as PointerEvent;
     const block = (ev.target as HTMLElement).closest('[data-drag-item]')?.getBoundingClientRect();
     const m: Moving = { task: data.task, via: 'pointer', from: data.from, grabY: block ? ev.clientY - block.top : 0 };
+    m.resizeEnd = !!(ev.target as HTMLElement).closest('[data-end-grip]');
+    if (m.resizeEnd) m.from = { date: data.task.scheduledEndDate ?? data.from.date, start: null };
+    else if (data.task.scheduledEndDate && block) {
+      const cell = (ev.target as HTMLElement).closest('[data-drop]')?.getBoundingClientRect();
+      if (cell?.width) m.from = { date: shiftIso(data.from.date, Math.floor((ev.clientX - block.left) / cell.width)), start: null };
+    }
     movingRef.current = m;
     pointer.current = { x: ev.clientX, y: ev.clientY };
     // 起拖时同步监听：快速松手可能早于下一次渲染。捕获阶段先于传感器的结束回调。
@@ -217,7 +245,7 @@ export function useScheduleDrag(options: Options) {
     window.addEventListener('pointermove', onPointer, true);
     window.addEventListener('pointerup', onPointer, true);
     const cursor = document.body.style.cursor;
-    document.body.style.cursor = 'grabbing';
+    document.body.style.cursor = m.resizeEnd ? 'ew-resize' : 'grabbing';
     releasePointer.current = () => {
       window.removeEventListener('pointermove', onPointer, true);
       window.removeEventListener('pointerup', onPointer, true);
@@ -231,12 +259,22 @@ export function useScheduleDrag(options: Options) {
     moving,
     // 放下后仍显示该任务，避免键盘焦点被折叠到「其余」里。
     visibleTasks(list: Task[], date: string, room: number) {
+      if (room <= 0) return [];
       const shown = list.slice(0, room);
       if (keyboardDrop?.date === date && list.length > room) {
         const moved = list.find(t => t.id === keyboardDrop.id);
         if (moved && !shown.includes(moved)) shown[room - 1] = moved;
       }
       return shown;
+    },
+    inRange(date: string) {
+      if (!moving || !target || target.start !== null) return false;
+      const t = moving.task;
+      const start = t.scheduledDate ?? t.dueDate!;
+      if (moving.resizeEnd) return date >= start && date <= (target.date < start ? start : target.date);
+      if (!t.scheduledEndDate) return date === target.date;
+      const delta = daysFromToday(target.date, moving.from.date);
+      return date >= shiftIso(start, delta) && date <= shiftIso(t.scheduledEndDate, delta);
     },
     target,
     flipDir,

@@ -1,5 +1,6 @@
 use super::Failure;
 use serde::Serialize;
+use sha2::{Digest, Sha256};
 use std::{
     fs,
     path::Path,
@@ -12,6 +13,9 @@ pub struct Entry {
     pub relative: String,
     pub folder: bool,
     pub modified: u64,
+    pub size: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
 }
 #[derive(Serialize)]
 pub struct Listing {
@@ -43,6 +47,8 @@ fn entry(root: &Path, item: fs::DirEntry) -> Option<Entry> {
         name,
         relative,
         folder: meta.is_dir(),
+        size: meta.len(),
+        source: None,
         modified,
     })
 }
@@ -78,6 +84,12 @@ pub fn list(root: &Path, offset: usize) -> Result<Listing, Failure> {
         entries.select_nth_unstable_by(offset, order);
     }
     let mut entries = entries.split_off(offset.min(entries.len()));
+    // 只对返回页的路径做摘要，用于本机核对基准，不读取文件内容。
+    for file in entries.iter_mut().filter(|e| !e.folder) {
+        let path = root.join(&file.relative);
+        let hash = Sha256::digest(path.as_os_str().as_encoded_bytes());
+        file.source = Some(format!("{hash:x}"));
+    }
     entries.sort_unstable_by(order);
     Ok(Listing {
         entries,

@@ -4,6 +4,7 @@
  */
 import { daysFromToday, shiftIso } from '../utils/date';
 import { isTodayTodo, needsFollowUp } from './projectStatus';
+import { shiftPlan } from './taskDates';
 import { sortPhases } from './phase';
 import type { Milestone, Project, Task } from './types';
 import { clampSlotStart, DAY_MINUTES, plannedMinutes, SNAP_MINUTES, taskSlot, toHHMM } from './calendar';
@@ -70,7 +71,7 @@ export function arrangeEndOfDay(tasks: Task[], ids: Set<string>, today: string, 
       return { ...t, dueDate, deferCount: deferCountAfter(t, dueDate), updatedAt: now };
     }
     if (action === 'clear' || t.scheduledDate === tomorrow) return t;
-    return { ...t, scheduledDate: tomorrow, updatedAt: now };
+    return { ...t, scheduledDate: tomorrow, ...(t.scheduledEndDate && { scheduledEndDate: shiftPlan(t, tomorrow) }), updatedAt: now };
   });
 }
 

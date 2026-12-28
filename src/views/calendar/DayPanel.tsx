@@ -7,7 +7,8 @@ import { ChevronRight, Flag } from 'lucide-react';
 import { CalendarMarkLink } from './CalendarMarkLink';
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import { ArrowRight, Check, CircleAlert, ListTodo, Plus, X } from 'lucide-react';
-import { calendarDate, calendarMarks, scheduledAfterDue, taskSlot } from '../../domain/calendar';
+import { calendarOn } from '../../domain/taskDates';
+import { calendarMarks, scheduledAfterDue, taskSlot } from '../../domain/calendar';
 import { liveTasks } from '../../domain/projectStatus';
 import { EmptyState } from '../../components/EmptyState';
 import { useSandglassStore } from '../../store/useSandglassStore';
@@ -45,7 +46,7 @@ export function DayPanel({ date, expanded, setExpanded, onClose, phaseSelection 
   const today = todayIso();
   const list = useMemo(
     () => liveTasks(tasks, projects)
-      .filter((t) => calendarDate(t) === date)
+      .filter((t) => calendarOn(t, date))
       .map((t) => ({ task: t, slot: taskSlot(t) }))
       .sort((a, b) => (a.slot?.start ?? Infinity) - (b.slot?.start ?? Infinity)),
     [date, projects, tasks],
@@ -149,7 +150,7 @@ export function DayPanel({ date, expanded, setExpanded, onClose, phaseSelection 
                         >
                           {t.title}
                         </button>
-                        {scheduledAfterDue(t, date) && <CircleAlert size={11} className="shrink-0" style={{ color: 'var(--danger)' }} aria-label={`晚于截止 ${t.dueDate?.slice(5)}`} />}
+                        {scheduledAfterDue(t, t.scheduledEndDate ?? date) && <CircleAlert size={11} className="shrink-0" style={{ color: 'var(--danger)' }} aria-label={`晚于截止 ${t.dueDate?.slice(5)}`} />}
                       </div>
                     ))}
                   </div>

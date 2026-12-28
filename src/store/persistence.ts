@@ -436,6 +436,14 @@ export function createPersistence(set: SetStore, get: GetStore) {
       if (!Array.isArray(raw.projects) || !Array.isArray(raw.tasks)) {
         return { ok: false, error: '缺少 projects 或 tasks 字段' };
       }
+      if (Array.isArray(raw.notes)) {
+        const ids = new Set<string>();
+        for (const note of raw.notes) {
+          if (!note?.id || typeof note.id !== 'string') return { ok: false, error: '备份中有笔记缺少有效标识' };
+          if (ids.has(note.id)) return { ok: false, error: '备份中的笔记标识重复，无法安全恢复笔记历史' };
+          ids.add(note.id);
+        }
+      }
       // 覆盖前先给当前数据存一份，恢复错了还能找回；存不下就不导入
       const { backupError, saveError } = await overwriteWithBackup('import', () => {
         const normalized = normalizeSnapshot({
@@ -538,13 +546,14 @@ export function createPersistence(set: SetStore, get: GetStore) {
 
     clearAllData: async () => {
       const removed = get().projects.flatMap(p => p.deliverables);
+      const versions = get().projects.flatMap(p => p.materialVersions ?? []);
       let clearMap = false;
       let clearScreen = false;
       const ok = await get().requestConfirm({
         title: '清空工作台数据？',
         message: '你添加的内容和演示数据都会被删除，包括项目、阶段、交付物、文件关联、任务、笔记、专注记录、复盘、历史评级、改动记录和到期事项（含缴费记录）。\n' +
           '保留设置和本地原文件。笔记图片仍留在数据目录的 note-images 中。' + (backupService.available()
-            ? '清空前会自动备份工作台，可在「设置 › 本地备份」恢复。' + copyImpact(get, removed)
+            ? '清空前会自动备份工作台，可在「设置 › 本地备份」恢复。' + copyImpact(get, removed, versions)
             : '此操作无法撤销，建议先导出备份。'),
         options: [{
           label: '同时清除文件地图记录',
@@ -594,13 +603,13 @@ export function createPersistence(set: SetStore, get: GetStore) {
         try { await (await import('../platform/screenTime')).clearDevice(); }
         catch {
           get().showToast('工作台已清空，附加记录未完全清除');
-          await offerCopyCleanup(get, removed);
+          await offerCopyCleanup(get, removed, versions);
           return false;
         }
       }
       get().showToast(mapFailed ? '工作台已清空，文件地图记录未完全清除' :
         clearMap ? '已清空工作台和文件地图记录' : '已清空工作台数据，文件地图记录已保留');
-      await offerCopyCleanup(get, removed);
+      await offerCopyCleanup(get, removed, versions);
       return !mapFailed;
     },
   };

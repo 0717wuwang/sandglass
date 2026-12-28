@@ -1,8 +1,10 @@
+import { EndGrip, PlanBand } from './PlanBand';
+import { calendarOn, weekBands } from '../../domain/taskDates';
 import { CalendarMarkLink } from './CalendarMarkLink';
 import { useMemo, type CSSProperties, type ReactNode } from 'react';
 import { DndContext, useDraggable } from '@dnd-kit/core';
 import { CircleAlert, Flag } from 'lucide-react';
-import { calendarDate, calendarTaskPath, calendarMarks, scheduledAfterDue, taskSlot } from '../../domain/calendar';
+import { calendarTaskPath, calendarMarks, scheduledAfterDue, taskSlot } from '../../domain/calendar';
 import { liveTasks } from '../../domain/projectStatus';
 import type { Task } from '../../domain/types';
 import { PageStatus } from '../../components/PageHeaderSlots';
@@ -44,17 +46,19 @@ export function MonthView({ tabs, panel, anchor, setAnchor, selectedDay, onPickD
   const marks = useMemo(() => calendarMarks(projects, today), [projects, today]);
   const byDate = useMemo(() => {
     const out = new Map<string, Task[]>();
-    for (const t of liveTasks(tasks, projects)) {
-      const date = calendarDate(t);
-      if (date) out.set(date, [...(out.get(date) ?? []), t]);
-    }
+    const live = liveTasks(tasks, projects);
+    for (const { date } of cells) out.set(date, live.filter(t => calendarOn(t, date)));
     for (const list of out.values()) list.sort((a, b) => Number(a.done) - Number(b.done) || startOf(a) - startOf(b));
     return out;
-  }, [projects, tasks]);
+  }, [projects, tasks, cells]);
+  const bands = useMemo(() => {
+    const live = liveTasks(tasks, projects);
+    return Array.from({ length: 6 }, (_, i) => weekBands(live, cells.slice(i * 7, i * 7 + 7).map(c => c.date), 2)).flat();
+  }, [projects, tasks, cells]);
   const load = cells.filter((c) => c.inMonth).map(({ date }) => ({
     date, tasks: byDate.get(date)?.length ?? 0, nodes: marks.get(date)?.length ?? 0,
   }));
-  const inMonthCount = load.reduce((n, day) => n + day.tasks, 0);
+  const inMonthCount = new Set(load.flatMap(day => byDate.get(day.date)?.map(t => t.id) ?? [])).size;
 
   const visible = (date: string) => date >= cells[0].date && date <= cells[CELLS - 1].date;
   const drag = useScheduleDrag({
@@ -97,12 +101,13 @@ export function MonthView({ tabs, panel, anchor, setAnchor, selectedDay, onPickD
             {WEEKDAYS.map((d) => <span key={d}>周{d}</span>)}
           </div>
           <div className="sg-planner-grid">
-            {cells.map(({ date, inMonth }) => {
+            {cells.map(({ date, inMonth }, index) => {
               const list = byDate.get(date) ?? [];
               const dayMarks = marks.get(date) ?? [];
               const room = dayMarks.length ? 2 : 3;
-              const shown = drag.visibleTasks(list, date, room);
-              const more = list.length - shown.length + Math.max(0, dayMarks.length - 1);
+              const lanes = bands[index];
+              const shown = drag.visibleTasks(list.filter(t => !t.scheduledEndDate), date, room - lanes.length);
+              const more = list.length - shown.length - lanes.filter(Boolean).length + Math.max(0, dayMarks.length - 1);
               const isToday = date === today;
               const isTarget = moving && target?.date === date;
               const d = parseIsoDate(date);
@@ -113,7 +118,7 @@ export function MonthView({ tabs, panel, anchor, setAnchor, selectedDay, onPickD
                   data-date={date}
                   className="sg-planner-cell"
                   aria-current={isToday ? 'date' : undefined}
-                  data-in-month={inMonth} data-target={!!isTarget} data-selected={selectedDay === date}
+                  data-in-month={inMonth} data-target={drag.inRange(date)} data-selected={selectedDay === date}
                 >
                   <div className="mb-0.5 flex items-center gap-0.5">
                     <button
@@ -136,6 +141,15 @@ export function MonthView({ tabs, panel, anchor, setAnchor, selectedDay, onPickD
                       </button>
                     )}
                   </div>
+                  {Array.from(lanes, (band, lane) => <div key={lane} className="mt-0.5 h-[18px]">
+                    {!!band?.days && <PlanBand band={band} date={date} month
+                      color={projectById.get(band.task.projectId ?? '')?.color ?? 'var(--accent)'}
+                      moving={moving?.task.id === band.task.id} open={() => open(band.task)}
+                      onKey={e => {
+                        if (e.key === 'Enter') openTaskDialog({ taskId: band.task.id });
+                        if (e.key === ' ' && !band.task.done) { e.preventDefault(); drag.pickUp(band.task, {date, start:null}); }
+                      }}/>}
+                  </div>)}
                   {dayMarks[0] && (
                     <CalendarMarkLink mark={dayMarks[0]} project={projectById.get(dayMarks[0].projectId)!} onPhase={(p, m) => onPickDay(date, p, m)} />
                   )}
@@ -192,7 +206,7 @@ function ChipFace({ task, color, late, lifted, ghost }: { task: Task; color: str
     >
       {!task.scheduledDate && <Flag size={9} className="shrink-0" style={{ color: 'var(--ink-muted)' }} aria-label="只有截止日" />}
       {slot && <span className="font-mono-num hidden shrink-0 text-[10px] @min-[112px]:inline" style={{ color: 'var(--ink-secondary)' }}>{hhmm(slot.start)}</span>}
-      <span className={`truncate ${task.done ? 'line-through' : ''}`}>{task.title}</span>
+      <span className={`truncate ${!task.scheduledStart ? "pr-2" : ""} ${task.done ? 'line-through' : ''}`}>{task.title}</span>
       {late && <CircleAlert size={10} className="shrink-0" style={{ color: 'var(--danger)' }} aria-label={`晚于截止 ${task.dueDate?.slice(5)}`} />}
     </span>
   );
@@ -221,9 +235,10 @@ function MonthChip({ task, date, color, ghost, onOpen, onKeyDown }: {
       id={'calendar-task-' + task.id}
       onKeyDown={onKeyDown}
       className="@container mt-0.5 min-w-0 rounded-[var(--radius-sm)] outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[0_0_0_1.5px_var(--accent)]"
-      style={{ cursor: task.done ? 'pointer' : 'grab' }}
+      style={{ cursor: task.done ? 'pointer' : 'grab', position: 'relative' }}
     >
       <ChipFace task={task} color={color} late={late} ghost={ghost} />
+      <EndGrip task={task} />
     </div>
   );
 }

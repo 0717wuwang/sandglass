@@ -29,6 +29,7 @@ type Props = {
 const Node = memo(function Node({ root, row, list, picked, select, toggle, more, activate, searching }: Omit<Props, 'rows' | 'state' | 'setState'> & { row: Row; list: boolean; picked: boolean }) {
   const path = pathAt(root.root, row.relative);
   const linked = row.uses?.length ?? 0;
+  const alert = row.checks?.find(c => c.result.status === 'updated') ?? row.checks?.find(c => c.result.status !== 'ok');
   if (row.action) return <button type="button" disabled={row.action === 'notice'} className="fm-more"
     title={row.name} onClick={() => more(row.relative)}>{row.action === 'retry' && '重试 · '}{row.name}</button>;
   return <div className="fm-node" data-folder={row.folder} data-selected={picked} data-root={!row.depth}>
@@ -38,6 +39,8 @@ const Node = memo(function Node({ root, row, list, picked, select, toggle, more,
       onClick={e => select(row.relative, e.detail > 0)}>
       {!row.folder && imageFormat(row.name) && <Picture row={row} root={root}/>}
       <span className="fm-name"><FileIcon row={row}/><span className="truncate">{row.name}</span>
+        {alert && <span className="shrink-0 text-[11px] text-[var(--warning)]" title={alert.result.label}>
+          {alert.result.status !== 'updated' ? '需留意' : alert.result.label === '内容已更新' ? '已更新' : '待核对'}</span>}
         {linked > 0 && <span className="fm-linked" title={'用于 ' + linked + ' 个项目'}><Link2 size={14}/>{linked > 1 && linked}</span>}
       </span>
       {list && row.depth > 0 && <span className="fm-parent truncate">{row.relative.split('/').slice(0, -1).join(' / ') || root.name}</span>}

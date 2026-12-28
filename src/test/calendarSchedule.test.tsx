@@ -53,6 +53,34 @@ afterEach(() => {
 const get = (id: string) => st().tasks.find((t) => t.id === id)!;
 
 describe('日历 · 周', () => {
+  it('单日从右端拉长，跨周分段，整条移动后截止不动，支持撤销', () => {
+    const t = task('排版', { scheduledDate: '2026-12-08', dueDate: '2026-12-11', recurrence: 'none' });
+    useSandglassStore.setState({ tasks: [t] });
+    renderCalendar();
+    fireEvent.click(screen.getByRole('button', { name: '月' }));
+    const handle = block('排版').querySelector('[data-end-grip]')!;
+    const cell = document.querySelector<HTMLElement>('[data-drop="day"][data-date="2026-12-14"]')!;
+    Object.defineProperty(document, 'elementsFromPoint', { configurable: true, value: () => [cell] });
+    try {
+      pointer(handle,'pointerdown',100);
+      pointer(document,'pointermove',180);
+      pointer(document,'pointerup',180);
+    } finally {
+      act(() => vi.runOnlyPendingTimers());
+      Reflect.deleteProperty(document, 'elementsFromPoint');
+    }
+    expect(get('排版')).toMatchObject({ scheduledDate: '2026-12-08', scheduledEndDate: '2026-12-14', dueDate: '2026-12-11' });
+    expect(screen.getAllByRole('button', { name: /^排版，/ })).toHaveLength(2);
+    expect(status).toHaveTextContent('排了 1 项');
+    fireEvent.keyDown(screen.getAllByRole('button', { name: /^排版，/ })[1], { key:' ' });
+    press('ArrowRight');
+    press('Enter');
+    expect(get('排版')).toMatchObject({ scheduledDate: '2026-12-09', scheduledEndDate: '2026-12-15', dueDate: '2026-12-11' });
+    fireEvent.click(screen.getByRole('button', { name: '周' }));
+    expect(block('排版')).toHaveAccessibleName(/晚于截止/);
+    act(() => st().toastAction?.run());
+    expect(get('排版').scheduledEndDate).toBe('2026-12-14');
+  });
   it('时间块、未定时、只有截止日的任务各在各的位置；页头写本周排了几项', () => {
     renderCalendar();
     fireEvent.click(screen.getByRole('button', { name: '周' }));

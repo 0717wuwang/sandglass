@@ -32,6 +32,22 @@ afterEach(() => {
   useSandglassStore.setState(initialStore, true);
 });
 
+it('历史中恢复旧正文后编辑器同步，仍能另存恢复前的内容', async () => {
+  render(<NotesView />);
+  fireEvent.click(screen.getByRole('button', { name: /周会记录/ }));
+  writeNote('修改后的结论');
+  fireEvent.click(screen.getByLabelText('版本历史'));
+  expect(screen.getByText('讨论 关键词', { selector: 'del' })).toBeInTheDocument();
+  fireEvent.click(screen.getByText('恢复为新版'));
+  expect(noteBody().state.doc.toString()).toBe(noteA.content);
+  expect(note('note-b')).toEqual(noteB);
+  fireEvent.click(screen.getByLabelText('版本历史'));
+  fireEvent.click(screen.getAllByRole('button', { name: /周会记录/ }).find(b => b.getAttribute('aria-pressed') === 'false')!);
+  await act(async () => { fireEvent.click(screen.getByText('另存为笔记')); });
+  expect(useSandglassStore.getState().notes.find(n => n.title === '周会记录 · 副本')?.content).toBe('修改后的结论');
+  expect(note('note-a').content).toBe(noteA.content);
+});
+
 describe('R1 笔记编辑对象不随搜索结果跳', () => {
   it('搜索后在正文里删掉关键词，继续输入仍然写进原来那篇', () => {
     render(<NotesView />);

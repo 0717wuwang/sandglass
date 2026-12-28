@@ -5,7 +5,7 @@ import { buildStatusBarContext, computeTodayStats } from '../domain/telemetry';
 import { NAV_LABEL } from '../domain/nav';
 import { todayTodoCount } from '../domain/projectStatus';
 import { uid } from '../domain/taskPatch';
-import { unlinkNote } from '../domain/noteLinks';
+import { editNote } from '../domain/noteHistory';
 import type { NavView, NoteItem, NoteTemplate } from '../domain/types';
 import { currentWindowLabel, desktopBridge, type WindowLabel } from '../platform/desktop';
 import { IDLE_TIMER, timerService } from '../platform/timerService';
@@ -302,11 +302,15 @@ export const useSandglassStore = create<SandglassStore>((set, get) => {
     },
 
     updateNote: async (id, patch, agent) => {
+      // 老版本可能已载入含重复标识的备份，不能把同一份正文和历史写进多篇笔记。
+      if (get().notes.filter(n => n.id === id).length > 1) {
+        get().showToast('笔记标识重复，未保存修改。请导出备份后检查重复笔记');
+        return;
+      }
       (agent ? activitySetter(set, agent) : set)((s) => ({
         notes: s.notes.map((n) => {
           if (n.id !== id) return n;
-          const next = { ...n, ...patch, updatedAt: Date.now() };
-          return next.projectId === n.projectId ? next : { ...next, refs: [], content: unlinkNote(next.content) };
+          return editNote(n, patch, Date.now(), !!agent);
         }),
       }));
       await get().persist();
@@ -317,7 +321,7 @@ export const useSandglassStore = create<SandglassStore>((set, get) => {
       if (!note) return false;
       const ok = await get().requestConfirm({
         title: `删除笔记「${note.title || '未命名'}」？`,
-        message: '此操作无法撤销。',
+        message: note.versions?.length ? '同时移除这篇笔记的 ' + note.versions.length + ' 个历史版本。此操作无法撤销。' : '此操作无法撤销。',
         confirmLabel: '删除',
         danger: true,
       });

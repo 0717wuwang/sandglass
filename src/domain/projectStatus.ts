@@ -1,4 +1,5 @@
 import type { Project, ProjectStatus, Task } from './types';
+import { scheduledOn } from './taskDates';
 import { isoDateOfTs, todayIso } from '../utils/date';
 
 /**
@@ -36,8 +37,8 @@ export function liveTasks<T extends Pick<Task, 'projectId' | 'personalTodoLane'>
 export const needsFollowUp = (date: string | null | undefined, today: string) => !!date && date < today;
 
 /** 「今天要做」：今日主推、逾期、今天截止、排在今天（首页列表、角标、完成率分母和本地 Agent 共用） */
-export const isTodayTodo = (t: Pick<Task, 'done' | 'dueDate' | 'scheduledDate' | 'personalTodoLane' | 'isFocus' | 'waitingFor' | 'followUpDate'>, today: string) =>
-  !t.personalTodoLane && !t.done && (t.isFocus || (!!t.dueDate && t.dueDate <= today) || t.scheduledDate === today || (!!t.waitingFor && needsFollowUp(t.followUpDate, today)));
+export const isTodayTodo = (t: Pick<Task, 'done' | 'dueDate' | 'scheduledDate' | 'scheduledEndDate' | 'personalTodoLane' | 'isFocus' | 'waitingFor' | 'followUpDate'>, today: string) =>
+  !t.personalTodoLane && !t.done && (t.isFocus || (!!t.dueDate && t.dueDate <= today) || scheduledOn(t, today) || (!!t.waitingFor && needsFollowUp(t.followUpDate, today)));
 
 /** 收工要安排的：今天要做里没完成的，在等的只算到了跟进日的（首页「收工」旁的计数和收工弹窗共用） */
 export const endDayPending = (tasks: Task[], projects: Project[], today: string) =>
@@ -70,7 +71,7 @@ export const isOverdue = (t: Pick<Task, 'done' | 'dueDate' | 'waitingFor'>, toda
 
 /** 首页的清单和空闲时的推荐使用同一顺序。 */
 export function compareTodayTasks(a: Task, b: Task, today: string) {
-  const rank = (t: Task) => t.isFocus ? 0 : isOverdue(t, today) ? 1 : t.scheduledDate === today ? 2 : 3;
+  const rank = (t: Task) => t.isFocus ? 0 : isOverdue(t, today) ? 1 : scheduledOn(t, today) ? 2 : 3;
   return rank(a) - rank(b) ||
     (a.scheduledStart ?? '99:99').localeCompare(b.scheduledStart ?? '99:99') ||
     (a.dueDate ?? '').localeCompare(b.dueDate ?? '');

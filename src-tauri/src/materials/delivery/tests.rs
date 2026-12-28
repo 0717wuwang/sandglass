@@ -132,7 +132,10 @@ fn changed_missing_cancelled_disk_full_and_unsafe_paths() {
 #[test]
 fn archived_target_requires_matching_saved_receipt_and_path() {
     let d = tempfile::tempdir().unwrap();
-    let url = format!("{}?mode=rwc", crate::database::sqlite_url(&d.path().join("history.db")));
+    let url = format!(
+        "{}?mode=rwc",
+        crate::database::sqlite_url(&d.path().join("history.db"))
+    );
     tauri::async_runtime::block_on(async {
         let mut db = SqliteConnection::connect(&url).await.unwrap();
         sqlx::query("CREATE TABLE sandglass_kv (key TEXT, value TEXT)")
@@ -140,7 +143,10 @@ fn archived_target_requires_matching_saved_receipt_and_path() {
             .await
             .unwrap();
         let item = serde_json::json!({"id":"m","kind":"file","value":"/file","kept":true,"sha256":"a".repeat(64)});
-        let saved = serde_json::json!({"projects":[{"id":"p","deliverables":[{"records":[{"id":"r","materials":[item]}]}]}]});
+        let saved = serde_json::json!({"projects":[{"id":"p","materialVersions":[{"id":"attachment-1","file":item},{"id":"attachment-2","file":{"kept":true,"sha256":"b".repeat(64)}}],"deliverables":[{"records":[{"id":"r","materials":[item]}]}]}]});
+        let hashes = backup::manifest(&saved.to_string()).unwrap();
+        assert_eq!(hashes.len(), 2);
+        assert!(hashes.contains(&"b".repeat(64)));
         sqlx::query("INSERT INTO sandglass_kv VALUES('snapshot', ?)")
             .bind(saved.to_string())
             .execute(&mut db)
@@ -159,6 +165,14 @@ fn archived_target_requires_matching_saved_receipt_and_path() {
             t.record_binding(&url).await.unwrap().1,
             Some("a".repeat(64))
         );
+        t.receipt = Some("attachment-1".into());
+        assert_eq!(
+            t.record_binding(&url).await.unwrap().1,
+            Some("a".repeat(64))
+        );
+        t.copy = false;
+        assert_eq!(t.record_binding(&url).await, Err(Failure::Changed));
+        t.copy = true;
         t.root = "/other".into();
         assert_eq!(t.record_binding(&url).await, Err(Failure::Changed));
     });

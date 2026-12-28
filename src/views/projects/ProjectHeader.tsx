@@ -1,6 +1,7 @@
 import { ProjectLinkKind } from '../../components/ProjectLinkKind';
 import { useDialogEscape } from '../../hooks/useDialogKeyboard';
 import { LocalMaterial } from './LocalMaterial';
+import { MaterialVersions } from './MaterialVersions';
 import { MaterialChecks } from './MaterialChecks';
 import { MaterialReuse } from './MaterialReuse';
 import { useLayoutEffect, useRef, useState } from 'react';
@@ -9,7 +10,7 @@ import { projectMaterialCount } from '../../domain/deliverables';
 import type { NavigationOrigin } from '../../store/types';
 import { DeliverableResources } from './DeliverableResources';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Archive, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, Copy, FileSearch, Flag, FolderOpen, PanelLeft, Plus, X } from 'lucide-react';
+import { Archive, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, Copy, FileSearch, Flag, FolderOpen, History, PanelLeft, Plus, X } from 'lucide-react';
 import { PhaseReportButton } from '../../components/PhaseReportButton';
 import { Dialog } from '../../components/Dialog';
 import { useToday } from '../../hooks/useToday';
@@ -42,6 +43,7 @@ const Sep = () => <span style={{ color: 'var(--ink-faint, var(--ink-muted))' }}>
 /** 「资料 N」：本地路径和外部链接收进一个下拉，目录原位查看，链接在外部打开 */
 export function ResourceMenu({ project, onBind, origin }: { project: Project; onBind: () => void; origin?: NavigationOrigin }) {
   const [open, setOpen] = useState(false);
+  const [versions, setVersions] = useState(false);
   const [checking, setChecking] = useState(false);
   const [alignRight, setAlignRight] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -119,6 +121,10 @@ export function ResourceMenu({ project, onBind, origin }: { project: Project; on
                   className="sg-menu-item flex w-full items-center gap-2 text-left text-[var(--ink-muted)]">
                   <FileSearch size={13} />检查本地资料
                 </button>
+                <button type="button" role="menuitem" onClick={() => run(() => setVersions(true))}
+                  className="sg-menu-item flex w-full items-center gap-2 text-left text-[var(--ink-muted)]">
+                  <History size={13} />附件版本
+                </button>
                 <button
                   type="button"
                   role="menuitem"
@@ -133,6 +139,7 @@ export function ResourceMenu({ project, onBind, origin }: { project: Project; on
           </>
         )}
       </AnimatePresence>
+      {versions && <MaterialVersions key={project.id} project={project} onClose={() => { setVersions(false); trigger.current?.focus(); }} />}
       {checking && <MaterialChecks projectId={project.id} onClose={() => { setChecking(false); trigger.current?.focus(); }} />}
     </div>
   );

@@ -44,6 +44,24 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
+it('拒绝跨项目重复笔记 ID 的备份，当前正文与历史均保留', async () => {
+  const original = useSandglassStore.getState().notes;
+  const note = seed.notes[0];
+  const other = { ...note, projectId: seed.projects[1].id, content: '另一份正文' };
+  const result = await useSandglassStore.getState().importSnapshot({ ...seed, notes: [note, other] });
+  expect(result).toMatchObject({ ok: false, error: expect.stringMatching(/笔记.*重复/) });
+  expect(useSandglassStore.getState().notes).toBe(original);
+});
+
+it('旧工作台里已有重复笔记标识时，恢复不会覆盖另一项目', async () => {
+  const note = seed.notes[0];
+  const notes = [note, { ...note, projectId: seed.projects[1].id, content: '另一个项目' }];
+  useSandglassStore.setState({ notes });
+  await useSandglassStore.getState().updateNote(note.id, { content: '恢复的旧稿', versions: [] });
+  expect(useSandglassStore.getState().notes).toEqual(notes);
+  expect(useSandglassStore.getState().toast).toMatch(/笔记.*重复/);
+});
+
 it('从设置保存到临时目录，在已展开的列表找到新备份，改名后恢复原项目和任务', async () => {
   render(<AutoBackupList buttonClassName="" />);
   fireEvent.click(screen.getByRole('button', { name: '查看与恢复' }));

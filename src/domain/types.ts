@@ -123,6 +123,7 @@ export interface Project {
   attentionPause?: { reviewDate: string | null; reason: string };
   links: ProjectLink[];
   localPaths: LocalResource[];
+  materialVersions?: MaterialVersion[];
   deliverables: Deliverable[];
   milestones: Milestone[];
   createdAt: number;
@@ -168,6 +169,7 @@ export interface Task {
   priority: TaskPriority;
   dueDate: string | null;
   scheduledDate: string | null;
+  scheduledEndDate?: string | null; // 未定时任务的最后一个计划日（含），与截止日独立
   scheduledStart: string | null; // HH:mm
   scheduledEnd: string | null; // HH:mm
   estimatedMinutes: number;
@@ -230,7 +232,24 @@ export interface NoteRef {
   evidence?: boolean;
 }
 
+export interface MaterialVersion {
+  id: string;
+  at: number;
+  name: string;
+  file: DeliveryMaterial & DeliveryFile;
+}
+
+export interface NoteVersion {
+  id: string;
+  at: number;
+  name?: string;
+  title: string;
+  content: string;
+  projectId: string | null;
+}
+
 export interface NoteItem {
+  versions?: NoteVersion[];
   id: string;
   title: string;
   content: string;

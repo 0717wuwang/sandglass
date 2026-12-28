@@ -1,5 +1,8 @@
+import { MaterialVersions } from '../views/projects/MaterialVersions';
+import { retainedProjectFiles } from '../domain/delivery';
+import { normalizeSnapshot } from '../data/normalize';
 import { writingField } from './writing';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { DeliveryCheckDialog } from '../components/DeliveryCheckDialog';
 import { createSeedSnapshot } from '../data/seed';
@@ -30,6 +33,51 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   useSandglassStore.setState(initial, true);
+});
+
+it('同名附件仅手动留版，换绑后仍从清单另存，两处共用的副本只计一次', async () => {
+  invoke.mockImplementation(async (cmd, args) => {
+    if (cmd === 'delivery_stamp') return stamp;
+    if (cmd === 'capture_delivery') return [{ id: args.files[0].target.id, ...stamp, kept: true, sha256: hash, created: true }];
+    if (cmd === 'inspect_material') return { kind: 'opened' };
+    throw new Error(cmd);
+  });
+  function Versions() {
+    const p = useSandglassStore(s => s.projects[0]);
+    return <MaterialVersions project={p} onClose={vi.fn()}/>;
+  }
+  render(<Versions/>);
+  expect(invoke).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText('版本名'), { target: { value: '第一次送审' } });
+  click('保留当前版');
+  await screen.findByText('第一次送审 · 封面.png');
+  const v = get().projects[0].materialVersions![0];
+  expect(v.file.value).toBe(files[0].path);
+  const saved = normalizeSnapshot(JSON.parse(JSON.stringify({ ...createSeedSnapshot(), projects: get().projects })));
+  expect(saved.projects[0].materialVersions).toEqual([v]);
+  expect(retainedProjectFiles([saved.projects[0], { ...project, id: 'other', materialVersions: [v] }]).size).toBe(1);
+  await act(() => get().updateProject(project.id, { localPaths: [] }));
+  click('另存为');
+  await waitFor(() => expect(invoke).toHaveBeenCalledWith('inspect_material', expect.objectContaining({
+    action: 'saveCopy', target: targetFor(project.id, v.file, v.id, true),
+  }), undefined));
+  expect(delivery()).toEqual(card);
+});
+
+it('留版时取消，原生层迟到的新增副本只在无引用时回收', async () => {
+  let finish!: (value: unknown) => void;
+  invoke.mockImplementation(async cmd => {
+    if (cmd === 'delivery_stamp') return stamp;
+    if (cmd === 'capture_delivery') return new Promise(resolve => { finish = resolve; });
+    if (cmd === 'clean_copies') return 1;
+  });
+  render(<MaterialVersions project={project} onClose={vi.fn()}/>);
+  click('保留当前版');
+  await waitFor(() => expect(finish).toBeTypeOf('function'));
+  click('取消');
+  await act(async () => { finish([{ id: files[0].id, ...stamp, kept: true, sha256: hash, created: true }]); });
+  expect(get().projects[0].materialVersions).toBeUndefined();
+  expect(invoke.mock.calls.filter(([name]) => name === 'clean_copies').map(([, args]) => args.hashes)).toEqual([[hash]]);
 });
 
 it('原位与对照共用定稿选择，磁盘不足保留说明，可明确降级为引用', async () => {

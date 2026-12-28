@@ -38,6 +38,22 @@ impl Target {
         let mut conn = SqliteConnection::connect(db)
             .await
             .map_err(|_| Failure::Unreadable)?;
+        // 附件历史只能读取已留存的副本，不按历史路径重新授权原件。
+        if self.copy
+            && self
+                .receipt
+                .as_deref()
+                .is_some_and(|r| r.starts_with("attachment-"))
+        {
+            return sqlx::query_as(
+                "SELECT v.value->>'$.file.kind', v.value->>'$.file.sha256'
+                 FROM sandglass_kv k, json_each(k.value,'$.projects') p, json_each(p.value,'$.materialVersions') v
+                 WHERE k.key='snapshot' AND p.value->>'id'=? AND v.value->>'id'=? AND v.value->>'$.file.id'=?
+                 AND v.value->>'$.file.value'=? AND v.value->>'$.file.kind' IN ('file','path')
+                 AND v.value->>'$.file.kept'=1 LIMIT 1")
+                .bind(&self.project_id).bind(&self.receipt).bind(&self.id).bind(&self.root)
+                .fetch_optional(&mut conn).await.map_err(|_| Failure::Unreadable)?.ok_or(Failure::Changed);
+        }
         sqlx::query_as(
             "SELECT m.value->>'kind', CASE WHEN m.value->>'kept'=1 THEN m.value->>'sha256' END
              FROM sandglass_kv k, json_each(k.value,'$.projects') p, json_each(p.value,'$.deliverables') d,

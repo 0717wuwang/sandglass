@@ -7,10 +7,11 @@ import { DeliveryHistory } from './DeliveryHistory';
 import { DeliveryChoice, DeliveryClose, Mark } from './DeliveryMaterial';
 import { useDialogCancel } from '../hooks/useDialogKeyboard';
 import { isTauriRuntime } from '../data/repository';
-import { deliverySize, imageType, retainedFiles } from '../domain/delivery';
+import { releaseUnclaimedCopies } from '../store/deliveryCopies';
+import { deliverySize, imageType } from '../domain/delivery';
 import { deliverableMaterials, deliverableNotes, isNoteEvidence, materialName } from '../domain/deliverables';
 import type { Deliverable, FileStamp, NoteItem, Project } from '../domain/types';
-import { captureDelivery, cleanCopies, fileStamp, targetFor } from '../platform/delivery';
+import { captureDelivery, fileStamp, targetFor } from '../platform/delivery';
 import { materialMessage } from '../platform/materials';
 import { useSandglassStore } from '../store/useSandglassStore';
 
@@ -180,10 +181,7 @@ function CheckBody({ project, card, notes, operation, close, initial }: {
       });
       close();
     } catch (err) {
-      if (created.length) {
-        const keep = retainedFiles(get().projects.flatMap(p => p.deliverables));
-        await cleanCopies(created.filter(hash => !keep.has(hash))).catch(() => get().showToast('未能回收临时副本，可在设置中清理'));
-      }
+      await releaseUnclaimedCopies(get, created);
       setFailure(err instanceof Error ? err.message : materialMessage(err));
       if (err !== 'cancelled') setAttempt(n => n + 1);
     } finally {

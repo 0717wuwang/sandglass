@@ -236,8 +236,8 @@ it('恢复上次展开的第 201 个子目录时，按之前的展示数量续�
   const files = Array.from({ length: 200 }, (_, i) => row('目录' + i, true));
   invoke.mockResolvedValueOnce(['/实验']).mockResolvedValueOnce({ ...listing(...files), more: true })
     .mockResolvedValueOnce(listing(row('深层', true))).mockResolvedValueOnce(listing(row('数据.md')));
-  show();
-  expect(await screen.findByTitle('/实验/深层/数据.md')).toBeInTheDocument();
+  await act(async () => { show(); });
+  expect(screen.getByTitle('/实验/深层/数据.md')).toBeInTheDocument();
   expect(invoke.mock.calls.slice(1).map(([, options]) => [options.target.relative, options.offset]))
     .toEqual([['', 0], ['', 200], ['深层', 0]]);
 });

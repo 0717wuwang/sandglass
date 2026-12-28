@@ -1,4 +1,6 @@
 // 快照的纯函数规范化：应用加载数据和 MCP 桥（Node，读数据库）共用，不依赖 Tauri
+import { validNoteVersions } from '../domain/noteHistory';
+import { validEndDate } from '../domain/taskDates';
 import { normalizeActivity } from '../domain/activity';
 import type { AppSettings, FocusSession, Milestone, NoteItem, NoteRef, Project, SandglassSnapshot, Task } from '../domain/types';
 import { isDeliverableLookaheadDays, isSoundTrack } from '../domain/types';
@@ -68,6 +70,11 @@ function normalizeProject(p: RawProject): Project {
     ...(pause && (pause.reviewDate === null || reviewDate) ? {
       attentionPause: { reviewDate, reason: typeof pause.reason === 'string' ? pause.reason.trim().slice(0, 64) : '' },
     } : {}),
+    ...(Array.isArray(p.materialVersions) && { materialVersions: p.materialVersions.filter(v =>
+      typeof v?.id === 'string' && v.id.startsWith('attachment-') && Number.isFinite(v.at) && typeof v.name === 'string' &&
+      v.file?.kept === true && typeof v.file.id === 'string' && typeof v.file.value === 'string' && typeof v.file.name === 'string' &&
+      (v.file.kind === 'path' || v.file.kind === 'file') && /^[a-f0-9]{64}$/.test(v.file.sha256) &&
+      Number.isFinite(v.file.size) && Number.isFinite(v.file.modified)) }),
     ...migrateDeliverables({
       links: Array.isArray(p.links) ? p.links : [],
       localPaths: Array.isArray(p.localPaths) ? p.localPaths : [],
@@ -102,6 +109,7 @@ function normalizeTask(t: Partial<Task>): Task {
     priority: t.priority ?? 'medium',
     dueDate: t.dueDate ?? null,
     scheduledDate: t.scheduledDate ?? null,
+    ...(t.scheduledEndDate && { scheduledEndDate: validEndDate(t) }),
     scheduledStart: t.scheduledStart ?? null,
     scheduledEnd: t.scheduledEnd ?? null,
     estimatedMinutes: t.estimatedMinutes ?? 30,
@@ -151,7 +159,7 @@ function normalizeNote(n: Partial<NoteItem>): NoteItem {
   const refs = Array.isArray(n.refs)
     ? n.refs.filter((r): r is NoteRef => !!r && typeof r.id === 'string' && NOTE_REF_KINDS.has(r.kind))
     : [];
-  return { ...(n as NoteItem), refs };
+  return { ...(n as NoteItem), refs, ...(n.versions !== undefined && { versions: validNoteVersions(n.versions) }) };
 }
 
 /** 完成的临时待办（没归入项目）保留 14 天，之后读取时清掉，不再无限累积 */

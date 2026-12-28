@@ -14,7 +14,7 @@ export function createTaskActions(set: SetStore, get: GetStore, commitOp: Persis
     const now = Date.now();
     set(s => ({ tasks: s.tasks.map(t => {
       const slot = slots.find(row => row.id === t.id && row.projectId === t.projectId);
-      return slot ? { ...t, ...slot, updatedAt: now } : t;
+      return slot ? { ...t, scheduledEndDate: null, ...slot, updatedAt: now } : t;
     }) }));
     void get().persist();
   }
@@ -226,7 +226,7 @@ export function createTaskActions(set: SetStore, get: GetStore, commitOp: Persis
           return false;
         }
         const { id, projectId, scheduledDate, scheduledStart, scheduledEnd } = t;
-        before.push({ id, projectId, scheduledDate, scheduledStart, scheduledEnd });
+        before.push({ id, projectId, scheduledDate, scheduledEndDate: t.scheduledEndDate, scheduledStart, scheduledEnd });
       }
       const { slots, conflict } = planCalendar(tasks, projects, items, date, start);
       if (conflict || !slots.length) {

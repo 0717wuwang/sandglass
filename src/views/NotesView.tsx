@@ -1,5 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
+import { NoteHistory } from '../components/NoteHistory';
 import { NotePreview } from '../components/NotePreview';
 import { Segmented } from '../components/Segmented';
 import { NoteEditor } from '../components/NoteEditor';
@@ -370,6 +371,7 @@ export function NotesView() {
                   aria-label={showSplitList ? '收起笔记列表' : '展开笔记列表'} onClick={() => setShowSplitList(v => !v)}>
                   {showSplitList ? <PanelLeftClose size={14} /> : <PanelLeftOpen size={14} />}
                 </button>}
+                <NoteHistory key={activeNote.id} note={activeNote} select={setSelectedId} />
                 <Segmented label="笔记模式" options={modes} value={editorMode} onChange={mode => {
                   setEditorMode(mode);
                   setShowSplitList(false);

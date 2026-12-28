@@ -58,6 +58,7 @@
   border-radius: 0 0 var(--radius-lg) var(--radius-lg);
 }
 .sg-planner-cell {
+  --plan-gap: 13px;
   position: relative;
   min-width: 0;
   min-height: clamp(96px, 11.6vh, 126px);
@@ -93,7 +94,7 @@
   background: color-mix(in srgb, var(--project) 23%, var(--bg-surface));
 }
 @container (width < 820px) {
-  .sg-planner-cell { padding-inline: 3px; }
+  .sg-planner-cell { --plan-gap: 7px; padding-inline: 3px; }
   .sg-month-load { padding-inline: 10px; gap: 6px; }
   .sg-schedule-flag { display: none; }
 }

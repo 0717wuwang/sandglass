@@ -157,6 +157,13 @@ fn listing_does_not_require_a_preview_format() {
     fs::write(dir.0.join(".hidden"), b"private").unwrap();
     let list = directory::list(&dir.0, 0).unwrap();
     assert_eq!(list.entries.len(), files.len());
+    assert!(list.entries.iter().all(|item| item.size == 7));
+    let keys: std::collections::HashSet<_> = list
+        .entries
+        .iter()
+        .map(|item| item.source.as_ref().unwrap())
+        .collect();
+    assert_eq!(keys.len(), files.len());
     for name in files {
         assert!(list.entries.iter().any(|e| e.name == name && !e.folder));
     }
