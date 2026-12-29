@@ -4,15 +4,16 @@ import { ChevronLeft, ChevronRight, CircleHelp } from 'lucide-react';
 const arrow = 'px-btn relative flex h-8 w-8 items-center justify-center rounded-[var(--radius-md)]';
 
 /** 周 / 月视图的工具条：‹ 定位今天 › 和当前范围；拖动时 ‹ › 也是翻页的落点（data-flip） */
-export function ScheduleToolbar({ unit, label, flipDir, onFlip, onToday, tabs }: {
+export function ScheduleToolbar({ unit, label, summary, flipDir, onFlip, onToday, tabs }: {
   unit: 'week' | 'month';
   label: string;
+  summary?: string | null;
   flipDir: -1 | 1 | null;
   onFlip: (dir: -1 | 1) => void;
   onToday: () => void;
   tabs: ReactNode;
 }) {
-  const hint = unit === 'week' ? '拖动任务调整日期和时段，拖动下边缘改变时长' : '实色柱是任务，斜纹柱是项目、阶段和交付节点。点柱子看当天的安排，左右键切换日期。拖动任务改期，保留原时段';
+  const hint = unit === 'week' ? '拖动任务调整日期和时段，拖动下边缘改变时长' : '实色柱是安排，斜纹柱是截止和交付目标。点柱子看当天的安排，左右键切换日期。拖动任务改期，保留原时段';
   const name = (dir: -1 | 1) => `${dir < 0 ? '上' : '下'}${unit === 'week' ? '一周' : '个月'}`;
   const button = (dir: -1 | 1) => {
     const hot = flipDir === dir;
@@ -52,11 +53,11 @@ export function ScheduleToolbar({ unit, label, flipDir, onFlip, onToday, tabs }:
           定位今天
         </button>
         {button(1)}
-        <span className="ml-2 text-[13.5px] font-semibold">{label}</span>
+        <span className="ml-2 text-[13.5px] font-semibold"><span className={summary ? 'sr-only' : ''}>{label}</span>{summary}</span>
         <span className="group relative text-[var(--ink-muted)]" tabIndex={0} aria-label={hint}>
           <CircleHelp size={13} />
           <span className="sg-menu absolute left-0 top-full z-30 hidden w-56 p-3 text-xs group-hover:block group-focus:block">
-            {hint}。点日期查看当天的项目，点任务或节点打开详情。
+            {hint}。空格拿起，方向键移动，Home / End 调整左右端，回车放下，Esc 取消。
           </span>
         </span>
       </div>

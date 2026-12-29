@@ -254,7 +254,7 @@ export interface TaskActions {
   toggleSubtask: (taskId: string, subtaskId: string) => Promise<void>;
   breakdownTaskQuick: (taskId: string) => Promise<void>;
   setTriageOpen: (open: boolean) => void;
-  arrangeEndDay: (ids: string[], action: 'tomorrow' | 'clear') => Promise<void>;
+  arrangeEndDay: (ids: string[], action: 'tomorrow' | 'clear' | 'defer') => Promise<void>;
   /** 逾期整理：把一批任务的截止日改到 dueDate（null = 去掉截止日） */
   rescheduleTasks: (ids: string[], dueDate: string | null) => Promise<void>;
 }

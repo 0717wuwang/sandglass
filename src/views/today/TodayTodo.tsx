@@ -1,3 +1,4 @@
+import { spanProgress } from '../../domain/taskDates';
 import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { PlanPanel } from './PlanPanel';
@@ -48,6 +49,7 @@ export function TodayTodo({ m, addedId }: { m: HomeModel; addedId?: string }) {
   const renderRow = ({ t, overdue, personal }: (typeof list)[number]) => {
     const proj = t.projectId ? projectById.get(t.projectId) : undefined;
     const completedSteps = t.subtasks.filter(s => s.done).length;
+    const progress = spanProgress(t, today);
     const meta = t.waitingFor ? (t.dueDate ? `截止 ${t.dueDate.slice(5)}` : null) : personal
       ? null
       : overdue
@@ -56,9 +58,9 @@ export function TodayTodo({ m, addedId }: { m: HomeModel; addedId?: string }) {
           ? `${t.scheduledStart}${t.scheduledEnd ? `–${t.scheduledEnd}` : ''}`
           : t.dueDate === today
             ? '今天截止'
-            : t.scheduledDate === today
+            : progress ?? (t.scheduledDate === today
               ? '今天'
-              : null;
+              : null);
     return (
       <div key={t.id} className="sg-row group flex items-center gap-2.5 py-2">
         <button

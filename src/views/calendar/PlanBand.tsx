@@ -1,41 +1,121 @@
+import { sameSlot } from '../../domain/timePlan';
 import { useDraggable } from '@dnd-kit/core';
-import type { CSSProperties, KeyboardEvent } from 'react';
-import { CircleAlert } from 'lucide-react';
-import { scheduledAfterDue } from '../../domain/calendar';
-import { canSpan, type Band } from '../../domain/taskDates';
-import type { Task } from '../../domain/types';
-import { dayLabel } from './useScheduleDrag';
+import { CircleAlert, Flag } from 'lucide-react';
+import type { CSSProperties } from 'react';
+import { calendarDay, calendarTaskPath, scheduledAfterDue } from '../../domain/calendar';
+import { canSpan, scheduledOn, weekBands, type Band } from '../../domain/taskDates';
+import type { Project, Task } from '../../domain/types';
+import { daysFromToday, shiftIso, weekdayShort } from '../../utils/date';
+import { useSandglassStore } from '../../store/useSandglassStore';
+import { CalendarMarkLink } from './CalendarMarkLink';
+import { dayLabel, type useScheduleDrag } from './useScheduleDrag';
 
-export function EndGrip({ task }: { task: Task }) {
-  if (task.done || !canSpan(task)) return null;
-  return <span data-end-grip aria-hidden title="拖动调整计划结束日" onClick={e => e.stopPropagation()}
-    className="absolute inset-y-0 right-0 flex w-3 cursor-ew-resize items-center justify-center rounded-r-[inherit] hover:bg-[var(--badge-bg)]">
-    <span className="h-2.5 w-[3px] rounded-full bg-current opacity-40" />
-  </span>;
-}
+type Drag = ReturnType<typeof useScheduleDrag>;
+type Day = ReturnType<typeof calendarDay>;
 
-export function PlanBand({ band, date, color, month, moving, open, onKey }: {
-  band: Band; date: string; color: string; month?: boolean; moving: boolean;
-  open: () => void; onKey: (e: KeyboardEvent) => void;
+function PlanBand({ task, band, date, project, week, drag, today }: {
+  task: Task; band?: Band; date: string; project?: Project; week: boolean; drag: Drag; today: string;
 }) {
-  const { task, first, last, days } = band;
+  const planned = scheduledOn(task, date);
+  const marker = !planned && !!task.scheduledDate;
+  const draggable = !task.done && !marker;
+  const adjustable = draggable && planned && canSpan(task);
   const { attributes, listeners, setNodeRef } = useDraggable({
-    id: 'span:' + date + ':' + task.id, disabled: task.done,
+    id: `day:${date}:${task.id}`, disabled: !draggable,
     data: { task, from: { date, start: null } },
   });
-  const late = scheduledAfterDue(task, task.scheduledEndDate!);
-  const label = task.title + '，' + dayLabel(task.scheduledDate!) + ' 至 ' + dayLabel(task.scheduledEndDate!) + (late ? '，晚于截止' : '');
-  // 每段只绘制一次，跨过中间日格的内边距和分隔线。
-  const gap = month ? 'var(--plan-gap)' : '9px';
-  return <div ref={setNodeRef} {...attributes} {...listeners} data-drag-item data-plan-band
-    id={'calendar-task-' + task.id + (first ? '' : '-' + date)} aria-label={label} title={label}
-    onClick={open} onKeyDown={onKey}
-    className="relative z-[2] flex h-full select-none items-center gap-1 truncate rounded-[var(--radius-sm)] pl-1.5 pr-3 text-[11px]"
-    style={{ width: 'calc(' + days * 100 + '% + ' + (days - 1) + ' * ' + gap + ')', color: 'var(--ink-primary)',
-      borderLeft: first ? '3px solid ' + color : undefined, background: 'color-mix(in srgb, ' + color + ' 18%, var(--bg-surface))',
-      cursor: task.done ? 'pointer' : 'grab', opacity: moving || task.done ? 0.55 : 1, pointerEvents: moving ? 'none' : undefined } as CSSProperties}>
-    {!first && '‹'}<span className={task.done ? 'truncate line-through' : 'truncate'}>{task.title}</span>
-    {late && <CircleAlert size={11} className="shrink-0 text-[var(--danger)]" aria-label="晚于截止" />}
-    {!last && <span className="ml-auto">›</span>}{last && <EndGrip task={task} />}
+  const open = () => {
+    if (!drag.justDropped()) useSandglassStore.getState().openTaskDialog({ taskId: task.id });
+  };
+  const days = band?.days ?? 1;
+  const lastDate = shiftIso(date, days - 1);
+  const flag = task.dueDate && task.dueDate >= date && task.dueDate <= lastDate;
+  // 旗帜落在跨日条中间时，为它留出独立空隙，标题在旗帜前截断。
+  const flagAt = flag && task.dueDate !== lastDate
+    ? (daysFromToday(task.dueDate!, date) + 1) * 100 / days : null;
+  const late = planned && scheduledAfterDue(task, task.scheduledEndDate ?? date);
+  const moving = planned && task.id === drag.preview?.id;
+  const label = band ? dayLabel(task.scheduledDate!) + ' 至 ' + dayLabel(task.scheduledEndDate!)
+    : dayLabel(date) + (week && planned ? ' 未定时' : '');
+  const endLabel = !planned ? (marker ? '截止' : '仅截止') : flag ? '当天截止' : '';
+  const text = label + (endLabel ? '，' + (band ? task.dueDate + ' 截止' : endLabel) : '') + (late ? '，晚于截止' : '');
+  const edge = moving ? drag.moving?.edge : null;
+  return <div ref={setNodeRef} {...attributes} {...listeners} aria-disabled={undefined}
+    data-plan-id={planned ? task.id : undefined} data-first={date} data-last={lastDate}
+    data-drag-item={draggable || undefined} data-plan-band={!!band || undefined} data-preview={moving}
+    id={marker ? undefined : 'calendar-task-' + task.id + (band && !band.first ? '-' + date : '')}
+    aria-label={marker ? `截止：${task.title}，${label}` : `${task.title}，${text}`}
+    title={calendarTaskPath(task, project) + ' · ' + text + (marker ? ' · 点击修改截止' : '')}
+    className="sg-plan-item" data-overdue={!!flag && !task.done && task.dueDate! < today} data-done={task.done} data-adjustable={adjustable}
+    style={{ '--project': project?.color ?? 'var(--accent)', '--days': days } as CSSProperties}
+    onBlur={task.id === drag.keepVisible ? drag.releaseFocus : undefined}
+    onClick={open} onKeyDown={e => {
+      if (e.key === 'Enter' || (e.key === ' ' && !draggable)) { e.preventDefault(); open(); }
+      else if (e.key === ' ') { e.preventDefault(); drag.pickUp(task, { date, start: null }); }
+    }}>
+    {adjustable && (!band || band.first) && <span data-start-grip data-active={edge === 'start'} title="拖动调整开始日" aria-hidden onClick={e => e.stopPropagation()} />}
+    {!planned ? <Flag size={11} className="shrink-0" /> : !band ? <i /> : !band.first && '‹'}
+    {planned && task.scheduledStart && <span className="font-mono-num text-[10px]">{task.scheduledStart}</span>}
+    <span className="min-w-0 truncate" style={flagAt ? { maxWidth: `max(0px, calc(${flagAt}% - 44px))` } : undefined}>{task.title}</span>
+    {!planned && <span className="sg-due-label">{endLabel}</span>}
+    {planned && flag && <Flag className="sg-plan-flag" size={11} aria-label={task.dueDate + ' 截止'}
+      style={flagAt ? { position: 'absolute', left: `calc(${flagAt}% - 15px)` } : undefined} />}
+    {late && <CircleAlert size={12} className="ml-auto shrink-0 text-[var(--danger)]" aria-label={`晚于截止 ${task.dueDate}`} />}
+    {band && !band.last && <span className="ml-auto">›</span>}
+    {adjustable && (!band || band.last) && <span data-end-grip data-active={edge === 'end'} title="拖动调整结束日" aria-hidden onClick={e => e.stopPropagation()} />}
   </div>;
+}
+
+/** 两种视图按同一行高先铺连续条，再填空位。跨周只在各段起始格绘制。 */
+export function PlanWeek({ days, tasks, projects, today, drag, selectedDay, onPickDay, month, limit }: {
+  days: Day[]; tasks: Task[]; projects: Map<string, Project>; today: string; drag: Drag;
+  selectedDay: string | null; onPickDay: (date: string | null) => void; month?: string; limit: number;
+}) {
+  const pinned = drag.preview && drag.moving && !sameSlot(drag.preview, drag.moving.task)
+    ? drag.preview.id : drag.keepVisible;
+  const bands = weekBands(tasks, days.map(d => d.date), 2, pinned);
+  return days.map(({ date, planned, deadlines }, i) => {
+    const slots = bands[i];
+    const singles = planned.filter(t => !t.scheduledEndDate && (month || !t.scheduledStart));
+    const entries = [...deadlines, ...singles];
+    const rank = (t: typeof entries[number]) => {
+      if ('kind' in t) return t.overdue ? 0 : 2;
+      if (t.id === pinned && scheduledOn(t, date)) return -1;
+      if (t.dueDate !== date) return 4;
+      return !t.done && date < today ? 1 : 3;
+    };
+    entries.sort((a,b) => rank(a)-rank(b));
+    let cursor = 0;
+    const rows = Array.from({ length: limit }, (_, j) => {
+      const band = slots[j];
+      if (band && !band.days) return null;
+      const item = band?.task ?? entries[cursor++];
+      if (!item) return null;
+      const project = projects.get(item.projectId ?? '');
+      if ('kind' in item) return <CalendarMarkLink key={item.kind+item.id} mark={item} project={project!} />;
+      return <PlanBand key={item.id} task={item} date={date} project={project} band={band} today={today} week={!month} drag={drag} />;
+    });
+    const hidden = entries.slice(cursor).concat(planned.filter(t => t.scheduledEndDate && !slots.some(b => b?.task === t)));
+    const hiddenDue = hidden.filter(x => 'kind' in x || x.dueDate === date).length;
+    const selected = selectedDay === date;
+    const isToday = today === date;
+    const num = Number(date.slice(-2));
+    const inMonth = !month || date.startsWith(month);
+    return <div key={date} data-drop={month ? 'day' : 'untimed'} data-date={date}
+      className="sg-planner-cell" aria-current={isToday ? 'date' : undefined} data-in-month={inMonth}
+      data-target={!!drag.preview && scheduledOn(drag.preview, date)} data-selected={selected}>
+      <div className="sg-day-head">
+        <button type="button" onClick={() => onPickDay(selected ? null : date)} id={'calendar-date-'+date}
+          aria-pressed={selected} aria-label={`${dayLabel(date)}，查看这天的安排`} className="sg-planner-date">
+          {!month && weekdayShort(date)} <span className="sg-month-date font-mono-num">{!inMonth && num===1 ? Number(date.slice(5,7))+'/1' : num}</span>
+          {isToday && <span className="sg-today-label">今天</span>}
+        </button>
+        {hidden.length > 0 && <button type="button" className="sg-day-more" onClick={() => onPickDay(date)}
+          title={`另 ${hidden.length} 项，含 ${hiddenDue} 个期限`}>+{hidden.length}
+          {!!hiddenDue && <span>含 <Flag size={10} />{hiddenDue}</span>}</button>}
+      </div>
+      {rows.map((item,j) => <div className="sg-day-line" key={j}>{item}</div>)}
+      <button tabIndex={-1} aria-label={dayLabel(date)+' 当天安排'} type="button" className="sg-day-space" onClick={() => onPickDay(date)} />
+    </div>
+  });
 }

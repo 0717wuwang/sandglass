@@ -4,7 +4,7 @@
  */
 import { daysFromToday, shiftIso } from '../utils/date';
 import { isTodayTodo, needsFollowUp } from './projectStatus';
-import { shiftPlan } from './taskDates';
+import { scheduledOn } from './taskDates';
 import { sortPhases } from './phase';
 import type { Milestone, Project, Task } from './types';
 import { clampSlotStart, DAY_MINUTES, plannedMinutes, SNAP_MINUTES, taskSlot, toHHMM } from './calendar';
@@ -58,7 +58,7 @@ export function rescheduleTaskList(tasks: Task[], ids: string[], dueDate: string
 }
 
 /** 收工时同一批里可混合排期与截止任务；依照点击时的最新任务逐项判断。 */
-export function arrangeEndOfDay(tasks: Task[], ids: Set<string>, today: string, action: 'tomorrow' | 'clear', now = Date.now()): Task[] {
+export function arrangeEndOfDay(tasks: Task[], ids: Set<string>, today: string, action: 'tomorrow' | 'clear' | 'defer', now = Date.now()): Task[] {
   const tomorrow = shiftIso(today, 1);
   return tasks.map((t) => {
     if (!ids.has(t.id) || !isTodayTodo(t, today)) return t;
@@ -66,12 +66,16 @@ export function arrangeEndOfDay(tasks: Task[], ids: Set<string>, today: string, 
       return action === 'tomorrow' && needsFollowUp(t.followUpDate, today)
         ? { ...t, followUpDate: tomorrow, updatedAt: now } : t;
     }
-    if (t.dueDate && t.dueDate <= today) {
-      const dueDate = action === 'tomorrow' ? tomorrow : null;
+    if (action !== 'tomorrow') {
+      if (!t.dueDate || t.dueDate > today) return t;
+      const dueDate = action === 'defer' ? tomorrow : null;
       return { ...t, dueDate, deferCount: deferCountAfter(t, dueDate), updatedAt: now };
     }
-    if (action === 'clear' || t.scheduledDate === tomorrow) return t;
-    return { ...t, scheduledDate: tomorrow, ...(t.scheduledEndDate && { scheduledEndDate: shiftPlan(t, tomorrow) }), updatedAt: now };
+    if (scheduledOn(t, tomorrow) || (t.scheduledDate && t.scheduledDate > tomorrow)) return t;
+    if (t.scheduledEndDate) {
+      return { ...t, scheduledEndDate: tomorrow, updatedAt: now };
+    }
+    return { ...t, scheduledDate: tomorrow, updatedAt: now };
   });
 }
 

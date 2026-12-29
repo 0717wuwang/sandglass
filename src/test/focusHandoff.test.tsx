@@ -139,7 +139,7 @@ it('首页手动结束暂停的轮次只记时，主动收工等动画结束后�
   expect(input).toHaveFocus();
   expect(input).toHaveValue(createSeedSnapshot().projects[0].resumeNote);
   fireEvent.keyDown(input, { key: 'Escape' });
-  await act(async () => fireEvent.click(screen.getByRole('button', { name: '全部挪到明天' })));
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: '全部明天继续' })));
   fireEvent.click(screen.getByRole('button', { name: '写今天的复盘' }));
   expect(store.getState().view).toBe('telemetry');
   expect(store.getState().projects[0].resumeNote).toBe(createSeedSnapshot().projects[0].resumeNote);

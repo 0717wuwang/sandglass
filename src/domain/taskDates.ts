@@ -23,15 +23,22 @@ export function scheduledOn(t: Dates, date: string) {
 }
 
 export function calendarOn(t: Task, date: string) {
-  return t.scheduledDate ? scheduledOn(t, date) : t.dueDate === date;
+  return scheduledOn(t, date) || t.dueDate === date;
+}
+
+export function spanProgress(t: Dates, date: string) {
+  if (!t.scheduledEndDate || !t.scheduledDate || !scheduledOn(t, date)) return null;
+  const index = daysFromToday(date, t.scheduledDate) + 1;
+  const length = daysFromToday(t.scheduledEndDate, t.scheduledDate) + 1;
+  return `${index === length ? '计划收尾' : '进行中'} · 第 ${index}/${length} 天`;
 }
 
 // 每周单独排连续条。同一天的隐藏项从日期面板进入，不为长任务复制实体。
 export type Band = { task: Task; days: number; first: boolean; last: boolean };
-export function weekBands(tasks: Task[], dates: string[], limit: number) {
+export function weekBands(tasks: Task[], dates: string[], limit: number, priorityId?: string) {
   const slots = dates.map(() => [] as (Band | undefined)[]);
   const spans = tasks.filter(t => t.scheduledEndDate && t.scheduledDate && t.scheduledDate <= dates[6] && t.scheduledEndDate >= dates[0])
-    .sort((a,b) => Number(a.done) - Number(b.done) || a.scheduledDate!.localeCompare(b.scheduledDate!));
+    .sort((a,b) => Number(b.id === priorityId) - Number(a.id === priorityId) || Number(a.done) - Number(b.done) || a.scheduledDate!.localeCompare(b.scheduledDate!));
   for (const t of spans) {
     const start = Math.max(0, dates.indexOf(t.scheduledDate!));
     const end = t.scheduledEndDate! > dates[6] ? 6 : dates.indexOf(t.scheduledEndDate!);

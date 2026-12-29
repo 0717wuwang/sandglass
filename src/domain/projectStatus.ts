@@ -36,7 +36,7 @@ export function liveTasks<T extends Pick<Task, 'projectId' | 'personalTodoLane'>
 /** 跟进日当天仍可等，从次日开始提醒。 */
 export const needsFollowUp = (date: string | null | undefined, today: string) => !!date && date < today;
 
-/** 「今天要做」：今日主推、逾期、今天截止、排在今天（首页列表、角标、完成率分母和本地 Agent 共用） */
+/** 「今天要做」：今日主推、逾期、今天截止、排在今天（首页列表、角标和本地 Agent 共用） */
 export const isTodayTodo = (t: Pick<Task, 'done' | 'dueDate' | 'scheduledDate' | 'scheduledEndDate' | 'personalTodoLane' | 'isFocus' | 'waitingFor' | 'followUpDate'>, today: string) =>
   !t.personalTodoLane && !t.done && (t.isFocus || (!!t.dueDate && t.dueDate <= today) || scheduledOn(t, today) || (!!t.waitingFor && needsFollowUp(t.followUpDate, today)));
 

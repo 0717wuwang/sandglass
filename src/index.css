@@ -267,6 +267,11 @@ button {
   font-size: 12px;
   color: var(--ink-primary);
 }
+.sg-calendar .sg-schedule-deadline .rdp-day_button { position: relative; }
+.sg-calendar .sg-schedule-deadline .rdp-day_button::after {
+  content: ''; position: absolute; top: 1px; right: 1px; width: 7px; height: 8px;
+  background: currentColor; clip-path: polygon(0 0,100% 0,75% 28%,100% 58%,20% 58%,20% 100%,0 100%);
+}
 .sg-calendar .rdp-month_caption {
   padding-left: 4px;
   font-size: 12.5px;

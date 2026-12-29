@@ -62,7 +62,7 @@ it('列宽拖动预览，放下才保存；重开沿用列序，损坏偏好恢�
   expect(renderHook(useTaskColumns).result.current.order[0]).toBe('title');
 });
 
-it('同名阶段按项目分树，交付与任务归入阶段，直属任务保留在根层', () => {
+it('当天安排和其他期限按项分开，只有实际归属阶段的任务能展开', () => {
   const date = '2026-12-11';
   const phase = { ...p.milestones[0], id: 'phase', title: '验收', goal: '核对验收记录', done: false, date };
   const project = { ...p, milestones: [phase], deliverables: [{ ...p.deliverables[0], milestoneId: phase.id, title: '样稿', status: 'review' as const, targetDate: date }] };
@@ -75,12 +75,13 @@ it('同名阶段按项目分树，交付与任务归入阶段，直属任务保�
     return <DayPanel date={date} expanded={expanded} setExpanded={setExpanded} onClose={() => {}} />;
   }
   render(<Panel />);
-  const root = screen.getByRole('button', { name: p.title }).closest('section')!;
-  const branch = within(root).getByRole('button', { name: /验收 结束/ });
-  const children = within(branch.parentElement!);
-  expect(children.getByText('校对')).toBeVisible();
-  expect(children.getByText('样稿 交付')).toBeVisible();
-  expect(children.queryByText('项目联络')).toBeNull();
+  const plans = within(screen.getByText(/当天安排 ·/).closest('section')!);
+  const branch = plans.getByRole('button', { name: '验收' });
+  expect(plans.getByText('校对')).toBeVisible();
+  expect(plans.getByText('项目联络')).toBeVisible();
+  expect(plans.queryByText('样稿 交付')).toBeNull();
+  expect(screen.getAllByText('样稿 交付')).toHaveLength(2);
+  expect(screen.queryByText('验收 结束')).toBeNull();
   fireEvent.click(branch);
   expect(screen.getAllByText(/目标 · 核对验收记录/)).toHaveLength(1);
   fireEvent.click(branch);

@@ -3,14 +3,14 @@ import { dayLabel } from './useScheduleDrag';
 
 /** 月历上方的排期概览。整条只有一个 Tab 停靠点，左右键逐日读数。 */
 export function MonthLoad({ days, selectedDay, onPickDay }: {
-  days: { date: string; tasks: number; nodes: number }[];
+  days: { date: string; count: number; tasks: number; nodes: number }[];
   selectedDay: string | null;
   onPickDay: (date: string | null) => void;
 }) {
   const [hover, setHover] = useState<string | null>(null);
   const [focus, setFocus] = useState<string | null>(null);
-  const peak = days.reduce((a, b) => a.tasks + a.nodes >= b.tasks + b.nodes ? a : b);
-  const max = peak.tasks + peak.nodes;
+  const peak = days.reduce((a, b) => a.count >= b.count ? a : b);
+  const max = peak.count;
   const current = days.find((d) => d.date === (focus ?? selectedDay));
   const active = days.find((d) => d.date === hover) ?? current;
   const shown = active ?? peak;
@@ -25,16 +25,16 @@ export function MonthLoad({ days, selectedDay, onPickDay }: {
       </svg>
       <div className="sg-load-key shrink-0">
         <div className="text-xs font-semibold">
-          {active || max ? `${Number(shown.date.slice(8))} 日${active ? '' : '最多'} · ${shown.tasks + shown.nodes} 项` : '本月暂无安排'}
+          {active || max ? `${Number(shown.date.slice(8))} 日${active ? '' : '最多'} · ${shown.count} 项` : '本月暂无安排'}
         </div>
         <div className="mt-1 flex gap-2 text-[11px] text-[var(--ink-secondary)]">
-          <span><i className="sg-load-tasks" />任务 {shown.tasks}</span>
-          <span><i className="sg-load-nodes" />节点 {shown.nodes}</span>
+          <span><i className="sg-load-tasks" />安排 {shown.tasks}</span>
+          <span><i className="sg-load-nodes" />期限 {shown.nodes}</span>
         </div>
       </div>
       <div className="flex min-w-0 flex-1" onPointerLeave={() => setHover(null)}>
-        {days.map(({ date, tasks, nodes }, i) => (
-          <button key={date} type="button" aria-label={`${dayLabel(date)}，${tasks} 项任务，${nodes} 个节点`} aria-pressed={date === selectedDay}
+        {days.map(({ date, tasks, nodes, count }, i) => (
+          <button key={date} type="button" aria-label={`${dayLabel(date)}，${tasks} 项安排，${nodes} 个期限`} aria-pressed={date === selectedDay}
             tabIndex={date === (current ?? peak).date ? 0 : -1} data-highlight={date === shown.date && !!(active || max)}
             onPointerEnter={() => setHover(date)}
             onFocus={() => setFocus(date)} onBlur={() => setFocus(null)}
@@ -46,7 +46,7 @@ export function MonthLoad({ days, selectedDay, onPickDay }: {
               if (next instanceof HTMLButtonElement) next.focus();
             }}
             onClick={() => onPickDay(date === selectedDay ? null : date)}>
-            <span className="sg-load-bar" style={{ height: tasks + nodes ? Math.max(4, 27 * (tasks + nodes) / max) : 2 }}>
+            <span className="sg-load-bar" style={{ height: count ? Math.max(4, 27 * count / max) : 2 }}>
               {nodes > 0 && <i className="sg-load-nodes" style={{ flex: nodes }} />}
               {tasks > 0 && <i className="sg-load-tasks" style={{ flex: tasks }} />}
             </span>

@@ -4103,7 +4103,7 @@ dependencies = [
 
 [[package]]
 name = "sandglass"
-version = "3.24.0"
+version = "3.25.0"
 dependencies = [
  "block2",
  "calamine",

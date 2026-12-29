@@ -84,10 +84,10 @@ describe('日历 · 周', () => {
   it('时间块、未定时、只有截止日的任务各在各的位置；页头写本周排了几项', () => {
     renderCalendar();
     fireEvent.click(screen.getByRole('button', { name: '周' }));
-    expect(status).toHaveTextContent('12-07 → 12-13 · 本周排了 4 项');
+    expect(status).toHaveTextContent('12-07 → 12-13 · 本周排了 3 项');
     expect(block('补跑消融')).toHaveAccessibleName('补跑消融，12-09 周三 09:30–11:00');
     expect(block('回导师邮件')).toHaveAccessibleName('回导师邮件，12-08 周二 未定时');
-    expect(block('组会周报')).toHaveAccessibleName('组会周报，12-11 周五 未定时');
+    expect(block('组会周报')).toHaveAccessibleName('组会周报，12-11 周五，仅截止');
   });
 
   it('键盘：空格拿起，→ 一天、↓ 15 分钟，空格放下；时长不变，截止日不动，晚于截止要标出来', () => {
@@ -212,20 +212,20 @@ describe('日历 · 月', () => {
     const bars = chart.getAllByRole('button');
     expect(bars).toHaveLength(31);
     expect(bars.filter((b) => b.tabIndex === 0)).toHaveLength(1);
-    expect(bars[8]).toHaveAccessibleName('12-09 周三，1 项任务，0 个节点');
-    expect(bars[9]).toHaveAccessibleName('12-10 周四，0 项任务，1 个节点');
-    expect(bars[10]).toHaveAccessibleName('12-11 周五，1 项任务，0 个节点');
+    expect(bars[8]).toHaveAccessibleName('12-09 周三，1 项安排，0 个期限');
+    expect(bars[9]).toHaveAccessibleName('12-10 周四，0 项安排，2 个期限');
+    expect(bars[10]).toHaveAccessibleName('12-11 周五，0 项安排，1 个期限');
     fireEvent.pointerEnter(bars[8]);
     expect(chart.getByText('9 日 · 1 项')).toBeVisible();
     fireEvent.keyDown(bars[8], { key: 'ArrowRight' });
     expect(bars[9]).toHaveFocus();
-    expect(chart.getByText('10 日 · 1 项')).toBeVisible();
+    expect(chart.getByText('10 日 · 2 项')).toBeVisible();
     fireEvent.click(bars[9]);
     expect(screen.getByRole('complementary', { name: '12 月 10 日 周四的安排' })).toBeVisible();
     expect(bars[9]).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(screen.getByLabelText('关闭这天的安排'));
     fireEvent.click(screen.getByLabelText('下个月'));
-    expect(screen.queryByText('10 日 · 1 项')).toBeNull();
+    expect(screen.queryByText('10 日 · 2 项')).toBeNull();
     expect(screen.getByText('本月暂无安排')).toBeVisible();
   });
 
@@ -276,7 +276,7 @@ describe('日历 · 月', () => {
   it('↓ 一周、保留时段；格子里带着的下月初直接放，再往后翻到下个月', () => {
     renderCalendar();
     fireEvent.click(screen.getByRole('button', { name: '月' }));
-    expect(status).toHaveTextContent('2026 年 12 月 · 排了 5 项');
+    expect(status).toHaveTextContent('2026 年 12 月 · 排了 4 项');
     fireEvent.keyDown(block('月底写总结'), { key: ' ' });
     press('ArrowDown');
     expect(screen.getByText('2026 年 12 月')).toBeInTheDocument();
@@ -327,7 +327,8 @@ it.each([['周', '下一周'], ['月', '下个月']])('%s翻页不保留屏外�
 
 it('从阶段页回到日历后保持展开', () => {
   const phase = { ...project.milestones[0], title: '测试阶段', date: '2026-12-08', done: false, goal: '检查验收' };
-  useSandglassStore.setState({ projects: [{ ...project, milestones: [phase] }] });
+  useSandglassStore.setState({ projects: [{ ...project, milestones: [phase] }],
+    tasks: [task('校稿', { scheduledDate: phase.date, milestoneId: phase.id })] });
   const view = renderCalendar();
   fireEvent.click(screen.getByRole('button', { name: '周' }));
   fireEvent.click(screen.getByLabelText('12-08 周二，查看这天的安排'));
@@ -392,4 +393,84 @@ it('当天面板区分只有截止日和已排期但未定时的任务', () => {
   const day = within(screen.getByRole('complementary', { name: '12 月 11 日 周五的安排' }));
   expect(day.getByText('仅截止')).toBeVisible();
   expect(day.getByText('未定时')).toBeVisible();
+});
+
+it.each(['周', '月'])('%s历的截止旗帜只读，键盘改两端，取消恢复，末日合并', (nameOfView) => {
+  const t = task('排版', { scheduledDate: '2026-12-08', scheduledEndDate: '2026-12-10', dueDate: '2026-12-11', recurrence: 'none' });
+  useSandglassStore.setState({ tasks: [t] });
+  renderCalendar();
+  fireEvent.click(screen.getByRole('button', { name: '月' }));
+  if (nameOfView === '周') fireEvent.click(screen.getByRole('button', { name: '周' }));
+  const due = () => screen.queryByRole('button', { name: /^截止：排版/ });
+  expect(due()).not.toHaveAttribute('data-drag-item');
+  const move = (edge: string, arrow: string, end = 'Enter') => {
+    fireEvent.keyDown(block('排版'), {key: ' '});
+    press(edge);
+    press(arrow);
+    press(end);
+  };
+  move('Home', 'ArrowLeft', 'Escape');
+  expect(get('排版').scheduledDate).toBe(t.scheduledDate);
+  move('Home', 'ArrowLeft');
+  expect(get('排版').scheduledDate).toBe('2026-12-07');
+  move('End', 'ArrowRight');
+  expect(due()).toBeNull();
+  expect(block('排版')).toHaveAccessibleName(/2026-12-11 截止/);
+  move('End', 'ArrowRight');
+  expect(block('排版')).toHaveAccessibleName(/晚于截止/);
+  expect(get('排版')).toMatchObject({ scheduledEndDate: '2026-12-12', dueDate: t.dueDate, deferCount: t.deferCount });
+});
+
+it('从周日伸长到下周时，取消回原周，放下后可接着操作续段', () => {
+  const t = task('跨周', { scheduledDate: '2026-12-13', recurrence: 'none' });
+  useSandglassStore.setState({ tasks: [t] });
+  renderCalendar();
+  fireEvent.click(screen.getByRole('button', { name: '周' }));
+  for (const key of ['Escape','Enter']) {
+    block('跨周').focus();
+    fireEvent.keyDown(block('跨周'), {key:' '});
+    press('End');
+    press('ArrowRight');
+    press(key);
+    expect(block('跨周')).toHaveFocus();
+  }
+  expect(get(t.id).scheduledEndDate).toBe('2026-12-14');
+});
+
+it('安排与期限同日仅一份柱高，按当天可见事项排序', () => {
+  const tasks = [1,2,3].map(i => task('计划'+i, { scheduledDate:'2026-12-08' }));
+  const same = [1,2].map(i => task('限期'+i, { scheduledDate:'2026-12-09', dueDate:'2026-12-09' }));
+  useSandglassStore.setState({ tasks: [...tasks,...same], projects: [{...project,deadline:null,deliverables:[]}] });
+  renderCalendar();
+  fireEvent.click(screen.getByRole('button', {name: '月'}));
+  const bars = document.querySelectorAll<HTMLElement>('.sg-load-bar');
+  expect(parseFloat(bars[8].style.height)).toBeLessThan(parseFloat(bars[7].style.height));
+});
+
+it('拿起原位不挤走期限，取消后恢复排序，日期面板拦住背后的落点', () => {
+  const t = task('排版', { scheduledDate: '2026-12-08', recurrence:'none' });
+  useSandglassStore.setState({ tasks: [t,task('交稿', {dueDate:t.scheduledDate})],
+    projects: [{...project,deadline:t.scheduledDate,deliverables:[]}] });
+  renderCalendar();
+  fireEvent.click(screen.getByRole('button',{name:'月'}));
+  const row = () => block('排版').parentElement;
+  const original = row();
+  fireEvent.keyDown(block('排版'), {key:' '});
+  expect(row()).toBe(original);
+  press('ArrowRight');
+  press('Escape');
+  expect(row()).toBe(original);
+  const cell = document.querySelector<HTMLElement>('[data-drop="day"][data-date="2026-12-11"]')!;
+  fireEvent.click(cell.querySelector('button')!);
+  const panel = screen.getByRole('complementary');
+  Object.defineProperty(document, 'elementsFromPoint', { configurable: true, value: () => [panel,cell] });
+  try {
+    pointer(block('排版').querySelector('[data-end-grip]')!, 'pointerdown', 100);
+    pointer(document, 'pointermove', 260);
+    pointer(document, 'pointerup', 260);
+  } finally {
+    act(() => vi.runOnlyPendingTimers());
+    Reflect.deleteProperty(document, 'elementsFromPoint');
+  }
+  expect(get(t.id)).toEqual(t);
 });

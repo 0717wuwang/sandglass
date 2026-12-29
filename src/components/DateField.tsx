@@ -1,11 +1,10 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useId, useRef, useState, type ReactNode } from 'react';
 import { CalendarDays, X } from 'lucide-react';
 import { DayPicker, type DateRange } from 'react-day-picker';
-import { zhCN } from 'react-day-picker/locale';
+import { CALENDAR, useDateDraft } from './useDateDraft';
 import 'react-day-picker/style.css';
 import { AnchoredPopover } from './AnchoredPopover';
-import { daysFromToday, formatIsoDate, parseDateInput, parseIsoDate, todayIso, weekdayShort } from '../utils/date';
-import { isImeKey } from '../utils/ime';
+import { daysFromToday, formatIsoDate, parseIsoDate, shiftIso, todayIso } from '../utils/date';
 
 /*
  * 全应用统一的日期控件（2.9.1）：
@@ -15,12 +14,6 @@ import { isImeKey } from '../utils/ime';
  * 打错时框变红、下面一行说明原因，改对之前不交给外面；Esc 恢复原来的日期。
  */
 
-const CALENDAR = {
-  locale: zhCN,
-  weekStartsOn: 1 as const,
-  className: 'sg-calendar',
-  formatters: { formatCaption: (d: Date) => `${d.getFullYear()} 年 ${d.getMonth() + 1} 月` },
-};
 const box = 'flex h-8 min-w-0 items-center gap-1 rounded-[var(--radius-md)] border pl-2.5 pr-1 text-xs transition-[border-color,box-shadow]';
 const inputClass = 'font-mono-num min-w-0 bg-transparent text-xs text-[var(--ink-primary)] outline-none placeholder:text-[var(--ink-muted)]';
 const iconBtn = 'shrink-0 rounded-[var(--radius-sm)] p-1 text-[var(--ink-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink-primary)]';
@@ -33,86 +26,28 @@ const boxStyle = (state: { error: boolean; open: boolean }) => ({
   boxShadow: state.error ? '0 0 0 3px var(--danger-soft)' : state.open ? '0 0 0 3px var(--accent-soft)' : undefined,
 });
 
-/** 一个日期输入框的草稿：失焦或回车时解析，认不出就留着原文标红 */
-function useDateDraft(value: string, required: boolean, onCommit: (v: string) => void) {
-  const [draft, setDraft] = useState(value);
-  const [error, setError] = useState<string | null>(null);
-  const ref = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    setDraft(value);
-    setError(null);
-  }, [value]);
-  // 表单提交前浏览器会检查它，打错时不会把旧日期当成新日期提交
-  useLayoutEffect(() => ref.current?.setCustomValidity(error ?? ''), [error]);
-
-  const fail = (message: string) => {
-    ref.current?.setCustomValidity(message);
-    setError(message);
-  };
-  const commit = () => {
-    const parsed = parseDateInput(draft, todayIso());
-    if ('error' in parsed) return fail(parsed.error);
-    if (!parsed.value && required) return fail('请填日期');
-    ref.current?.setCustomValidity('');
-    setError(null);
-    setDraft(parsed.value);
-    if (parsed.value !== value) onCommit(parsed.value);
-  };
-  /** 外面直接给了日期（日历、×、Esc），草稿和报错都换成它 */
-  const reset = (v: string) => {
-    setDraft(v);
-    setError(null);
-  };
-  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (isImeKey(e.nativeEvent) || e.metaKey || e.ctrlKey) return;
-    if (e.key === 'Enter') {
-      // 回车只确认日期，不提交整张表单；焦点留在框里，打错了还能接着改或按 Esc 撤销
-      e.preventDefault();
-      commit();
-    } else if (e.key === 'Escape' && (draft !== value || error)) {
-      // 先撤销这次输入，不关掉外面的弹窗
-      e.preventDefault();
-      reset(value);
-    }
-  };
-  return {
-    error,
-    reset,
-    weekday: draft === value && value ? weekdayShort(value) : '',
-    input: {
-      ref,
-      value: draft,
-      placeholder: '年-月-日',
-      'data-date-field': '',
-      'aria-invalid': error ? true : undefined,
-      onChange: (e: React.ChangeEvent<HTMLInputElement>) => setDraft(e.target.value),
-      onBlur: commit,
-      onKeyDown,
-    },
-  };
-}
-
 function CalendarFooter({ children }: { children: ReactNode }) {
   return <div className="mt-1.5 flex items-center justify-between gap-3 border-t border-[var(--hairline)] pt-2 text-[11.5px] text-[var(--ink-muted)]">{children}</div>;
 }
 const footerLink = 'sg-link';
 
-function CalendarButton({ label, open, onClick }: { label: string; open: boolean; onClick: () => void }) {
+function CalendarButton({ label, open, onClick, reachable }: { reachable?: boolean; label: string; open: boolean; onClick: () => void }) {
   return (
-    <button type="button" tabIndex={-1} aria-label={`打开日历：${label}`} aria-expanded={open} title="选日期" onClick={onClick} className={iconBtn}>
+    <button type="button" tabIndex={reachable ? 0 : -1} aria-label={`打开日历：${label}`} aria-expanded={open} title="选日期" onClick={onClick} className={iconBtn}>
       <CalendarDays size={13} aria-hidden="true" />
     </button>
   );
 }
 
 /** 单个日期 */
-export function DateField({ value, onChange, label, required = false, id, autoFocus, className = 'w-[176px]' }: {
+export function DateField({ value, onChange, label, required = false, id, autoFocus, shortcuts = false, className = 'w-[176px]' }: {
   value: string;
   onChange: (value: string) => void;
   /** 无障碍名称，也用在清空、日历按钮上 */
   label: string;
   /** 必填：没有 ×，清空会提示 */
   required?: boolean;
+  shortcuts?: boolean;
   id?: string;
   autoFocus?: boolean;
   className?: string;
@@ -139,16 +74,20 @@ export function DateField({ value, onChange, label, required = false, id, autoFo
             <X size={12} aria-hidden="true" />
           </button>
         )}
-        <CalendarButton label={label} open={open} onClick={() => {
+        <CalendarButton reachable={shortcuts} label={label} open={open} onClick={() => {
           setMonth(parseIsoDate(value || todayIso()));
           setOpen(!open);
         }} />
       </div>
       {field.error && <p id={errorId} role="alert" className={errorClass}>{field.error}</p>}
-      <AnchoredPopover anchor={anchor} open={open} onClose={close}>
+      <AnchoredPopover anchor={anchor} open={open} onClose={close} avoidEdges={shortcuts}>
         <DayPicker {...CALENDAR} mode="single" selected={value ? parseIsoDate(value) : undefined} onSelect={(d) => d && pick(formatIsoDate(d))} month={month} onMonthChange={setMonth} />
         <CalendarFooter>
           <button type="button" className={footerLink} onClick={() => pick(todayIso())}>今天</button>
+          {shortcuts && <>
+            <button type="button" className={footerLink} onClick={() => pick(shiftIso(todayIso(), 1))}>明天</button>
+            <button type="button" className={footerLink} onClick={() => pick(shiftIso(todayIso(), 7))}>一周后</button>
+          </>}
           {!required && <button type="button" className={footerLink} onClick={() => pick('')}>清空</button>}
         </CalendarFooter>
       </AnchoredPopover>

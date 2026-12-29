@@ -20,9 +20,10 @@ it('周二收工按每项的入列原因处理，保留时段、承诺和星标�
   ];
   useSandglassStore.setState({ ...seed, tasks, phase: 'ready', persist: async () => {} });
   render(<EndDayDialog onClose={() => {}} />);
+  fireEvent.click(screen.getByRole('button', { name: '顺延截止到明天：周二交付' }));
   fireEvent.click(screen.getByRole('button', { name: '保留：保留原安排' }));
   fireEvent.click(screen.getByRole('button', { name: '去掉截止日：无硬截止' }));
-  fireEvent.click(screen.getByRole('button', { name: '全部挪到明天' }));
+  fireEvent.click(screen.getByRole('button', { name: '全部明天继续' }));
   const [draft, due, star, kept, cleared] = useSandglassStore.getState().tasks;
   expect(draft).toMatchObject({ scheduledDate: '2026-12-09', scheduledStart: '09:00', scheduledEnd: '09:45', dueDate: '2026-12-11', deferCount: 2 });
   expect(due).toMatchObject({ dueDate: '2026-12-09', scheduledDate: null, deferCount: 3 });
@@ -48,7 +49,7 @@ it('只剩昨天待跟进的任务时收工能打开它，批量挪动只改跟�
   fireEvent.click(screen.getByRole('button', { name: late.title }));
   expect(useSandglassStore.getState().taskDialog.taskId).toBe(late.id);
   act(() => useSandglassStore.getState().closeTaskDialog());
-  fireEvent.click(screen.getByRole('button', { name: '全部挪到明天' }));
+  fireEvent.click(screen.getByRole('button', { name: '全部明天继续' }));
   expect(useSandglassStore.getState().tasks[0]).toEqual({ ...late, followUpDate: '2026-12-09', updatedAt: expect.any(Number) });
   expect(useSandglassStore.getState().tasks[1]).toEqual(today);
   expect(screen.queryByText(/拆成几个子步骤/)).toBeNull();

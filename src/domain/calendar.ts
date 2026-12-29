@@ -1,6 +1,7 @@
 /**
  * 日历周 / 月视图用的纯函数：任务排在哪天、时段几点到几点、重叠的块怎么并排（F6）。
  */
+import { calendarOn, scheduledOn } from './taskDates';
 import { phaseName } from './phase';
 import { isArchived } from './projectStatus';
 import type { Project, Task } from './types';
@@ -77,35 +78,40 @@ export function calendarTaskPath(task: Task, project?: Project): string {
 
 export interface CalendarMark {
   id: string;
-  kind: 'project' | 'phase' | 'deliverable';
+  kind: 'project' | 'deliverable';
   phaseId: string | null;
   projectId: string;
   label: string;
   overdue: boolean;
 }
 
-/** 项目截止、阶段起止和交付目标。已归档项目和已结束的事项不进入排期。 */
+/** 项目截止和交付目标。已归档项目和已结束的事项不进入排期。 */
 export function calendarMarks(projects: Project[], today: string): Map<string, CalendarMark[]> {
   const out = new Map<string, CalendarMark[]>();
-  function add(date: string | null, mark: Omit<CalendarMark, 'overdue'>, deadline = true) {
+  function add(date: string | null, mark: Omit<CalendarMark, 'overdue'>) {
     if (!date) return;
     const list = out.get(date) ?? [];
-    list.push({ ...mark, overdue: deadline && date < today });
+    list.push({ ...mark, overdue: date < today });
     out.set(date, list);
   }
   for (const p of projects) {
     if (isArchived(p)) continue;
     add(p.deadline, { kind: 'project', phaseId: null, id: p.id, projectId: p.id, label: '项目截止' });
-    for (const m of p.milestones) {
-      if (m.done) continue;
-      const phase = { kind: 'phase' as const, phaseId: m.id, id: m.id, projectId: p.id };
-      const name = phaseName(m.title);
-      if (m.startDate !== m.date) add(m.startDate, { ...phase, label: `${name} 开始` }, false);
-      add(m.date, { ...phase, label: `${name} ${m.startDate === m.date ? '起止' : '结束'}` });
-    }
     for (const d of p.deliverables) {
       if (d.status !== 'delivered') add(d.targetDate, { kind: 'deliverable', phaseId: d.milestoneId, id: d.id, projectId: p.id, label: `${d.title} 交付` });
     }
   }
   return out;
+}
+
+/** 一个任务在同一天只有一条记录，日期负载分别计算安排和期限。 */
+export function calendarDay(tasks: Task[], date: string, marks: CalendarMark[], today: string) {
+  const list = tasks.filter(t => calendarOn(t, date));
+  const planned = list.filter(t => scheduledOn(t, date)).sort((a,b) =>
+    Number(a.done) - Number(b.done) || (taskSlot(a)?.start ?? Infinity) - (taskSlot(b)?.start ?? Infinity));
+  const due = list.filter(t => t.dueDate === date);
+  const other = due.filter(t => !scheduledOn(t, date));
+  const overdue = (t: Task) => !t.done && t.dueDate === date && date < today;
+  const deadlines = [...other.filter(overdue), ...marks, ...other.filter(t => !overdue(t))];
+  return { date, planned, due, deadlines, nodes: marks.length + due.length, count: list.length + marks.length };
 }

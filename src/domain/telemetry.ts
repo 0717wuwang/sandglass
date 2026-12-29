@@ -90,7 +90,10 @@ export function computeTodayStats(
     .sort((a, b) => (a.completedAt ?? 0) - (b.completedAt ?? 0));
 
   const archived = archivedProjectIds(projects);
-  const activeToday = tasks.filter((t) => isTodayTodo(t, today) && !inArchivedProject(t, archived));
+  // 区间内的工作仍在「今天要做」可见，只有到收尾日或期限时才作为欠项。
+  const activeToday = tasks.filter((t) => isTodayTodo(t, today) && !inArchivedProject(t, archived)
+    && !(t.scheduledDate && t.scheduledDate <= today && t.scheduledEndDate && t.scheduledEndDate > today
+      && (!t.dueDate || t.dueDate > today)));
 
   const doneCount = completedToday.length;
   const totalCount = Math.max(doneCount + activeToday.length, doneCount);

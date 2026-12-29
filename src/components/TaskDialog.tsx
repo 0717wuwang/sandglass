@@ -7,7 +7,6 @@ import {
   Folder,
   Flag,
   PackageCheck,
-  Calendar,
   Clock,
   Repeat,
   Star,
@@ -34,8 +33,7 @@ import { useDialogCancel } from '../hooks/useDialogKeyboard';
 import { WaitingField } from './WaitingField';
 import { waitersOf } from '../domain/waiting';
 import { DateField } from './DateField';
-import { shiftPlan } from '../domain/taskDates';
-import { TimeField } from './TimeField';
+import { TaskSchedule } from './TaskSchedule';
 import { phaseCode, phaseName } from '../domain/phase';
 import { RelatedNotes } from './RelatedNotes';
 import { notesLinkedTo } from '../domain/noteRefs';
@@ -114,10 +112,6 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
   const [scheduledStart, setScheduledStart] = useState<string>('');
   const [scheduledEnd, setScheduledEnd] = useState<string>('');
   const [planEnd, setPlanEnd] = useState('');
-  const movePlan = (date: string) => {
-    setPlanEnd(shiftPlan({ scheduledDate, scheduledEndDate: planEnd }, date || null) ?? '');
-    setScheduledDate(date);
-  };
   const [estimateSource, setEstimateSource] = useState<Task['estimateSource']>();
   const [estimatedMinutes, setEstimatedMinutes] = useState<number>(45);
   /** 自填分钟框正在输入的原文；不在输入时为 null */
@@ -370,7 +364,6 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
 
   const today = todayIso();
   const tomorrow = shiftIso(today, 1);
-  const nextWeek = shiftIso(today, 7);
   const dateShortcut = 'rounded-[var(--radius-sm)] bg-[var(--badge-bg)] px-2 py-1 font-medium text-[var(--ink-secondary)] hover:bg-[var(--bg-hover)] aria-pressed:bg-[var(--accent-soft)] aria-pressed:text-[var(--accent-ink)]';
 
   return (
@@ -667,86 +660,17 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
           </div>
 
           <div className="mt-4 flex flex-col gap-3 border-t border-[var(--hairline)] pt-4 text-xs">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="flex items-center gap-1.5 font-medium text-[var(--ink-secondary)]">
-                <Clock size={13} />安排时间
-              </span>
-              <div className="flex flex-wrap items-center gap-1.5">
-                <button type="button" aria-expanded={activePopover === 'schedule'}
-                  onClick={() => setActivePopover(activePopover === 'schedule' ? null : 'schedule')}
-                  className="sg-link font-mono-num mr-1 text-xs">
-                  {scheduledStart ? scheduledStart + (scheduledEnd ? '–' + scheduledEnd : '') : '添加时段'}
-                </button>
-                {['今天', '明天'].map((label, index) => {
-                  const date = index ? tomorrow : today;
-                  return <button key={date} type="button" aria-label={'安排到' + label} aria-pressed={scheduledDate === date}
-                    onClick={() => movePlan(date)}
-                    className={dateShortcut}>
-                    {label}
-                  </button>;
-                })}
-                <DateField label="排期日期" value={scheduledDate} onChange={value => {
-                  movePlan(value);
-                  if (!value) { setScheduledStart(''); setScheduledEnd(''); }
-                }} />
-              </div>
-            </div>
-            {activePopover === 'schedule' && (
-              <div className="grid grid-cols-2 gap-3 rounded-[var(--radius-md)] bg-[var(--badge-bg)] p-3">
-            {scheduledDate && !scheduledStart && recurrence === 'none' && !initialTaskRef.current?.personalTodoLane && (
-              <div className="flex flex-wrap items-center justify-end gap-2">
-                {planEnd && dueDate && planEnd > dueDate && <span className="text-[var(--danger)]">晚于截止</span>}
-                <span className="text-[var(--ink-muted)]">计划结束</span>
-                <DateField label="计划结束日" value={planEnd} onChange={v => setPlanEnd(v && v < scheduledDate ? scheduledDate : v)} />
-              </div>
-            )}
-                <div>
-                  <label className="mb-1 block font-medium" style={{ color: 'var(--ink-muted)' }}>
-                    开始时间
-                  </label>
-                  <TimeField
-                    label="开始时间"
-                    allowEmpty
-                    value={scheduledStart}
-                    onChange={(v) => {
-                      setScheduledStart(v);
-                      if (!v) setScheduledEnd('');
-                      if (v && !scheduledDate) setScheduledDate(today);
-                    }}
-                    className="font-mono-num w-full rounded-[var(--radius-sm)] px-2 py-1 text-xs outline-none"
-                    style={{ background: 'var(--bg-surface)', color: 'var(--ink-primary)' }}
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block font-medium" style={{ color: 'var(--ink-muted)' }}>
-                    结束时间
-                  </label>
-                  <TimeField
-                    label="结束时间"
-                    allowEmpty
-                    value={scheduledEnd}
-                    onChange={setScheduledEnd}
-                    className="font-mono-num w-full rounded-[var(--radius-sm)] px-2 py-1 text-xs outline-none"
-                    style={{ background: 'var(--bg-surface)', color: 'var(--ink-primary)' }}
-                  />
-                </div>
-              </div>
-            )}
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="flex items-center gap-1.5 font-medium text-[var(--ink-secondary)]">
-                <Calendar size={13} />截止日期
-              </span>
-              <div className="flex flex-wrap items-center gap-1.5">
-                {[{ label: '今天', val: today }, { label: '明天', val: tomorrow }, { label: '一周后', val: nextWeek }].map(opt => (
-                  <button key={opt.label} type="button" aria-label={opt.label + '截止'} aria-pressed={dueDate === opt.val}
-                    onClick={() => setDueDate(opt.val)}
-                    className={dateShortcut}>
-                    {opt.label}
-                  </button>
-                ))}
-                <DateField label="截止日期" value={dueDate} onChange={setDueDate} />
-              </div>
-            </div>
+            <TaskSchedule key={taskDialog.taskId ?? 'new'}
+              plan={{ date: scheduledDate, last: planEnd, start: scheduledStart, end: scheduledEnd }}
+              due={dueDate} setDue={setDueDate}
+              canSpan={recurrence === 'none' && !initialTaskRef.current?.personalTodoLane}
+              open={activePopover === 'schedule'} setOpen={show => setActivePopover(show ? 'schedule' : null)}
+              change={next => {
+                setScheduledDate(next.date);
+                setPlanEnd(next.last);
+                setScheduledStart(next.start);
+                setScheduledEnd(next.end);
+              }} />
 
             {/* Priority & Estimate */}
             <div className="flex flex-wrap items-center justify-between gap-2">

@@ -1,12 +1,13 @@
-import { EndGrip, PlanBand } from './PlanBand';
-import { calendarOn, weekBands } from '../../domain/taskDates';
-import { CalendarMarkLink } from './CalendarMarkLink';
+import { useToday } from '../../hooks/useToday';
+import { PlanWeek } from './PlanBand';
+import './monthView.css';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { DndContext, useDraggable } from '@dnd-kit/core';
 import { CircleAlert, Flag } from 'lucide-react';
 import {
   calendarTaskPath,
   calendarMarks,
+  calendarDay,
   clampSlotStart,
   DAY_MINUTES,
   layoutDayBlocks,
@@ -22,7 +23,7 @@ import type { Task } from '../../domain/types';
 import { useSessionScroll } from '../../hooks/useSessionState';
 import { PageStatus } from '../../components/PageHeaderSlots';
 import { useSandglassStore } from '../../store/useSandglassStore';
-import { getWeekDates, parseIsoDate, shiftIso, todayIso, weekdayShort } from '../../utils/date';
+import { getWeekDates, parseIsoDate, shiftIso, weekdayShort } from '../../utils/date';
 import { ScheduleToolbar } from './ScheduleToolbar';
 import { dayLabel, hhmm, useScheduleDrag, type DragData, type Slot } from './useScheduleDrag';
 
@@ -66,24 +67,11 @@ export function WeekView({ tabs, panel, anchor, setAnchor, selectedDay, onPickDa
   const updateTask = useSandglassStore((s) => s.updateTask);
   const showToast = useSandglassStore((s) => s.showToast);
 
-  const today = todayIso();
+  const today = useToday();
   const dates = useMemo(() => getWeekDates(anchor), [anchor]);
   const projectById = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
-  const days = useMemo(() => {
-    const live = liveTasks(tasks, projects);
-    return dates.map((date) => {
-      const list = live.filter((t) => calendarOn(t, date));
-      const timed = list.flatMap((task) => {
-        const slot = taskSlot(task);
-        return slot ? [{ task, ...slot }] : [];
-      });
-      const untimed = list.filter((t) => !t.scheduledStart).sort((a, b) => Number(a.done) - Number(b.done));
-      return { date, timed, untimed, layout: layoutDayBlocks(timed.map((b) => ({ id: b.task.id, start: b.start, end: b.end }))) };
-    });
-  }, [dates, projects, tasks]);
+  const live = useMemo(() => liveTasks(tasks, projects), [tasks, projects]);
   const marks = useMemo(() => calendarMarks(projects, today), [projects, today]);
-  const total = new Set(days.flatMap(d => [...d.timed.map(t => t.task.id), ...d.untimed.map(t => t.id)])).size;
-  const bands = useMemo(() => weekBands(liveTasks(tasks, projects), dates, 2), [tasks, projects, dates]);
 
   const gridRef = useRef<HTMLDivElement>(null);
   const scrollRef = useSessionScroll('calendar.hours', SCROLL_TO_HOUR * PH - 8);
@@ -122,6 +110,17 @@ export function WeekView({ tabs, panel, anchor, setAnchor, selectedDay, onPickDa
     flip: (dir) => setAnchor(shiftIso(dates[0], dir * 7)),
   });
   const { moving, target } = drag;
+  const projected = drag.preview ? live.map(t => t.id === drag.preview!.id ? drag.preview! : t) : live;
+  const days = dates.map(date => {
+    const day = calendarDay(projected, date, marks.get(date) ?? [], today);
+    const timed = day.planned.flatMap(task => {
+      const slot = taskSlot(task);
+      return slot && task !== drag.preview ? [{ task, ...slot }] : [];
+    });
+    return { ...day, timed, layout: layoutDayBlocks(timed.map(b => ({ id: b.task.id, start: b.start, end: b.end }))) };
+  });
+  const total = new Set(days.flatMap(d => d.planned.map(t => t.id))).size;
+  const deadlines = days.reduce((n, d) => n + d.nodes, 0);
   const movingId = moving?.task.id;
   const targetCol = target ? dates.indexOf(target.date) : -1;
   const timedTarget = target && target.start !== null && targetCol >= 0 ? { ...target, start: target.start } : null;
@@ -170,9 +169,9 @@ export function WeekView({ tabs, panel, anchor, setAnchor, selectedDay, onPickDa
 
   return (
     <DndContext {...drag.dnd}>
-      <PageStatus>{`${dates[0].slice(5)} → ${dates[6].slice(5)} · ${dates.includes(today) ? '本周' : ''}排了 ${total} 项`}</PageStatus>
+      <PageStatus>{`${dates[0].slice(5)} → ${dates[6].slice(5)} · ${dates.includes(today) ? '本周' : ''}排了 ${total} 项 · 期限 ${deadlines} 个`}</PageStatus>
       <ScheduleToolbar
-        unit="week"
+        unit="week" summary={drag.summary}
         label={weekLabel(dates, today)}
         flipDir={drag.flipDir}
         onFlip={(dir) => setAnchor(shiftIso(dates[0], dir * 7))}
@@ -185,113 +184,10 @@ export function WeekView({ tabs, panel, anchor, setAnchor, selectedDay, onPickDa
           className="w-full min-w-0 flex-1 overflow-hidden rounded-[var(--radius-lg)]"
           style={{ background: 'var(--bg-surface)', border: '1px solid var(--hairline-strong)', boxShadow: 'var(--shadow-card)' }}
         >
-          {/* 表头：点日期在右边打开那天的安排 */}
-          <div className="grid" style={{ gridTemplateColumns: COLS, borderBottom: '1px solid var(--hairline)' }}>
-            <div />
-            {dates.map((date, i) => {
-              const isToday = date === today;
-              return (
-                <button
-                  key={date}
-                  type="button"
-                  onClick={() => onPickDay(selectedDay === date ? null : date)}
-                  id={'calendar-date-' + date} aria-pressed={selectedDay === date}
-                  aria-label={`${dayLabel(date)}，查看这天的安排`}
-                  className="flex min-w-0 items-center gap-1 px-1.5 py-2 text-left text-[11px] @min-[780px]:text-xs hover:bg-[var(--bg-hover)]"
-                  style={{
-                    borderLeft: '1px solid var(--hairline)',
-                    background: isToday ? 'var(--accent-soft)' : selectedDay === date ? 'var(--bg-elevated)' : undefined,
-                    color: isToday || targetCol === i ? 'var(--accent-ink)' : 'var(--ink-secondary)',
-                    fontWeight: isToday || targetCol === i || selectedDay === date ? 700 : 500,
-                    boxShadow: targetCol === i || selectedDay === date ? 'inset 0 -2px 0 var(--accent)' : undefined,
-                  }}
-                >
-                  <span className="truncate">{weekdayShort(date)} <span className="font-mono-num">{date.slice(5).replace('-', '/')}</span></span>
-                  {moving?.task.dueDate === date && (
-                    <span
-                      className="inline-flex shrink-0 items-center gap-0.5 rounded-[var(--radius-sm)] px-1 text-[10.5px] font-semibold"
-                      style={{ background: 'var(--badge-bg)', color: 'var(--ink-secondary)' }}
-                    >
-                      <Flag size={10} />截止
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-
-          {dates.some((date) => marks.has(date)) && (
-            <div className="grid border-b border-[var(--hairline)] bg-[var(--bg-elevated)]" style={{ gridTemplateColumns: COLS }}>
-              <div className="px-1 py-1.5 text-right text-[10.5px] text-[var(--ink-muted)]">节点</div>
-              {dates.map((date) => {
-                const events = marks.get(date) ?? [];
-                return <div key={date} className="min-w-0 border-l border-[var(--hairline)] p-1">
-                  {events.slice(0, 2).map((mark) => <CalendarMarkLink key={mark.projectId + ':' + mark.kind + ':' + mark.id}
-                    mark={mark} project={projectById.get(mark.projectId)!} onPhase={(p, m) => onPickDay(date, p, m)} />)}
-                  {events.length > 2 && <button type="button" onClick={() => onPickDay(date)} className="sg-link text-[11px]">另 {events.length - 2} 项</button>}
-                </div>;
-              })}
-            </div>
-          )}
-
-          {/* 未定时：拖进网格定时段，拖回来取消时段 */}
-          <div className="grid" style={{ gridTemplateColumns: COLS, borderBottom: '1px solid var(--hairline-strong)' }}>
-            <div className="px-1 py-1.5 text-right text-[10.5px]" style={{ color: 'var(--ink-muted)' }}>未定时</div>
-            {days.map(({ date, untimed }, index) => {
-              const drop = target?.start === null && target.date === date;
-              const lanes = bands[index];
-              const shown = drag.visibleTasks(untimed.filter(t => !t.scheduledEndDate), date, UNTIMED_LIMIT - lanes.length);
-              const hidden = untimed.length - shown.length - lanes.filter(Boolean).length;
-              return (
-                <div
-                  key={date}
-                  data-drop="untimed"
-                  data-date={date}
-                  className="flex min-h-14 min-w-0 flex-col gap-1 p-1"
-                  style={{
-                    borderLeft: '1px solid var(--hairline)',
-                    background: drag.inRange(date) ? 'color-mix(in srgb, var(--accent) 8%, var(--bg-surface))' : date === today ? 'var(--accent-soft)' : undefined,
-                    outline: drop ? '1.5px dashed var(--accent)' : undefined,
-                    outlineOffset: -3,
-                  }}
-                >
-                  {Array.from(lanes, (band, lane) => <div key={lane} className="h-[22px]">
-                    {!!band?.days && <PlanBand band={band} date={date}
-                      color={projectById.get(band.task.projectId ?? '')?.color ?? 'var(--accent)'}
-                      moving={movingId === band.task.id} open={() => open(band.task)}
-                      onKey={e => keyDown(e, band.task, { date, start: null })} />}
-                  </div>)}
-                  {shown.map((t) => (
-                    <UntimedChip
-                      key={t.id}
-                      task={t}
-                      date={date}
-                      color={projectById.get(t.projectId ?? '')?.color ?? 'var(--accent)'}
-                      ghost={movingId === t.id}
-                      onOpen={() => open(t)}
-                      onKeyDown={(e) => keyDown(e, t, { date, start: null })}
-                    />
-                  ))}
-                  {hidden > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => onPickDay(date)}
-                      title="在右边看这天的全部安排"
-                      className="self-start rounded-[var(--radius-sm)] px-0.5 text-left text-[11px] hover:bg-[var(--bg-hover)]"
-                      style={{ color: 'var(--ink-muted)' }}
-                    >
-                      +{hidden}
-                    </button>
-                  )}
-                  {drop && moving && (
-                    <>
-                      <ChipFace task={moving.task} color={projectById.get(moving.task.projectId ?? '')?.color ?? 'var(--accent)'} lifted late={scheduledAfterDue(moving.task, date)} />
-                      {moving.from.start !== null && <span className="text-center text-[10.5px]" style={{ color: 'var(--accent-ink)' }}>放这里取消时段</span>}
-                    </>
-                  )}
-                </div>
-              );
-            })}
+          <div className="sg-week-top grid" style={{ gridTemplateColumns: COLS }}>
+            <div className="self-center text-center text-[11px] text-[var(--ink-muted)]">全天<br />期限</div>
+            <PlanWeek days={days} tasks={projected} projects={projectById} limit={UNTIMED_LIMIT}
+              today={today} drag={drag} selectedDay={selectedDay} onPickDay={onPickDay} />
           </div>
 
           {/* 时间网格 */}
@@ -368,6 +264,7 @@ export function WeekView({ tabs, panel, anchor, setAnchor, selectedDay, onPickDa
                         >
                           <BlockFace
                             task={moving.task}
+                            due={moving.task.dueDate === date}
                             label={`${weekdayShort(date)} ${hhmm(timedTarget.start)}–${hhmm(previewSlot.end)}`}
                             height={blockHeight(previewSlot.end - previewSlot.start)}
                             color={projectById.get(moving.task.projectId ?? '')?.color ?? 'var(--accent)'}
@@ -392,9 +289,10 @@ export function WeekView({ tabs, panel, anchor, setAnchor, selectedDay, onPickDa
 }
 
 /** 时间块的样子：网格里的块、拖着的预览共用 */
-function BlockFace({ task, label, height, color, late, lifted, ghost, resizing }: {
+function BlockFace({ task, label, due, height, color, late, lifted, ghost, resizing }: {
   task: Task;
   label: string;
+  due?: boolean;
   height: number;
   color: string;
   late: boolean;
@@ -406,11 +304,11 @@ function BlockFace({ task, label, height, color, late, lifted, ghost, resizing }
   const compact = height < (late ? 54 : 34);
   return (
     <div
-      className={`h-full overflow-hidden rounded-[var(--radius-sm)] px-1.5 text-[11px] leading-[1.35] ${compact ? 'flex items-center gap-1' : 'py-1'}`}
+      className={`h-full overflow-hidden rounded-[var(--radius-sm)] pl-1.5 ${due ? 'pr-4' : 'pr-1'} text-[11px] leading-[1.35] ${compact ? 'flex items-center gap-1' : 'py-1'}`}
       style={ghost
         ? { border: '1.5px dashed var(--hairline-strong)', color: 'var(--ink-muted)' }
         : {
-            background: 'var(--bg-surface)',
+            background: `color-mix(in srgb, ${color} 13%, var(--bg-surface))`,
             border: `1px solid color-mix(in srgb, ${color} 35%, transparent)`,
             borderLeft: `2.5px solid ${color}`,
             boxShadow: lifted ? 'var(--shadow-float)' : 'var(--shadow-btn)',
@@ -418,11 +316,12 @@ function BlockFace({ task, label, height, color, late, lifted, ghost, resizing }
             opacity: task.done ? 0.5 : 1,
           }}
     >
+      {due && <Flag size={11} className="absolute right-0.5 top-0.5" aria-label="当天截止" />}
       {late && compact && <CircleAlert size={Math.min(12, height - 2)} className="shrink-0 text-[var(--danger)]"
         aria-label={`晚于截止 ${task.dueDate?.slice(5)}`} />}
       {compact ? (
         <div className="truncate">
-          <span className="font-mono-num mr-1 text-[10px]" style={{ color: accent ? 'var(--accent-ink)' : 'var(--ink-muted)', fontWeight: accent ? 700 : 400 }}>{label}</span>
+          <span className="font-mono-num mr-1 text-[10px]" style={{ color: accent ? 'var(--accent-ink)' : 'var(--ink-muted)', fontWeight: accent ? 700 : 400 }}>{lifted || resizing ? label : label.slice(0,5)}</span>
           <span className={task.done ? 'line-through' : ''}>{task.title}</span>
         </div>
       ) : (
@@ -482,6 +381,7 @@ function WeekBlock({ task, date, start, end, lane, color, ghost, resizing, onOpe
     >
       <BlockFace
         task={task}
+        due={task.dueDate === date}
         label={`${hhmm(start)}–${hhmm(end)}`}
         height={height}
         color={color}
@@ -508,57 +408,3 @@ function WeekBlock({ task, date, start, end, lane, color, ghost, resizing, onOpe
 
 const formatLength = (minutes: number) =>
   minutes < 60 ? `${minutes} 分钟` : minutes % 60 ? `${Math.floor(minutes / 60)} 小时 ${minutes % 60} 分` : `${minutes / 60} 小时`;
-
-/** 「未定时」里的一项：拖进网格定时段 */
-function ChipFace({ task, color, late, lifted, ghost }: { task: Task; color: string; late: boolean; lifted?: boolean; ghost?: boolean }) {
-  return (
-    <span
-      className="flex min-w-0 items-center gap-1 rounded-[var(--radius-sm)] px-1.5 py-0.5 text-[11px]"
-      style={ghost
-        ? { border: '1.5px dashed var(--hairline-strong)', color: 'var(--ink-muted)' }
-        : {
-            background: 'var(--bg-surface)',
-            border: '1px solid var(--hairline)',
-            borderLeft: `2.5px solid ${color}`,
-            boxShadow: lifted ? 'var(--shadow-float)' : undefined,
-            outline: lifted ? '1.5px solid var(--accent)' : undefined,
-            opacity: task.done ? 0.5 : 1,
-          }}
-    >
-      {!task.scheduledDate && <Flag size={9} className="shrink-0" style={{ color: 'var(--ink-muted)' }} aria-label="只有截止日" />}
-      <span className={`truncate pr-2 ${task.done ? 'line-through' : ''}`}>{task.title}</span>
-      {late && <CircleAlert size={10} className="shrink-0" style={{ color: 'var(--danger)' }} aria-label="晚于截止" />}
-    </span>
-  );
-}
-
-function UntimedChip({ task, date, color, ghost, onOpen, onKeyDown }: {
-  task: Task;
-  date: string;
-  color: string;
-  ghost: boolean;
-  onOpen: () => void;
-  onKeyDown: (e: React.KeyboardEvent) => void;
-}) {
-  const path = useSandglassStore((s) => calendarTaskPath(task, s.projects.find((p) => p.id === task.projectId)));
-  const { attributes, listeners, setNodeRef } = useDraggable({ id: task.id, data: { task, from: { date, start: null } } satisfies DragData, disabled: task.done });
-  const late = scheduledAfterDue(task, date);
-  return (
-    <div
-      ref={setNodeRef}
-      {...attributes}
-      {...listeners}
-      data-drag-item
-      title={path}
-      aria-label={`${task.title}，${dayLabel(date)} 未定时${late ? '，晚于截止' : ''}`}
-      onClick={onOpen}
-      id={'calendar-task-' + task.id}
-      onKeyDown={onKeyDown}
-      className="min-w-0 rounded-[var(--radius-sm)] outline-none focus-visible:shadow-[0_0_0_2px_var(--bg-surface),0_0_0_3.5px_var(--accent)]"
-      style={{ cursor: task.done ? 'pointer' : 'grab', position: 'relative' }}
-    >
-      <ChipFace task={task} color={color} late={late} ghost={ghost} />
-      <EndGrip task={task} />
-    </div>
-  );
-}

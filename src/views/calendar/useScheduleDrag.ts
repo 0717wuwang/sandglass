@@ -4,7 +4,7 @@ import { DAY_MINUTES, scheduledAfterDue, taskSlot, toHHMM } from '../../domain/c
 import { scheduleAfterMove, type ScheduleMove } from '../../domain/reschedule';
 import type { Task } from '../../domain/types';
 import { useSandglassStore } from '../../store/useSandglassStore';
-import { shiftPlan } from '../../domain/taskDates';
+import { canSpan, shiftPlan } from '../../domain/taskDates';
 import { sameSlot } from '../../domain/timePlan';
 import { daysFromToday, shiftIso, weekdayShort } from '../../utils/date';
 
@@ -20,7 +20,8 @@ export interface Moving {
   from: Slot;
   /** 指针按在块里离块顶多少 px：周视图拖时间块时，块顶跟着指针走、不跳 */
   grabY: number;
-  resizeEnd?: boolean;
+  originDate?: string;
+  edge?: 'start' | 'end';
 }
 
 /** useDraggable 的 data */
@@ -60,8 +61,21 @@ const dueWarning = (task: Task, date: string) =>
   scheduledAfterDue(task, date) ? `，晚于截止 ${task.dueDate?.slice(5)}` : '';
 const describe = (slot: Slot) => `${dayLabel(slot.date)}${slot.start === null ? '' : ` ${hhmm(slot.start)}`}`;
 
+// 预览与写入使用同一次计算，跨周拖中段时保留抓取点。
+function projectMove(m: Moving, slot: Slot, toMove: Options['toMove']) {
+  const t = m.task;
+  const start = t.scheduledDate ?? t.dueDate!;
+  const end = t.scheduledEndDate ?? start;
+  const date = m.edge === 'start' ? (slot.date < end ? slot.date : end)
+    : m.edge === 'end' ? start
+    : t.scheduledEndDate && slot.start === null ? shiftIso(start, daysFromToday(slot.date, m.from.date)) : slot.date;
+  const base = scheduleAfterMove(t, toMove({ ...slot, date }));
+  const last = m.edge === 'start' ? end : m.edge === 'end' ? slot.date : shiftPlan(t, date);
+  return { ...base, scheduledEndDate: !base.scheduledStart && last && last > date ? last : null };
+}
+
 export const DND_A11Y = {
-  screenReaderInstructions: { draggable: '回车打开任务；按空格键拿起，用方向键改日期或时间，再按空格键放下，按 Esc 放回原处' },
+  screenReaderInstructions: { draggable: '回车打开任务；按空格键拿起，方向键移动，Home 或 End 切换到调整起止日，再按空格键放下，按 Esc 放回原处' },
   // 读屏念什么由下面的 live 文字负责
   announcements: {
     onDragStart: () => undefined,
@@ -92,10 +106,12 @@ export function useScheduleDrag(options: Options) {
   const pointer = useRef({ x: 0, y: 0 });
   const releasePointer = useRef<(() => void) | null>(null);
   const endedAt = useRef(0);
-  const [keyboardDrop, setKeyboardDrop] = useState<{ id: string; date: string } | null>(null);
+  const [keyboardDrop, setKeyboardDrop] = useState<{ id: string; date: string; pin?: boolean } | null>(null);
   useLayoutEffect(() => {
     if (!keyboardDrop) return;
-    const task = document.getElementById('calendar-task-' + keyboardDrop.id);
+    const task = [...document.querySelectorAll<HTMLElement>('[data-plan-id]')].find(el =>
+      el.dataset.planId === keyboardDrop.id && el.dataset.first! <= keyboardDrop.date && el.dataset.last! >= keyboardDrop.date)
+      ?? document.getElementById('calendar-task-' + keyboardDrop.id);
     (task ?? document.getElementById('calendar-date-' + keyboardDrop.date))?.focus();
   }, [keyboardDrop]);
 
@@ -105,6 +121,7 @@ export function useScheduleDrag(options: Options) {
   }, []);
 
   const place = useCallback((slot: Slot | null) => {
+    if (targetRef.current?.date === slot?.date && targetRef.current?.start === slot?.start) return;
     targetRef.current = slot;
     setTarget(slot);
   }, []);
@@ -126,16 +143,11 @@ export function useScheduleDrag(options: Options) {
     const t = m.task;
     const current = useSandglassStore.getState().tasks.find(item => item.id === t.id);
     if (!current || !sameSlot(t, current) || current.done || current.recurrence !== t.recurrence || current.dueDate !== t.dueDate) return;
-    const start = t.scheduledDate ?? t.dueDate!;
-    const landing = !m.resizeEnd && t.scheduledEndDate && slot.start === null
-      ? shiftIso(start, daysFromToday(slot.date, m.from.date)) : slot.date;
-    const base = scheduleAfterMove(t, opts.current.toMove({ ...slot, date: m.resizeEnd ? start : landing }));
-    const scheduledEndDate = m.resizeEnd ? (slot.date > start ? slot.date : null) :
-      base.scheduledStart ? null : shiftPlan(t, base.scheduledDate);
-    const patch = { ...base, ...(m.resizeEnd || t.scheduledEndDate ? { scheduledEndDate } : {}) };
+    const patch = projectMove(m, slot, opts.current.toMove);
+    const { scheduledEndDate } = patch;
     const after = { ...t, ...patch };
     if (sameSlot(t, after)) return;
-    if (m.via === 'keyboard') setKeyboardDrop({ id: t.id, date: slot.date });
+    if (m.via === 'keyboard') setKeyboardDrop({ id: t.id, date: slot.date, pin: true });
     void updateTask(t.id, patch);
     const s = taskSlot({ ...t, ...patch });
     const msg = `「${t.title}」改到 ${dayLabel(patch.scheduledDate ?? slot.date)}${s ? ` ${hhmm(s.start)}–${hhmm(s.end)}` : ''}`;
@@ -156,10 +168,16 @@ export function useScheduleDrag(options: Options) {
     const m = movingRef.current;
     if (!m) return;
     const { x, y } = pointer.current;
-    const flip = document.elementsFromPoint(x, y).find((el): el is HTMLElement => el instanceof HTMLElement && !!el.dataset.flip);
+    const hits = document.elementsFromPoint(x, y);
+    if (hits.some(el => el.hasAttribute('data-day-panel'))) {
+      setFlipDir(null);
+      place(null);
+      return;
+    }
+    const flip = hits.find((el): el is HTMLElement => el instanceof HTMLElement && !!el.dataset.flip);
     setFlipDir(flip ? (Number(flip.dataset.flip) as -1 | 1) : null);
     const slot = flip ? null : opts.current.locate(x, y, m);
-    place(m.resizeEnd && slot?.start != null ? null : slot);
+    place((m.edge || m.task.scheduledEndDate) && slot?.start != null ? null : slot);
   }, [place]);
 
   // 停在 ‹ › 上：每半秒翻一页，可以连翻
@@ -178,17 +196,35 @@ export function useScheduleDrag(options: Options) {
       const slot = targetRef.current;
       if (!m || !slot) return;
       if (e.key === 'Escape') {
+        const date = m.originDate ?? m.from.date;
+        opts.current.follow(date);
+        setKeyboardDrop({ id: m.task.id, date });
         finish();
         setLive(`已放回「${m.task.title}」`);
       } else if (e.key === ' ' || e.key === 'Enter') {
+        setKeyboardDrop({ id: m.task.id, date: slot.date });
         commit();
         finish();
       } else {
+        if ((e.key === 'Home' || e.key === 'End') && canSpan(m.task) && m.task.scheduledDate) {
+          e.preventDefault();
+          e.stopPropagation();
+          const edge = e.key === 'Home' ? 'start' : 'end';
+          const date = edge === 'start' ? m.task.scheduledDate : m.task.scheduledEndDate ?? m.task.scheduledDate;
+          movingRef.current = { ...m, edge, from: { date, start: null } };
+          setMoving(movingRef.current);
+          place(movingRef.current.from);
+          opts.current.follow(date);
+          setLive(`调整${edge === 'start' ? '开始' : '结束'}日，${dayLabel(date)}`);
+          return;
+        }
         const next = opts.current.step(slot, e.key, m);
         if (!next) return;
+        if (m.edge === 'start' && next.date > (m.task.scheduledEndDate ?? m.task.scheduledDate!)) return;
+        if (m.edge === 'end' && next.date < m.task.scheduledDate!) return;
         place(next);
         opts.current.follow(next.date);
-        setLive(`「${m.task.title}」现在 ${describe(next)}${dueWarning(m.task, next.date)}`);
+        setLive(`「${m.task.title}」现在 ${describe(next)}${dueWarning(m.task, projectMove(m, next, opts.current.toMove).scheduledEndDate ?? next.date)}`);
       }
       e.preventDefault();
       e.stopPropagation();
@@ -204,7 +240,7 @@ export function useScheduleDrag(options: Options) {
 
   const pickUp = useCallback((task: Task, from: Slot) => {
     if (movingRef.current) return;
-    const m: Moving = { task, via: 'keyboard', from, grabY: 0 };
+    const m: Moving = { task, via: 'keyboard', from, originDate: from.date, grabY: 0 };
     movingRef.current = m;
     setMoving(m);
     place(from);
@@ -224,8 +260,11 @@ export function useScheduleDrag(options: Options) {
     const ev = e.activatorEvent as PointerEvent;
     const block = (ev.target as HTMLElement).closest('[data-drag-item]')?.getBoundingClientRect();
     const m: Moving = { task: data.task, via: 'pointer', from: data.from, grabY: block ? ev.clientY - block.top : 0 };
-    m.resizeEnd = !!(ev.target as HTMLElement).closest('[data-end-grip]');
-    if (m.resizeEnd) m.from = { date: data.task.scheduledEndDate ?? data.from.date, start: null };
+    const grip = (ev.target as HTMLElement).closest('[data-start-grip],[data-end-grip]');
+    if (grip) {
+      m.edge = grip.hasAttribute('data-start-grip') ? 'start' : 'end';
+      m.from = { date: m.edge === 'end' ? data.task.scheduledEndDate ?? data.from.date : data.from.date, start: null };
+    }
     else if (data.task.scheduledEndDate && block) {
       const cell = (ev.target as HTMLElement).closest('[data-drop]')?.getBoundingClientRect();
       if (cell?.width) m.from = { date: shiftIso(data.from.date, Math.floor((ev.clientX - block.left) / cell.width)), start: null };
@@ -245,7 +284,7 @@ export function useScheduleDrag(options: Options) {
     window.addEventListener('pointermove', onPointer, true);
     window.addEventListener('pointerup', onPointer, true);
     const cursor = document.body.style.cursor;
-    document.body.style.cursor = m.resizeEnd ? 'ew-resize' : 'grabbing';
+    document.body.style.cursor = m.edge ? 'ew-resize' : 'grabbing';
     releasePointer.current = () => {
       window.removeEventListener('pointermove', onPointer, true);
       window.removeEventListener('pointerup', onPointer, true);
@@ -255,27 +294,16 @@ export function useScheduleDrag(options: Options) {
     relocate();
   };
 
+  const preview = moving && target ? { ...moving.task, ...projectMove(moving, target, options.toMove) } : null;
+  const first = preview?.scheduledDate;
+  const last = preview?.scheduledEndDate;
   return {
-    moving,
-    // 放下后仍显示该任务，避免键盘焦点被折叠到「其余」里。
-    visibleTasks(list: Task[], date: string, room: number) {
-      if (room <= 0) return [];
-      const shown = list.slice(0, room);
-      if (keyboardDrop?.date === date && list.length > room) {
-        const moved = list.find(t => t.id === keyboardDrop.id);
-        if (moved && !shown.includes(moved)) shown[room - 1] = moved;
-      }
-      return shown;
-    },
-    inRange(date: string) {
-      if (!moving || !target || target.start !== null) return false;
-      const t = moving.task;
-      const start = t.scheduledDate ?? t.dueDate!;
-      if (moving.resizeEnd) return date >= start && date <= (target.date < start ? start : target.date);
-      if (!t.scheduledEndDate) return date === target.date;
-      const delta = daysFromToday(target.date, moving.from.date);
-      return date >= shiftIso(start, delta) && date <= shiftIso(t.scheduledEndDate, delta);
-    },
+    moving, preview,
+    keepVisible: keyboardDrop?.pin ? keyboardDrop.id : undefined,
+    releaseFocus: () => { if (!movingRef.current) setKeyboardDrop(null); },
+    summary: preview && first && target?.start === null
+      ? dayLabel(first) + (last ? ` 至 ${dayLabel(last)} · ${daysFromToday(last, first) + 1} 天` : '') + dueWarning(preview, last ?? first)
+      : null,
     target,
     flipDir,
     live,

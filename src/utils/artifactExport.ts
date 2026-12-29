@@ -189,7 +189,7 @@ export function buildMarkdownDailyReport(
     '',
     ...(grade ? gradeMarkdown(grade) : []),
     `- **有效专注**：${formatHoursShort(todayStats.focusMinutes)}${todayStats.manualMinutes > 0 ? `（含补记 ${formatHoursShort(todayStats.manualMinutes)}）` : ''}`,
-    `- **完成任务**：${past ? `${todayStats.doneCount} 项` : `${todayStats.doneCount} / ${todayStats.totalCount} (${todayStats.completionRate}%)`}`,
+    `- **完成任务**：${past || !todayStats.totalCount ? `${todayStats.doneCount} 项` : `${todayStats.doneCount} / ${todayStats.totalCount} (${todayStats.completionRate}%)`}`,
     '',
     past ? '## 当天完成清单' : '## 今日完成清单',
   ];

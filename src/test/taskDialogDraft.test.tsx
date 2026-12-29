@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { CommandPalette } from '../components/CommandPalette';
 import { shiftIso, todayIso } from '../utils/date';
@@ -113,7 +113,8 @@ describe('任务弹窗草稿', () => {
     useSandglassStore.setState({ tasks: [{ ...task, scheduledDate: null, scheduledStart: null, scheduledEnd: null }] });
     useSandglassStore.getState().openTaskDialog({ taskId: task.id });
     render(<TaskDialog />);
-    fireEvent.click(screen.getByRole('button', { name: /添加时段/ }));
+    fireEvent.click(screen.getByRole('button', { name: /选择安排/ }));
+    fireEvent.click(screen.getByRole('button', { name: '指定时段' }));
     const start = screen.getByRole('textbox', { name: '开始时间' });
     fireEvent.change(start, { target: { value: '930' } });
     fireEvent.blur(start);
@@ -200,7 +201,52 @@ it.each([false, true])('新建只安排日期不暗加截止和时段，来自�
   get().openTaskDialog(calendar ? { defaultScheduledDate: tomorrow } : undefined);
   render(<TaskDialog/>);
   fireEvent.change(screen.getByPlaceholderText(/^具体执行任务名称/), { target: { value: '明天做' } });
-  if (!calendar) fireEvent.click(screen.getByRole('button', { name: '安排到明天' }));
+  if (!calendar) {
+    fireEvent.click(screen.getByRole('button', { name: /选择安排/ }));
+    fireEvent.click(screen.getByRole('button', { name: '安排到明天' }));
+  }
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: '创建任务' })); });
   expect(get().tasks.find(t => t.title === '明天做')).toMatchObject({ scheduledDate: tomorrow, dueDate: null, scheduledStart: null, scheduledEnd: null });
+});
+
+it('安排浮层中可见截止日期，倒选两天只修改排期', async () => {
+  const scheduled = { ...task, scheduledDate: '2026-12-08', scheduledStart: null, scheduledEnd: null,
+    dueDate: '2026-12-11', recurrence: 'none' as const, personalTodoLane: undefined };
+  useSandglassStore.setState({ tasks: [scheduled] });
+  useSandglassStore.getState().openTaskDialog({ taskId: task.id });
+  render(<TaskDialog />);
+  fireEvent.click(screen.getByRole('button', { name: /^安排 ·/ }));
+  const panel = screen.getByRole('dialog', { name: '安排日期与时段' });
+  expect(panel.querySelector('.sg-schedule-deadline')).toHaveAttribute('data-day', scheduled.dueDate);
+  fireEvent.click(screen.getByText('跨日'));
+  for (const n of [12, 10]) fireEvent.click(panel.querySelector(`[data-day="2026-12-${n}"] button`)!);
+  await waitFor(() => expect(screen.getByText('晚于截止')).toBeVisible());
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '保存修改' })); });
+  expect(useSandglassStore.getState().tasks[0]).toMatchObject({
+    scheduledDate: '2026-12-10', scheduledEndDate: '2026-12-12', dueDate: scheduled.dueDate,
+  });
+});
+
+it('选择跨日第一端后退出，不改变草稿，重开从第一端开始', () => {
+  const scheduled = { ...task, scheduledDate: '2026-12-08', scheduledEndDate: '2026-12-10', scheduledStart: null, scheduledEnd: null,
+    recurrence: 'none' as const, personalTodoLane: undefined };
+  useSandglassStore.setState({ tasks: [scheduled] });
+  useSandglassStore.getState().openTaskDialog({ taskId: task.id });
+  render(<TaskDialog />);
+  const anchor = screen.getByRole('button', { name: /^安排 ·/ });
+  const choose = () => fireEvent.click(document.querySelector('[data-day="2026-12-09"] button')!);
+  anchor.focus();
+  fireEvent.click(anchor);
+  const popup = () => screen.getByRole('dialog', { name: '安排日期与时段' });
+  expect(popup()).toContainElement(document.activeElement as HTMLElement);
+  choose();
+  fireEvent.keyDown(popup(), {key: 'Escape'});
+  expect(screen.getByLabelText('排期日期')).toHaveValue(scheduled.scheduledDate);
+  expect(anchor).toHaveFocus();
+  fireEvent.click(anchor);
+  choose();
+  expect(popup()).toHaveTextContent('选择另一端');
+  fireEvent.pointerDown(document.body);
+  fireEvent.blur(screen.getByLabelText('排期日期'));
+  expect(screen.getByLabelText('排期日期')).toHaveValue(scheduled.scheduledDate);
 });
