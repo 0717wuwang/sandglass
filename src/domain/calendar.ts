@@ -104,14 +104,21 @@ export function calendarMarks(projects: Project[], today: string): Map<string, C
   return out;
 }
 
+/** 日期面板和周月历共用。先看逾期，同级优先项目和交付，已完成仅留痕。 */
+export function calendarRank(item: Task | CalendarMark, date: string, today: string) {
+  if ('kind' in item) return item.overdue ? 0 : 2;
+  if (item.done) return 5;
+  if (item.dueDate !== date) return 4;
+  return date < today ? 1 : 3;
+}
+
 /** 一个任务在同一天只有一条记录，日期负载分别计算安排和期限。 */
 export function calendarDay(tasks: Task[], date: string, marks: CalendarMark[], today: string) {
   const list = tasks.filter(t => calendarOn(t, date));
   const planned = list.filter(t => scheduledOn(t, date)).sort((a,b) =>
     Number(a.done) - Number(b.done) || (taskSlot(a)?.start ?? Infinity) - (taskSlot(b)?.start ?? Infinity));
-  const due = list.filter(t => t.dueDate === date);
-  const other = due.filter(t => !scheduledOn(t, date));
-  const overdue = (t: Task) => !t.done && t.dueDate === date && date < today;
-  const deadlines = [...other.filter(overdue), ...marks, ...other.filter(t => !overdue(t))];
+  const due = list.filter(t => !t.done && t.dueDate === date);
+  const deadlines = [...marks, ...list.filter(t => !scheduledOn(t, date))]
+    .sort((a,b) => calendarRank(a, date, today) - calendarRank(b, date, today));
   return { date, planned, due, deadlines, nodes: marks.length + due.length, count: list.length + marks.length };
 }

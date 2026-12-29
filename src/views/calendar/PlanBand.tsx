@@ -2,7 +2,7 @@ import { sameSlot } from '../../domain/timePlan';
 import { useDraggable } from '@dnd-kit/core';
 import { CircleAlert, Flag } from 'lucide-react';
 import type { CSSProperties } from 'react';
-import { calendarDay, calendarTaskPath, scheduledAfterDue } from '../../domain/calendar';
+import { calendarDay, calendarRank, calendarTaskPath, scheduledAfterDue } from '../../domain/calendar';
 import { canSpan, scheduledOn, weekBands, type Band } from '../../domain/taskDates';
 import type { Project, Task } from '../../domain/types';
 import { daysFromToday, shiftIso, weekdayShort } from '../../utils/date';
@@ -29,7 +29,7 @@ function PlanBand({ task, band, date, project, week, drag, today }: {
   };
   const days = band?.days ?? 1;
   const lastDate = shiftIso(date, days - 1);
-  const flag = task.dueDate && task.dueDate >= date && task.dueDate <= lastDate;
+  const flag = !task.done && task.dueDate && task.dueDate >= date && task.dueDate <= lastDate;
   // 旗帜落在跨日条中间时，为它留出独立空隙，标题在旗帜前截断。
   const flagAt = flag && task.dueDate !== lastDate
     ? (daysFromToday(task.dueDate!, date) + 1) * 100 / days : null;
@@ -54,7 +54,7 @@ function PlanBand({ task, band, date, project, week, drag, today }: {
       else if (e.key === ' ') { e.preventDefault(); drag.pickUp(task, { date, start: null }); }
     }}>
     {adjustable && (!band || band.first) && <span data-start-grip data-active={edge === 'start'} title="拖动调整开始日" aria-hidden onClick={e => e.stopPropagation()} />}
-    {!planned ? <Flag size={11} className="shrink-0" /> : !band ? <i /> : !band.first && '‹'}
+    {!planned && !task.done ? <Flag size={11} className="shrink-0" /> : !band ? <i /> : !band.first && '‹'}
     {planned && task.scheduledStart && <span className="font-mono-num text-[10px]">{task.scheduledStart}</span>}
     <span className="min-w-0 truncate" style={flagAt ? { maxWidth: `max(0px, calc(${flagAt}% - 44px))` } : undefined}>{task.title}</span>
     {!planned && <span className="sg-due-label">{endLabel}</span>}
@@ -73,22 +73,24 @@ export function PlanWeek({ days, tasks, projects, today, drag, selectedDay, onPi
 }) {
   const pinned = drag.preview && drag.moving && !sameSlot(drag.preview, drag.moving.task)
     ? drag.preview.id : drag.keepVisible;
-  // 有期限或键盘刚放下的单日任务时给它留位，其余空位可以继续铺跨日条。
-  const capacity = days.map(({ deadlines, planned, date }) =>
-    deadlines.length || planned.some(t => !t.scheduledEndDate && (t.id === pinned || t.dueDate === date))
-      ? Math.min(2, limit - 1) : limit);
-  const bands = weekBands(tasks, days.map(d => d.date), capacity, pinned);
-  return days.map(({ date, planned, deadlines }, i) => {
-    const slots = bands[i];
+  const rowsByDay = days.map(({ date, deadlines, planned }) => {
     const singles = planned.filter(t => !t.scheduledEndDate && (month || !t.scheduledStart));
     const entries = [...deadlines, ...singles];
     const rank = (t: typeof entries[number]) => {
-      if ('kind' in t) return t.overdue ? 0 : 2;
-      if (t.id === pinned && scheduledOn(t, date)) return -1;
-      if (t.dueDate !== date) return 4;
-      return !t.done && date < today ? 1 : 3;
+      if (!('kind' in t) && !t.done && t.id === pinned && scheduledOn(t, date)) return -1;
+      return calendarRank(t, date, today);
     };
     entries.sort((a,b) => rank(a)-rank(b));
+    const capacity = entries.length && rank(entries[0]) < 4 ? Math.min(2, limit - 1) : limit;
+    const reserved = entries.filter(t => 'kind' in t || !t.done).length;
+    return { entries, capacity, reserved };
+  });
+  const bands = weekBands(tasks, days.map(d => d.date), rowsByDay.map(d => d.capacity), pinned, {
+    limit, reserved: rowsByDay.map(d => d.reserved),
+  });
+  return days.map(({ date, planned }, i) => {
+    const slots = bands[i];
+    const { entries } = rowsByDay[i];
     let cursor = 0;
     const rows = Array.from({ length: limit }, (_, j) => {
       const band = slots[j];
@@ -96,11 +98,11 @@ export function PlanWeek({ days, tasks, projects, today, drag, selectedDay, onPi
       const item = band?.task ?? entries[cursor++];
       if (!item) return null;
       const project = projects.get(item.projectId ?? '');
-      if ('kind' in item) return <CalendarMarkLink key={item.kind+item.id} mark={item} project={project!} />;
+      if ('kind' in item) return <CalendarMarkLink key={`${item.projectId}:${item.kind}:${item.id}`} mark={item} project={project!} />;
       return <PlanBand key={item.id} task={item} date={date} project={project} band={band} today={today} week={!month} drag={drag} />;
     });
     const hidden = entries.slice(cursor).concat(planned.filter(t => t.scheduledEndDate && !slots.some(b => b?.task === t)));
-    const hiddenDue = hidden.filter(x => 'kind' in x || x.dueDate === date).length;
+    const hiddenDue = hidden.filter(x => 'kind' in x || (!x.done && x.dueDate === date)).length;
     const selected = selectedDay === date;
     const isToday = today === date;
     const num = Number(date.slice(-2));

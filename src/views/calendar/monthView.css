@@ -120,6 +120,7 @@
   box-shadow:inset 3px 0 var(--project); font-weight:550;
 }
 .sg-plan-item[data-adjustable=true] { padding-inline:15px; }
+.sg-plan-item:not([data-plan-band])[data-adjustable=true] { padding-right:4px; }
 .sg-plan-item:not([data-plan-band])[data-adjustable=true] i { position:absolute; left:4px; }
 .sg-plan-item[data-done=true] { text-decoration:line-through; color:var(--ink-muted); }
 .sg-plan-item:hover { background:color-mix(in srgb,var(--project) 23%,var(--bg-surface)); }

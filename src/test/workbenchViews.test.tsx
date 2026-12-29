@@ -62,7 +62,9 @@ it('列宽拖动预览，放下才保存；重开沿用列序，损坏偏好恢�
   expect(renderHook(useTaskColumns).result.current.order[0]).toBe('title');
 });
 
-it('当天安排和其他期限按项分开，只有实际归属阶段的任务能展开', () => {
+it('当天安排和其他期限按项分开，只有实际归属阶段的任务能展开', ({ onTestFinished }) => {
+  const errors = vi.spyOn(console, 'error');
+  onTestFinished(() => errors.mockRestore());
   const date = '2026-12-11';
   const phase = { ...p.milestones[0], id: 'phase', title: '验收', goal: '核对验收记录', done: false, date };
   const project = { ...p, milestones: [phase], deliverables: [{ ...p.deliverables[0], milestoneId: phase.id, title: '样稿', status: 'review' as const, targetDate: date }] };
@@ -86,6 +88,7 @@ it('当天安排和其他期限按项分开，只有实际归属阶段的任务�
   expect(screen.getAllByText(/目标 · 核对验收记录/)).toHaveLength(1);
   fireEvent.click(branch);
   expect(screen.queryByText(/目标 · 核对验收记录/)).toBeNull();
+  expect(errors.mock.calls.some(([message]) => String(message).includes('same key'))).toBe(false);
 });
 
 it('档案保留已归档项目的计划外产出与缺少完成日期的旧任务', () => {

@@ -92,7 +92,7 @@ export function DayPanel({ date, expanded, setExpanded, onClose, phaseSelection 
             {list.map(t => {
               const project = projects.find(p => p.id === t.projectId);
               const phase = project?.milestones.find(m => m.id === ('kind' in t ? t.phaseId : t.milestoneId));
-              if ('kind' in t) return <div key={t.kind+t.id} className="py-1">
+              if ('kind' in t) return <div key={`${t.projectId}:${t.kind}:${t.id}`} className="py-1">
                 <CalendarMarkLink mark={t} project={project!} />
                 {t.kind === 'deliverable' && <div className="ml-5 text-[11px] text-[var(--ink-muted)]">{project?.title}{phase && ' › '+phaseName(phase.title)}</div>}
               </div>;
@@ -100,7 +100,7 @@ export function DayPanel({ date, expanded, setExpanded, onClose, phaseSelection 
               const slot = taskSlot(t);
               const time = !inPlan ? (t.scheduledDate ? t.scheduledDate.slice(5)+' 安排' : null)
                 : spanProgress(t,date) ?? (slot ? hhmm(slot.start)+'–'+hhmm(slot.end) : '未定时');
-              const due = t.dueDate === date ? (inPlan ? '当天截止' : t.scheduledDate ? '截止' : '仅截止') : '';
+              const due = !t.done && t.dueDate === date ? (inPlan ? '当天截止' : t.scheduledDate ? '截止' : '仅截止') : '';
               const late = scheduledAfterDue(t, t.scheduledEndDate ?? t.scheduledDate);
               const key = JSON.stringify([project?.id, phase?.id, t.id]);
               const open = key === expanded;

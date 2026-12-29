@@ -4,11 +4,29 @@ import { arrangeEndOfDay } from '../domain/reschedule';
 import { calendarOn } from '../domain/taskDates';
 import { computeTodayStats } from '../domain/telemetry';
 import { isTodayTodo } from '../domain/projectStatus';
-import { calendarMarks } from '../domain/calendar';
+import { calendarDay, calendarMarks, type CalendarMark } from '../domain/calendar';
 import { createSeedSnapshot } from '../data/seed';
 
 const start = '2026-12-29', middle = '2026-12-30', last = '2026-12-31', due = '2027-01-01';
 const t = buildTask({ title: '图表', scheduledDate: start, scheduledEndDate: last, dueDate: due }, 'paper', 1);
+it('周二排期并完成，周五不再产生第二条截止记录，已完成项不算期限', () => {
+  const done = { ...t, done: true, scheduledEndDate: null, completedAt: +new Date(start + 'T12:00:00') };
+  expect(calendarDay([done], start, [], start).planned).toEqual([done]);
+  expect(calendarDay([done], due, [], due)).toMatchObject({ count: 0, nodes: 0, deadlines: [], due: [] });
+  const sameDay = { ...done, dueDate: start };
+  expect(calendarDay([sameDay], start, [], start)).toMatchObject({ planned: [sameDay], nodes: 0, deadlines: [] });
+  const only = { ...done, scheduledDate: null };
+  expect(calendarDay([only], due, [], due)).toMatchObject({ count: 1, nodes: 0, deadlines: [only] });
+});
+
+it('独立期限先看逾期，项目与交付排在同级任务前面，已完成留痕排最后', () => {
+  const project: CalendarMark = { kind: 'project', id: 'p', projectId: 'p', phaseId: null, label: '答辩', overdue: false };
+  const delivery = { ...project, kind: 'deliverable' as const, id: 'd', overdue: true };
+  const done = { ...t, id: 'done', scheduledDate: null, scheduledEndDate: null, done: true };
+  expect(calendarDay([done, t], due, [project, delivery], '2027-01-02').deadlines).toEqual([delivery, t, project, done]);
+  expect(calendarDay([done, t], due, [project, delivery], due).deadlines).toEqual([delivery, project, t, done]);
+});
+
 it('跨月独立截止可见，阶段不占期限节点', () => {
   expect(calendarOn(t, due)).toBe(true);
   const p = createSeedSnapshot().projects[0];

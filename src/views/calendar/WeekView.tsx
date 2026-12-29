@@ -381,7 +381,7 @@ function WeekBlock({ task, date, start, end, lane, color, ghost, resizing, onOpe
     >
       <BlockFace
         task={task}
-        due={task.dueDate === date}
+        due={!task.done && task.dueDate === date}
         label={`${hhmm(start)}–${hhmm(end)}`}
         height={height}
         color={color}

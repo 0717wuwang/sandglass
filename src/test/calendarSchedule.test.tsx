@@ -52,6 +52,48 @@ afterEach(() => {
 });
 const get = (id: string) => st().tasks.find((t) => t.id === id)!;
 
+it.each(['周', '月'])('%s历已完成任务只在原安排日留痕，满格时未完成任务优先', view => {
+  const date = '2026-12-08';
+  const done = { done: true, scheduledDate: date, completedAt: +new Date(2026, 11, 8, 9) };
+  useSandglassStore.setState({
+    projects: [{ ...project, deadline: null, deliverables: [] }],
+    tasks: [
+      task('已完成周五交', { ...done, dueDate: '2026-12-11' }),
+      task('已完成当天交', { ...done, dueDate: date }),
+      task('已完成跨日', { ...done, scheduledEndDate: '2026-12-09', dueDate: date }),
+      ...['整理', '校对', '归档'].map(title => task(title, { scheduledDate: date })),
+    ],
+  });
+  renderCalendar();
+  fireEvent.click(screen.getByRole('button', { name: view }));
+  const cell = document.querySelector<HTMLElement>(`[data-date="${date}"]`)!;
+  expect([...cell.querySelectorAll('[data-plan-id]')].map(el => el.getAttribute('data-plan-id'))).toEqual(['整理', '校对', '归档']);
+  expect(cell.querySelector('.sg-day-more')).toHaveAttribute('title', '另 3 项，含 0 个期限');
+  expect(screen.queryByRole('button', { name: /^截止：已完成周五交/ })).toBeNull();
+  expect(status).toHaveTextContent('期限 0 个');
+  fireEvent.click(cell.querySelector('.sg-day-more')!);
+  const panel = within(screen.getByRole('complementary'));
+  expect(panel.getByText('已完成当天交')).toHaveClass('line-through');
+  expect(panel.queryByText('当天截止')).toBeNull();
+});
+
+it('已完成跨日安排可以在期限和未完成单日安排之后留痕', () => {
+  const date = '2026-12-08';
+  useSandglassStore.setState({
+    projects: [{ ...project, deadline: date, deliverables: [] }],
+    tasks: [
+      task('校对', { scheduledDate: date }),
+      task('已归档样稿', { scheduledDate: date, scheduledEndDate: '2026-12-09', dueDate: date, done: true }),
+    ],
+  });
+  renderCalendar();
+  fireEvent.click(screen.getByRole('button', { name: '周' }));
+  const cell = document.querySelector<HTMLElement>(`[data-date="${date}"]`)!;
+  expect([...cell.querySelectorAll('[data-plan-id]')].map(el => el.getAttribute('data-plan-id'))).toEqual(['校对', '已归档样稿']);
+  expect(cell.querySelector('.sg-day-more')).toBeNull();
+  expect(cell.querySelector('.sg-plan-flag')).toBeNull();
+});
+
 describe('日历 · 周', () => {
   it('单日从右端拉长，跨周分段，整条移动后截止不动，支持撤销', () => {
     const t = task('排版', { scheduledDate: '2026-12-08', dueDate: '2026-12-11', recurrence: 'none' });

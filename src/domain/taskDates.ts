@@ -23,7 +23,7 @@ export function scheduledOn(t: Dates, date: string) {
 }
 
 export function calendarOn(t: Task, date: string) {
-  return scheduledOn(t, date) || t.dueDate === date;
+  return scheduledOn(t, date) || (t.dueDate === date && (!t.done || !t.scheduledDate));
 }
 
 export function spanProgress(t: Dates, date: string) {
@@ -35,17 +35,22 @@ export function spanProgress(t: Dates, date: string) {
 
 // 每周单独排连续条。同一天的隐藏项从日期面板进入，不为长任务复制实体。
 export type Band = { task: Task; days: number; first: boolean; last: boolean };
-export function weekBands(tasks: Task[], dates: string[], limit: number | number[], priorityId?: string) {
+export function weekBands(tasks: Task[], dates: string[], limit: number | number[], priorityId?: string,
+  completed?: { limit: number; reserved: number[] }) {
   const slots = dates.map(() => [] as (Band | undefined)[]);
+  let doneStarts: number[] | undefined;
   const spans = tasks.filter(t => t.scheduledEndDate && t.scheduledDate && t.scheduledDate <= dates[6] && t.scheduledEndDate >= dates[0])
-    .sort((a,b) => Number(b.id === priorityId) - Number(a.id === priorityId) || Number(a.done) - Number(b.done) || a.scheduledDate!.localeCompare(b.scheduledDate!));
+    .sort((a,b) => Number(a.done) - Number(b.done) || Number(b.id === priorityId) - Number(a.id === priorityId) || a.scheduledDate!.localeCompare(b.scheduledDate!));
   for (const t of spans) {
     const start = Math.max(0, dates.indexOf(t.scheduledDate!));
     const end = t.scheduledEndDate! > dates[6] ? 6 : dates.indexOf(t.scheduledEndDate!);
-    let lane = 0;
-    const capacity = typeof limit === 'number' ? limit : Math.min(...limit.slice(start, end + 1));
+    // 先放未完成的连续条，再给期限和单日安排留位，已完成的条只能排在后面。
+    if (t.done && completed) doneStarts ??= slots.map((day, i) => day.length + completed.reserved[i]);
+    let lane = doneStarts ? Math.max(...doneStarts.slice(start, end + 1)) : 0;
+    const capacity = t.done && completed ? completed.limit
+      : typeof limit === 'number' ? limit : Math.min(...limit.slice(start, end + 1));
     while (lane < capacity && slots.slice(start, end + 1).some(day => day[lane])) lane++;
-    if (lane === capacity) continue;
+    if (lane >= capacity) continue;
     for (let i = start; i <= end; i++) slots[i][lane] = {
       task: t, days: i === start ? end - start + 1 : 0, first: t.scheduledDate === dates[start], last: t.scheduledEndDate === dates[end],
     };
