@@ -35,7 +35,7 @@ export function spanProgress(t: Dates, date: string) {
 
 // 每周单独排连续条。同一天的隐藏项从日期面板进入，不为长任务复制实体。
 export type Band = { task: Task; days: number; first: boolean; last: boolean };
-export function weekBands(tasks: Task[], dates: string[], limit: number, priorityId?: string) {
+export function weekBands(tasks: Task[], dates: string[], limit: number | number[], priorityId?: string) {
   const slots = dates.map(() => [] as (Band | undefined)[]);
   const spans = tasks.filter(t => t.scheduledEndDate && t.scheduledDate && t.scheduledDate <= dates[6] && t.scheduledEndDate >= dates[0])
     .sort((a,b) => Number(b.id === priorityId) - Number(a.id === priorityId) || Number(a.done) - Number(b.done) || a.scheduledDate!.localeCompare(b.scheduledDate!));
@@ -43,8 +43,9 @@ export function weekBands(tasks: Task[], dates: string[], limit: number, priorit
     const start = Math.max(0, dates.indexOf(t.scheduledDate!));
     const end = t.scheduledEndDate! > dates[6] ? 6 : dates.indexOf(t.scheduledEndDate!);
     let lane = 0;
-    while (lane < limit && slots.slice(start, end + 1).some(day => day[lane])) lane++;
-    if (lane === limit) continue;
+    const capacity = typeof limit === 'number' ? limit : Math.min(...limit.slice(start, end + 1));
+    while (lane < capacity && slots.slice(start, end + 1).some(day => day[lane])) lane++;
+    if (lane === capacity) continue;
     for (let i = start; i <= end; i++) slots[i][lane] = {
       task: t, days: i === start ? end - start + 1 : 0, first: t.scheduledDate === dates[start], last: t.scheduledEndDate === dates[end],
     };

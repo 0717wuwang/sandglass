@@ -73,7 +73,11 @@ export function PlanWeek({ days, tasks, projects, today, drag, selectedDay, onPi
 }) {
   const pinned = drag.preview && drag.moving && !sameSlot(drag.preview, drag.moving.task)
     ? drag.preview.id : drag.keepVisible;
-  const bands = weekBands(tasks, days.map(d => d.date), 2, pinned);
+  // 有期限或键盘刚放下的单日任务时给它留位，其余空位可以继续铺跨日条。
+  const capacity = days.map(({ deadlines, planned, date }) =>
+    deadlines.length || planned.some(t => !t.scheduledEndDate && (t.id === pinned || t.dueDate === date))
+      ? Math.min(2, limit - 1) : limit);
+  const bands = weekBands(tasks, days.map(d => d.date), capacity, pinned);
   return days.map(({ date, planned, deadlines }, i) => {
     const slots = bands[i];
     const singles = planned.filter(t => !t.scheduledEndDate && (month || !t.scheduledStart));

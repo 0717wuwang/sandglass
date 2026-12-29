@@ -239,10 +239,13 @@ it('选择跨日第一端后退出，不改变草稿，重开从第一端开始'
   fireEvent.click(anchor);
   const popup = () => screen.getByRole('dialog', { name: '安排日期与时段' });
   expect(popup()).toContainElement(document.activeElement as HTMLElement);
+  fireEvent.click(screen.getByText('指定时段'));
+  fireEvent.click(screen.getByText('跨日'));
   choose();
   fireEvent.keyDown(popup(), {key: 'Escape'});
   expect(screen.getByLabelText('排期日期')).toHaveValue(scheduled.scheduledDate);
   expect(anchor).toHaveFocus();
+  expect(anchor).toHaveAccessibleName('安排 · 至 12-10');
   fireEvent.click(anchor);
   choose();
   expect(popup()).toHaveTextContent('选择另一端');

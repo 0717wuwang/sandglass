@@ -37,7 +37,7 @@ export function TaskSchedule({ plan, due, canSpan, change, setDue, open, setOpen
   const selectMode = (key: Mode) => {
     setSelection(key);
     setFirst('');
-    if (key !== mode && key !== 'range') change({ date, last:'', start:'', end:'' });
+    // 切换标签只切换控件。选定日期、选完两端或填好时段，才替换旧安排。
   };
   const select = (day: string) => {
     if (mode === 'range') {
@@ -48,7 +48,7 @@ export function TaskSchedule({ plan, due, canSpan, change, setDue, open, setOpen
       close();
     } else {
       field.reset(day);
-      move(day);
+      change({ date: day, last: '', start: mode === 'time' ? start : '', end: mode === 'time' ? end : '' });
       if (mode === 'day') close();
     }
   };
@@ -78,7 +78,7 @@ export function TaskSchedule({ plan, due, canSpan, change, setDue, open, setOpen
         {mode === 'range' ? <DayPicker {...calendar} mode="range"
           selected={first ? {from:parseIsoDate(first)} : date ? { from:parseIsoDate(date), to:last ? parseIsoDate(last) : undefined } : undefined}
           onDayClick={d => select(formatIsoDate(d))} />
-          : <DayPicker {...calendar} mode="single" selected={date ? parseIsoDate(date) : undefined} onSelect={d => d && select(formatIsoDate(d))}/>}
+          : <DayPicker {...calendar} mode="single" selected={date ? parseIsoDate(date) : undefined} onDayClick={d => select(formatIsoDate(d))}/>}
         {mode === 'range' && <p className="text-[var(--ink-muted)]">{first ? first+' 起，选择另一端' : '依次选择开始和结束日期'}</p>}
         {mode === 'time' && <div className="flex items-center justify-between gap-2">
           <Clock size={14}/>
@@ -86,7 +86,7 @@ export function TaskSchedule({ plan, due, canSpan, change, setDue, open, setOpen
             onChange={v => change({date:date || (v ? today : ''), last:'', start:v, end:v ? end : ''})}/>
           至
           <TimeField label="结束时间" value={end} allowEmpty className={timeClass}
-            onChange={v => change({...plan, end:v})}/>
+            onChange={v => change({...plan, last:'', end:v})}/>
         </div>}
         <div className="flex gap-3 border-t border-[var(--hairline)] pt-2">
           <button type="button" className="mr-auto text-[var(--ink-muted)]" onClick={() => { field.reset(''); move(''); close(); }}>清除安排</button>

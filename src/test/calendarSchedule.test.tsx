@@ -198,6 +198,11 @@ describe('日历 · 连续改期', () => {
       press('Enter');
       expect(get('整理资料').scheduledDate).toBe(date);
       expect(block('整理资料')).toHaveFocus();
+      fireEvent.keyDown(document.activeElement!, { key: ' ' });
+      press('ArrowLeft');
+      press('Escape');
+      expect(block('整理资料')).toHaveFocus();
+      expect(get('整理资料').scheduledDate).toBe(date);
     }
   });
 
@@ -472,5 +477,45 @@ it('拿起原位不挤走期限，取消后恢复排序，日期面板拦住背�
     act(() => vi.runOnlyPendingTimers());
     Reflect.deleteProperty(document, 'elementsFromPoint');
   }
+  expect(get(t.id)).toEqual(t);
+});
+
+it.each(['周','月'])('%s历第二格左缘垂直移动不会平移整条，三个跨日条能用满三行', view => {
+  const tasks = ['图表', '统计', '讨论'].map(title => task(title, {
+    scheduledDate:'2026-12-08', scheduledEndDate:'2026-12-10', recurrence:'none',
+  }));
+  useSandglassStore.setState({ tasks, projects:[{...project,deadline:null,deliverables:[]}] });
+  renderCalendar();
+  fireEvent.click(screen.getByRole('button', { name:view }));
+  const item = block('图表');
+  const left = item.closest('[data-drop]')!;
+  const middle = document.querySelector('[data-date="2026-12-09"]')!;
+  expect(left.querySelectorAll('[data-plan-id]')).toHaveLength(3);
+  vi.spyOn(left, 'getBoundingClientRect').mockReturnValue(new DOMRect(100,0,100,100));
+  vi.spyOn(item, 'getBoundingClientRect').mockReturnValue(new DOMRect(107,42,287,19));
+  Object.defineProperty(document,'elementsFromPoint',{ configurable:true,value:() => [item,middle] });
+  try {
+    pointer(item,'pointerdown',202);
+    pointer(document,'pointermove',202,1,56);
+    pointer(document,'pointerup',202,1,56);
+  } finally {
+    act(() => vi.runOnlyPendingTimers());
+    Reflect.deleteProperty(document,'elementsFromPoint');
+  }
+  expect(get('图表')).toEqual(tasks[0]);
+});
+
+it('仅截止任务拿起不改变行序，Tab 换控件不会误提交日期', () => {
+  const t = task('初稿', { dueDate:'2026-12-08' });
+  useSandglassStore.setState({ tasks:[t], projects:[{...project,deadline:t.dueDate,deliverables:[]}] });
+  renderCalendar();
+  fireEvent.click(screen.getByRole('button',{name:'月'}));
+  const original = block(t.id).parentElement;
+  fireEvent.keyDown(block(t.id), { key:' ' });
+  expect(block(t.id).parentElement).toBe(original);
+  expect(block(t.id)).toHaveAccessibleName(/仅截止/);
+  press('ArrowRight');
+  press('Tab');
+  fireEvent.keyDown(document.getElementById('calendar-date-2026-12-11')!, {key:'Enter'});
   expect(get(t.id)).toEqual(t);
 });

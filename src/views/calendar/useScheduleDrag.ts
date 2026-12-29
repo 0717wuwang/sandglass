@@ -64,6 +64,7 @@ const describe = (slot: Slot) => `${dayLabel(slot.date)}${slot.start === null ? 
 // 预览与写入使用同一次计算，跨周拖中段时保留抓取点。
 function projectMove(m: Moving, slot: Slot, toMove: Options['toMove']) {
   const t = m.task;
+  if (!t.scheduledDate && slot.start === null && slot.date === t.dueDate) return t;
   const start = t.scheduledDate ?? t.dueDate!;
   const end = t.scheduledEndDate ?? start;
   const date = m.edge === 'start' ? (slot.date < end ? slot.date : end)
@@ -195,14 +196,15 @@ export function useScheduleDrag(options: Options) {
       const m = movingRef.current;
       const slot = targetRef.current;
       if (!m || !slot) return;
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' || e.key === 'Tab') {
         const date = m.originDate ?? m.from.date;
         opts.current.follow(date);
-        setKeyboardDrop({ id: m.task.id, date });
+        setKeyboardDrop(prev => ({ id: m.task.id, date, pin: prev?.id === m.task.id && prev.pin }));
         finish();
         setLive(`已放回「${m.task.title}」`);
+        if (e.key === 'Tab') return;
       } else if (e.key === ' ' || e.key === 'Enter') {
-        setKeyboardDrop({ id: m.task.id, date: slot.date });
+        setKeyboardDrop(prev => ({ id: m.task.id, date: slot.date, pin: prev?.id === m.task.id && prev.pin }));
         commit();
         finish();
       } else {
@@ -265,9 +267,10 @@ export function useScheduleDrag(options: Options) {
       m.edge = grip.hasAttribute('data-start-grip') ? 'start' : 'end';
       m.from = { date: m.edge === 'end' ? data.task.scheduledEndDate ?? data.from.date : data.from.date, start: null };
     }
-    else if (data.task.scheduledEndDate && block) {
-      const cell = (ev.target as HTMLElement).closest('[data-drop]')?.getBoundingClientRect();
-      if (cell?.width) m.from = { date: shiftIso(data.from.date, Math.floor((ev.clientX - block.left) / cell.width)), start: null };
+    else if (data.task.scheduledEndDate) {
+      // 起点和落点都按实际命中的日期格计算，横条的内边距不参与换算。
+      const origin = opts.current.locate(ev.clientX, ev.clientY, m);
+      if (origin && origin.start === null) m.from = origin;
     }
     movingRef.current = m;
     pointer.current = { x: ev.clientX, y: ev.clientY };
